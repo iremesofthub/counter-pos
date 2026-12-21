@@ -11,8 +11,19 @@ import { supabase } from "@/lib/supabase";
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** The staff account offered by the one-click "Full staff" banner on the sign-in screen. */
-const STAFF = TEST_ACCOUNTS.find((a) => a.role === "Cashier");
+/** What each TEST role lands on — matches the role matrix in lib/roles.ts. */
+const PAGES: Record<string, string> = {
+  Cashier: "Overview, Point of sale, Kitchen (view-only), Reception",
+  Kitchen: "Kitchen display only",
+  Waiter: "Waiter only",
+  Manager: "Business screens (Stock, Menu, Reports, Settings) — no staff screens",
+  Supermarket: "Everything — owner of all businesses",
+};
+
+/** Signs straight in as a TEST account, email + PIN hash, no typing. */
+async function signInAs(email: string, pin: string) {
+  return supabase!.auth.signInWithPassword({ email, password: pinPassword(pin) });
+}
 
 /** Shared card frame for auth screens (register, join, etc.) */
 export function Frame({
@@ -72,15 +83,9 @@ export function SignIn({ invited }: { invited?: boolean }) {
     return { error };
   });
 
-  /** One-click sign in as the full till staff member, no PIN or password typing. */
-  const signInAsStaff = () =>
-    attempt(async () => {
-      if (!STAFF) throw new Error("No staff account configured");
-      return supabase!.auth.signInWithPassword({
-        email: STAFF.email,
-        password: pinPassword(STAFF.pin),
-      });
-    });
+  /** One-click sign in as a TEST account, no typing. Keeps `busy` while signing in. */
+  const signInAsTest = (email: string, pin: string) =>
+    attempt(async () => signInAs(email, pin));
 
   const handleSubmit = () => {
     if (mode === "signin") signIn();
@@ -258,29 +263,29 @@ export function SignIn({ invited }: { invited?: boolean }) {
             </button>
           </form>
 
-          {/* One-click banner: sign in as full till staff with no typing. */}
-          {mode === "signin" && canImpersonate && STAFF && (
-            <button
-              type="button"
-              className="btn w-full justify-center gap-2 border border-accent bg-accent/5 py-3.5 text-base font-semibold transition-all hover:bg-accent hover:text-accent-contrast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              disabled={busy}
-              onClick={signInAsStaff}
-            >
-              {busy ? (
-                <span className="flex items-center gap-2">
-                  <svg className="size-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
-                  </svg>
-                  Please wait…
-                </span>
-              ) : (
-                <>
-                  <span>Full staff</span>
-                  <span className="text-xs text-accent">Sign in as staff — no PIN needed</span>
-                </>
-              )}
-            </button>
+          {/* One-click banners: sign in as any TEST account with a click. */}
+          {mode === "signin" && canImpersonate && TEST_ACCOUNTS.length > 0 && (
+            <section className="space-y-2">
+              <p className="text-xs text-muted font-semibold">Try a TEST account — one click, no PIN typing:</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {TEST_ACCOUNTS.map((a) => (
+                  <button
+                    key={a.email}
+                    type="button"
+                    className="btn border border-line bg-white flex flex-col items-start gap-1 px-3 py-3 text-left hover:bg-tint transition-colors"
+                    disabled={busy}
+                    onClick={() => signInAsTest(a.email, a.pin)}
+                  >
+                    <div className="flex items-start gap-2">
+                      <span className="font-semibold text-gray-900">{a.name}</span>
+                      <span className="text-xs text-muted uppercase tracking-wider">{a.role}</span>
+                    </div>
+                    <span className="text-xs font-mono text-accent">PIN {a.pin}</span>
+                    <span className="text-[11px] text-muted leading-none">{PAGES[a.role] ?? a.role}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
           )}
 
           {notice && (

@@ -31,10 +31,15 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
   const me = useCurrent();
   const shown = (item: Item) =>
     (!item.feature || (config !== undefined && has(config, item.feature))) && (!me || canOpen(me.role, item.href));
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const router = useRouter();
   const canSetUp = me?.role === "owner";
   const missing = missingSetup(settings);
+  // The till opens straight on the point of sale; admin keeps Overview.
+  useEffect(() => {
+    if (pathname !== "/" || !me || me.role !== "cashier") return;
+    router.replace("/pos");
+  }, [pathname, me, router]);
   // Once per visit, someone who can fix a missing name or logo is taken to Settings from the Overview.
   useEffect(() => {
     if (pathname !== "/" || !canSetUp || sessionStorage.getItem("counter.setup")) return;
