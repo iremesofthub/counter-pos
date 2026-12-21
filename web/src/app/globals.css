@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+/* Screens high enough to keep a panel pinned in view. */
+/* Short screens scroll the POS order panel along with the page. */
+@custom-variant tall (@media (min-height: 760px));
+
+/* Design tokens: read from the Cloudflare dashboard's CSS variables, see design/tokens.md. */
+:root {
+  --bg: oklch(98.75% 0 0);
+  --surface: #ffffff;
+  --border: oklch(93.5% 0 0);
+  --text: oklch(20.5% 0 0);
+  --muted: oklch(55.6% 0 0);
+  --accent: #f6821f;
+  --accent-hover: #e5740f;
+  --accent-contrast: #1d1d1d;
+  --accent-tint: oklch(96.5% 0 0);
+  --link: oklch(55% 0.15 52);
+  --ok: oklch(43.2% 0.095 166.913);
+  --warn: oklch(59.7% 0.144 57.5);
+  --bad: oklch(50.5% 0.213 27.518);
+}
+:root.dark {
+  --bg: oklch(10% 0 0);
+  --surface: oklch(17% 0 0);
+  --border: oklch(26.9% 0 0);
+  --text: oklch(97% 0 0);
+  --muted: oklch(70.8% 0 0);
+  --accent: #f6821f;
+  --accent-hover: #e5740f;
+  --accent-contrast: #1d1d1d;
+  --accent-tint: oklch(26.9% 0 0);
+  --link: #f6821f;
+  --ok: oklch(90.5% 0.093 164.15);
+  --warn: oklch(75% 0.183 55.934);
+  --bad: oklch(70.4% 0.191 22.216);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-line: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-tint: var(--accent-tint);
+  --color-link: var(--link);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-size: 14px;
+}
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+
+/* In the components layer, so utility classes on the same element win. */
+@layer components {
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; background: var(--surface); font-weight: 500; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+  .btn-primary:not(:disabled):hover { background: var(--accent-hover); }
+  .table { width: 100%; text-align: left; }
+  .table th { padding: 8px 16px; font-size: 12px; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .table td { padding: 10px 16px; border-bottom: 1px solid var(--border); }
+  .table tbody tr:last-child td { border-bottom: 0; }
+  .field { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface); width: 100%; }
+}
+
+#print-root { display: none; }
+@media print {
+  @page { size: 80mm auto; margin: 0; }
+  body { background: #fff; }
+  body > *:not(#print-root) { display: none !important; }
+  #print-root { display: block; width: 72mm; margin: 0 auto; color: #000; font: 12px/1.4 "Courier New", monospace; }
+}

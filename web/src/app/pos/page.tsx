@@ -1,0 +1,149 @@
+"use client";
+
+import { useLiveQuery } from "dexie-react-hooks";
+import { useState } from "react";
+import { usePrintReceipt } from "@/components/Print";
+import { Shell } from "@/components/Shell";
+import { addLine, cartTotal } from "@/lib/calc";
+import { useConfig } from "@/lib/config";
+import { DEFAULT_CONFIG, has } from "@/lib/features";
+import { db } from "@/lib/db";
+import { loadDrafts, removeDraft, saveDraft, type Draft } from "@/lib/drafts";
+import { completeSale } from "@/lib/sales";
+import type { CartLine, Order, PaymentMethod, Product } from "@/lib/types";
+import { ALL, filterProducts, sortProducts } from "./menu";
+import { MenuPanel } from "./MenuPanel";
+import { OptionsDialog } from "./OptionsDialog";
+import { EMPTY_CART, OrderPanel, type Cart } from "./OrderPanel";
+import { PayDialog } from "./PayDialog";
+import { PosHeader } from "./PosHeader";
+import { Stats } from "./Stats";
+
+const message = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+
+export default function Pos() {
+  const print = usePrintReceipt();
+  const data = useLiveQuery(async () => {
+    const today = new Date().setHours(0, 0, 0, 0);
+    const yesterday = new Date(today - 1).setHours(0, 0, 0, 0);
+    const orders = await db.orders.where("createdAt").aboveOrEqual(yesterday).toArray();
+    return {
+      products: sortProducts(await db.products.toArray()),
+      today: orders.filter((o) => o.createdAt >= today),
+      yesterday: orders.filter((o) => o.createdAt < today),
+    };
+  });
+  const drafts = useLiveQuery(loadDrafts) ?? [];
+  const products = data?.products ?? [];
+
+  const [search, setSearch] = useState("");
+  const [cart, setCart] = useState<Cart>(EMPTY_CART);
+  const [configuring, setConfiguring] = useState<Product | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [done, setDone] = useState<Order | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  // Gives the order panel a fresh start after each sale.
+  const [sales, setSales] = useState(0);
+
+  const tables = has(useConfig() ?? DEFAULT_CONFIG, "tables");
+  // Without table service a new or drafted dine-in order is a counter order.
+  const current: Cart = tables || cart.type !== "dine-in" ? cart : { ...cart, type: "counter" };
+  const subtotal = cartTotal(cart.lines);
+  const discount = Math.min(cart.discount, subtotal);
+
+  function change(next: Partial<Cart>) {
+    setCart((c) => ({ ...c, ...next }));
+    setError("");
+  }
+
+  function add(line: CartLine) {
+    setCart((c) => ({ ...c, lines: addLine(c.lines, line) }));
+    setDone(null);
+    setError("");
+  }
+
+  function pick(p: Product) {
+    if (!p.available) return;
+    if (p.options.length > 0) setConfiguring(p);
+    else add({ productId: p.id, name: p.name, unitPrice: p.price, qty: 1, choices: [] });
+    setSearch("");
+  }
+
+  /** Enter in a search box adds the first match, for keyboard and barcode use. */
+  function pickFirst() {
+    const best = filterProducts(products, ALL, search, true)[0];
+    if (search.trim() && best) pick(best);
+  }
+
+  async function pay(method: PaymentMethod, tendered: number) {
+    setBusy(true);
+    setError("");
+    try {
+      // A dine-in order without a table is treated as a counter order so
+      // payment can proceed without forcing a table number.
+      const saleType = current.type === "dine-in" && !current.table?.trim() ? "counter" : current.type;
+      const order = await completeSale({
+        lines: cart.lines,
+        type: saleType,
+        table: saleType === "dine-in" ? current.table : undefined,
+        note: cart.note.trim() || undefined,
+        discount,
+        method,
+        tendered,
+      });
+      setCart(EMPTY_CART);
+      setPaying(false);
+      setDone(order);
+      setSales((n) => n + 1);
+      // The change to give back is at the top of the order panel.
+      window.scrollTo({ top: 0 });
+      print(order);
+    } catch (e) {
+      setError(message(e, "The sale was not saved."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setAside() {
+    try {
+      await saveDraft(cart);
+      setCart(EMPTY_CART);
+      setError("");
+    } catch (e) {
+      setError(message(e, "The draft was not saved."));
+    }
+  }
+
+  async function resume({ id, lines, type, table, note, discount }: Draft) {
+    try {
+      // The order on screen is set aside first, so it is never lost.
+      if (cart.lines.length > 0) await saveDraft(cart);
+      await removeDraft(id);
+      setCart({ lines, type, table, note, discount });
+      setDone(null);
+      setError("");
+    } catch (e) {
+      setError(message(e, "The draft could not be opened."));
+    }
+  }
+
+  return (
+    <Shell full header={<PosHeader search={search} onSearch={setSearch} onEnter={pickFirst} />}>
+      <div className="space-y-4">
+        <Stats today={data?.today ?? []} yesterday={data?.yesterday ?? []} />
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
+          <MenuPanel products={products} search={search} onSearch={setSearch} onPick={pick} onEnter={pickFirst} />
+          <OrderPanel key={sales} tables={tables} cart={current} products={products} done={done} drafts={drafts} error={paying ? "" : error}
+            onChange={change} onCharge={() => { setError(""); setPaying(true); }} onSaveDraft={setAside} onResume={resume}
+            onDelete={(id) => removeDraft(id).catch(() => setError("The draft was not deleted."))}
+            onReprint={async () => done && print((await db.orders.get(done.id)) ?? done)} />
+        </div>
+      </div>
+
+      {paying && <PayDialog total={subtotal - discount} busy={busy} error={error} onPay={pay} onClose={() => { setPaying(false); setError(""); }} />}
+      {configuring && <OptionsDialog product={configuring} onClose={() => setConfiguring(null)} onAdd={(line) => { add(line); setConfiguring(null); }} />}
+    </Shell>
+  );
+}

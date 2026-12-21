@@ -1,0 +1,32 @@
+# dependencies
+node_modules/
+
+# builds
+**/.next/
+out/
+build/
+**/.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# local env and secrets
+env.local
+.env
+.env.*
+*.local
+!.env.example
+
+# local test and tooling artifacts
+.playwright-mcp/
+coverage/
+supabase/.temp/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# internal workspace notes
+.claude/
+COORDINATION.md
+stock-email-tests.json

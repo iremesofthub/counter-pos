@@ -1,0 +1,94 @@
+"use client";
+
+import { BarChart3, BellRing, BookOpen, ChefHat, ClipboardList, PackageCheck, Truck, MonitorCheck, LayoutDashboard, Package, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { BRAND } from "@/lib/brand";
+import { useConfig } from "@/lib/config";
+import { has, type FeatureKey } from "@/lib/features";
+import { canOpen } from "@/lib/roles";
+import { loadSettings, missingSetup, useSettings } from "@/lib/settings";
+import { HeaderTools } from "./HeaderTools";
+import { useCurrent } from "./useMe";
+
+type Item = { href: string; label: string; icon: typeof Package; feature?: FeatureKey };
+
+// Shared screens have no feature, so they show once whatever the business types are.
+const NAV: { group: string; items: Item[] }[] = [
+  { group: "Sales", items: [{ href: "/", label: "Overview", icon: LayoutDashboard }, { href: "/pos", label: "Point of sale", icon: ShoppingCart }, { href: "/kitchen", label: "Kitchen display", icon: ChefHat, feature: "kitchen" }, { href: "/reception", label: "Reception display", icon: MonitorCheck, feature: "reception" }, { href: "/waiter", label: "Waiter", icon: BellRing, feature: "digital_menu" }] },
+  { group: "Stock", items: [{ href: "/stock", label: "Stock", icon: Package }, { href: "/stock/suppliers", label: "Suppliers", icon: Truck }, { href: "/stock/purchase-orders", label: "Purchase orders", icon: ClipboardList }, { href: "/stock/receiving", label: "Receiving", icon: PackageCheck }, { href: "/stock/reports", label: "Stock reports", icon: TrendingUp }] },
+  { group: "Menu", items: [{ href: "/menu", label: "Menu", icon: BookOpen }] },
+  { group: "Reports", items: [{ href: "/reports", label: "Reports", icon: BarChart3 }] },
+  { group: "Settings", items: [{ href: "/settings", label: "Settings", icon: SettingsIcon }] },
+];
+
+/** `header` replaces the top bar's contents and `full` lets the page use the whole width; the sidebar is the same everywhere. */
+export function Shell({ children, header, full }: { children: React.ReactNode; header?: React.ReactNode; full?: boolean }) {
+  const pathname = usePathname();
+  const settings = useSettings();
+  const config = useConfig();
+  const me = useCurrent();
+  const shown = (item: Item) =>
+    (!item.feature || (config !== undefined && has(config, item.feature))) && (!me || canOpen(me.role, item.href));
+  const [collapsed, setCollapsed] = useState(false);
+  const router = useRouter();
+  const canSetUp = me?.role === "owner";
+  const missing = missingSetup(settings);
+  // Once per visit, someone who can fix a missing name or logo is taken to Settings from the Overview.
+  useEffect(() => {
+    if (pathname !== "/" || !canSetUp || sessionStorage.getItem("counter.setup")) return;
+    loadSettings().then((saved) => {
+      if (missingSetup(saved).length === 0) return;
+      sessionStorage.setItem("counter.setup", "shown");
+      router.replace("/settings");
+    });
+  }, [pathname, canSetUp, router]);
+  const business = missing.includes("name") ? BRAND : settings.name;
+  const corner = (
+    <>
+      {settings.logo
+        // eslint-disable-next-line @next/next/no-img-element -- a data URL from this device
+        ? <img src={settings.logo} alt="" className="size-8 shrink-0 rounded-md bg-white object-contain" />
+        : <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent font-bold text-accent-contrast">{business[0]}</span>}
+      <span className={`truncate font-semibold max-md:hidden ${collapsed ? "hidden" : ""}`}>{business}</span>
+    </>
+  );
+  return (
+    <div className="group/shell flex min-h-screen" data-sidebar={collapsed ? "collapsed" : "open"}>
+      <aside className={`sticky top-0 h-screen shrink-0 border-r border-line bg-bg ${collapsed ? "w-14" : "w-[260px]"} max-md:w-14`}>
+        <div className="flex h-14 items-center gap-2 border-b border-line px-3">
+          {canSetUp
+            ? <Link href="/settings" className="flex min-w-0 items-center gap-2" title={missing.length ? `Add your business ${missing.join(" and ")}` : business}>{corner}</Link>
+            : corner}
+        </div>
+        <nav className="space-y-4 p-2">
+          {NAV.filter(({ items }) => items.some(shown)).map(({ group, items }) => (
+            <div key={group}>
+              <div className={`px-2 pb-1 text-xs font-medium text-muted max-md:hidden ${collapsed ? "hidden" : ""}`}>{group}</div>
+              {items.filter(shown).map(({ href, label, icon: Icon }) => (
+                <Link key={href} href={href} title={label}
+                  className={`flex items-center gap-2 rounded-lg px-3 h-[34px] text-[13px] font-medium ${pathname === href ? "bg-tint" : "hover:bg-tint"}`}>
+                  <Icon size={16} className="shrink-0" />
+                  <span className={`max-md:hidden ${collapsed ? "hidden" : ""}`}>{label}</span>
+                </Link>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-line bg-bg px-4">
+          <button className="btn max-md:hidden" onClick={() => setCollapsed(!collapsed)} aria-label="Collapse sidebar"><PanelLeft size={16} /></button>
+          {header ?? (
+            <>
+              <span className="truncate font-medium">{settings.name} · {settings.branch}</span>
+              <HeaderTools />
+            </>
+          )}
+        </header>
+        <main className={full ? "p-4" : "mx-auto max-w-[1400px] p-4"}>{children}</main>
+      </div>
+    </div>
+  );
+}
