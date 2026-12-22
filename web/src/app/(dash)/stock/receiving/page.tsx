@@ -1,8 +1,10 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
+import { Hash, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { DateField, Field, NumberField, TextField } from "@/components/Field";
 import { PageHeader } from "@/components/PageHeader";
 import { db } from "@/lib/db";
 import type { PurchaseOrder } from "@/lib/types";
@@ -16,12 +18,12 @@ import { receiveGoods } from "./actions";
 function BatchFields({ stockId }: { stockId: string }) {
   return (
     <div className="mt-1 grid grid-cols-2 gap-2">
-      <label className="block text-xs text-muted">Batch / lot (optional)
-        <input name={`${stockId}:batch`} className="field mt-1" />
-      </label>
-      <label className="block text-xs text-muted">Expiry (optional)
-        <input name={`${stockId}:expiry`} type="date" className="field mt-1" />
-      </label>
+      <Field label="Batch / lot" optional>
+        <TextField name={`${stockId}:batch`} icon={Hash} placeholder="e.g. LOT-2406" />
+      </Field>
+      <Field label="Expiry" optional>
+        <DateField name={`${stockId}:expiry`} />
+      </Field>
     </div>
   );
 }
@@ -47,7 +49,7 @@ export default function ReceivingPage() {
       <div className="card overflow-x-auto">
         <div className="border-b border-line px-4 py-3 text-[15px] font-semibold">Waiting for delivery</div>
         <table className="table">
-          <thead><tr>{["Order", "Supplier", "Status"].map((h) => <th key={h}>{h}</th>)}<th className="text-right">Action</th></tr></thead>
+          <thead><tr>{["Order no.", "Supplier", "Status"].map((h) => <th key={h}>{h}</th>)}<th className="text-right">Actions</th></tr></thead>
           <tbody>
             {data && due.map((o) => (
               <tr key={o.id}>
@@ -67,7 +69,7 @@ export default function ReceivingPage() {
       <div className="card mt-4 overflow-x-auto">
         <div className="border-b border-line px-4 py-3 text-[15px] font-semibold">Deliveries received</div>
         <table className="table">
-          <thead><tr>{["When", "Order", "Supplier", "Items", "Invoice"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <thead><tr>{["Received on", "Order no.", "Supplier", "Items received", "Invoice / reference"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>
             {data?.receipts.slice(0, 20).map((r) => {
               const order = data.orders.find((o) => o.id === r.orderId);
@@ -104,31 +106,31 @@ export default function ReceivingPage() {
             const due = `${it?.name} (${amountText(left, it)} still due)`;
             if (!it?.packSize) return (
               <div key={l.stockId}>
-                <label className="block">{due}
-                  <input name={l.stockId} type="number" step="any" min="0" max={left} defaultValue={left} className="field mt-1" />
-                </label>
+                <Field label={due}>
+                  <NumberField name={l.stockId} step="any" min="0" max={left} defaultValue={left} suffix={it?.unit} />
+                </Field>
                 <BatchFields stockId={l.stockId} />
               </div>
             );
             const split = splitPacks(left, it.packSize);
             return (
               <fieldset key={l.stockId}>
-                <legend>{due}</legend>
+                <legend className="mb-1 text-[13px] font-medium">{due}</legend>
                 <div className="mt-1 grid grid-cols-2 gap-2">
-                  <label className="block text-xs text-muted">{it.packName} of {it.packSize}
-                    <input name={`${l.stockId}:packs`} type="number" step="any" min="0" defaultValue={split.packs} className="field mt-1" />
-                  </label>
-                  <label className="block text-xs text-muted">Loose {it.unit}
-                    <input name={l.stockId} type="number" step="any" min="0" defaultValue={split.loose} className="field mt-1" />
-                  </label>
+                  <Field label="Packs" hint={`1 ${it.packName} = ${it.packSize} ${it.unit}`}>
+                    <NumberField name={`${l.stockId}:packs`} step="any" min="0" defaultValue={split.packs} suffix={it.packName} />
+                  </Field>
+                  <Field label="Loose">
+                    <NumberField name={l.stockId} step="any" min="0" defaultValue={split.loose} suffix={it.unit} />
+                  </Field>
                 </div>
                 <BatchFields stockId={l.stockId} />
               </fieldset>
             );
           })}
-          <label className="block">Invoice or delivery note number (optional)
-            <input name="ref" className="field mt-1" />
-          </label>
+          <Field label="Invoice or delivery note number" optional>
+            <TextField name="ref" icon={ReceiptText} placeholder="e.g. INV-1042" />
+          </Field>
         </Dialog>
       )}
     </>

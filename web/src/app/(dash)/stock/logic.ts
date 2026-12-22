@@ -1,4 +1,4 @@
-import type { WastageTag } from "@/lib/types";
+import type { StockMovement, WastageTag } from "@/lib/types";
 
 export type ChangeKind = "purchase" | "wastage" | "count";
 
@@ -21,8 +21,20 @@ export function purchaseCost(raw: string | null | undefined): number | undefined
   return n > 0 ? round(n) : undefined;
 }
 
+/** True when a cost field was filled in as zero, so the form can warn without blocking Save. */
+export function isZeroCost(raw: string | null | undefined): boolean {
+  const text = String(raw ?? "").trim();
+  return text !== "" && Number.isFinite(Number(text)) && Number(text) === 0;
+}
+
 /** Quantities may be fractional (grams, litres); keep float noise out of the ledger. */
 export const round = (n: number) => Math.round(n * 1000) / 1000;
+
+/** A plain base-unit quantity for the stock table, with no pack conversion. */
+export const qtyText = (n: number) => round(n).toLocaleString("en-US");
+
+/** What was left plus what was used/sold gives the quantity before that usage. */
+export const beforeQty = (left: number, used: number) => round(left + used);
 
 /** The ledger row quantity for a change, given what is on hand now. Throws on bad input. */
 export function movementQty(kind: ChangeKind, amount: number, onHand: number): number {
@@ -57,6 +69,30 @@ export function level(qty: number, reorderLevel: number): "out" | "low" | "ok" {
 }
 
 const DAY_MS = 86_400_000;
+export const USAGE_WINDOW_DAYS = 30;
+
+/** Local midnight 29 days before today: the start of the 30-day used/sold window. */
+export function usageCutoff(now: number): number {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  return today.getTime() - (USAGE_WINDOW_DAYS - 1) * DAY_MS;
+}
+
+/** Net quantity used/sold in the window from sales, voids and wastage. */
+export function usedInWindow(
+  movements: readonly Pick<StockMovement, "stockId" | "qty" | "reason" | "at">[],
+  since: number,
+): Map<string, number> {
+  const used = new Map<string, number>();
+  for (const m of movements) {
+    if (m.at < since) continue;
+    // A void puts the stock back, so it lowers what was used.
+    if (m.reason !== "sale" && m.reason !== "void" && m.reason !== "wastage") continue;
+    used.set(m.stockId, (used.get(m.stockId) ?? 0) - m.qty);
+  }
+  for (const [id, qty] of used) used.set(id, round(qty));
+  return used;
+}
 
 /** Whole days from `now`'s local midnight to the date's local midnight; negative when past. */
 export function daysUntil(expiryDate: string | undefined, now: number): number | null {
@@ -77,14 +113,14 @@ export function expiryLevel(expiryDate: string | undefined, now: number): "expir
   return "ok";
 }
 
-export type Row = { id: string; name: string; unit: string; qty: number; reorderLevel: number; used: number; usedIn: number; state: ReturnType<typeof level>; expiry?: string };
-export type SortKey = "name" | "usedIn" | "used" | "reorderLevel" | "qty" | "state" | "expiry";
+export type Row = { id: string; name: string; unit: string; before: number; used: number; left: number; reorderLevel: number; state: ReturnType<typeof level>; expiry?: string };
+export type SortKey = "name" | "unit" | "before" | "used" | "left" | "reorderLevel" | "state";
 
 const URGENCY = { out: 0, low: 1, ok: 2 };
+export const STATUS_LABEL = { out: "Out of stock", low: "Low stock", ok: "In stock" } as const;
 
 export function sortRows<T extends Row>(rows: T[], key: SortKey, ascending: boolean): T[] {
-  const value = (r: Row): string | number =>
-    key === "state" ? URGENCY[r.state] : key === "expiry" ? r.expiry ?? "9999-99" : r[key];
+  const value = (r: Row): string | number => (key === "state" ? URGENCY[r.state] : r[key]);
   return [...rows].sort((a, b) => {
     const [x, y] = [value(a), value(b)];
     const order = typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y);
@@ -99,7 +135,7 @@ const cell = (value: string | number) => {
 };
 
 export function stockCsv(rows: Row[]): string {
-  const header = ["Item", "Unit", "On hand", "Reorder at", "Used in 30 days", "Used in products", "Status", "Expiry"];
-  return [header, ...rows.map((r) => [r.name, r.unit, r.qty, r.reorderLevel, r.used, r.usedIn, r.state, r.expiry ?? ""])]
+  const header = ["Product", "Unit", "Before", "Used/Sold", "Left", "Reorder point", "Status"];
+  return [header, ...rows.map((r) => [r.name, r.unit, r.before, r.used, r.left, r.reorderLevel, STATUS_LABEL[r.state]])]
     .map((row) => row.map(cell).join(",")).join("\r\n");
 }

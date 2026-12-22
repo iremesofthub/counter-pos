@@ -72,6 +72,9 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   .table td { padding: 10px 16px; border-bottom: 1px solid var(--border); }
   .table tbody tr:last-child td { border-bottom: 0; }
   .field { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface); width: 100%; }
+  /* Same focus ring the framed fields use, so every input answers a click the same way. */
+  .field:focus { border-color: var(--link); outline: none; box-shadow: 0 0 0 4px color-mix(in oklab, var(--link) 15%, transparent); }
+  .field:disabled { background: var(--accent-tint); color: var(--muted); cursor: not-allowed; }
 }
 
 #print-root { display: none; }

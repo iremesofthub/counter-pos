@@ -1,8 +1,9 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { Download, Package, Percent, ShoppingBag, TrendingUp } from "lucide-react";
+import { Download, Package, Percent, ShoppingBag, TrendingUp, User } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
+import { DateField, SelectField } from "@/components/Field";
 import { PageHeader } from "@/components/PageHeader";
 import { StatCard, StatRow, Tabs } from "@/components/ui";
 import { money } from "@/lib/calc";
@@ -141,9 +142,9 @@ export default function StockReportsPage() {
                 </button>
               ))}
             </div>
-            {kind === "day" && <input type="date" aria-label="Report day" className="field w-auto" value={dayValue} max={today} onChange={(e) => setDay(e.target.value)} />}
-            {kind === "week" && <input type="date" aria-label="Any day of the week" title="Any day of the week" className="field w-auto" value={weekValue} onChange={(e) => setWeek(e.target.value)} />}
-            {kind === "month" && <input type="month" aria-label="Report month" className="field w-auto" value={monthValue} onChange={(e) => setMonth(e.target.value)} />}
+            {kind === "day" && <DateField dense className="w-44" aria-label="Report day" value={dayValue} max={today} onChange={(e) => setDay(e.target.value)} />}
+            {kind === "week" && <DateField dense className="w-44" aria-label="Any day of the week" title="Any day of the week" value={weekValue} onChange={(e) => setWeek(e.target.value)} />}
+            {kind === "month" && <DateField dense className="w-44" type="month" aria-label="Report month" value={monthValue} onChange={(e) => setMonth(e.target.value)} />}
             <button className="btn whitespace-nowrap" disabled={!hasRows} onClick={exportCsv}>
               <Download size={14} />Export CSV
             </button>
@@ -163,9 +164,9 @@ export default function StockReportsPage() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Item</th><th>Unit</th>
-                  <th className="text-right">Received</th><th className="text-right">Used by sales</th>
-                  <th className="text-right">Wastage</th><th className="text-right">Adjustments</th>
+                  <th>Stock item</th><th>Unit</th>
+                  <th className="text-right">Received</th><th className="text-right">Used in sales</th>
+                  <th className="text-right">Wastage</th><th className="text-right">Stock counts & voids</th>
                 </tr>
               </thead>
               <tbody>
@@ -221,7 +222,7 @@ export default function StockReportsPage() {
             ) : (
               <table className="table">
                 <thead>
-                  <tr><th>Product</th><th className="text-right">Sold</th><th className="text-right">Revenue</th><th className="text-right">Ingredient cost</th><th className="text-right">Profit</th><th className="text-right">Margin</th></tr>
+                  <tr><th>Menu product</th><th className="text-right">Qty sold</th><th className="text-right">Sales revenue</th><th className="text-right">Ingredient cost</th><th className="text-right">Gross profit</th><th className="text-right">Margin</th></tr>
                 </thead>
                 <tbody>
                   {profit.perProduct.map((p) => (
@@ -250,7 +251,7 @@ export default function StockReportsPage() {
             ) : (
               <table className="table">
                 <thead>
-                  <tr><th>Item</th><th className="text-right">Qty bought</th><th className="text-right">Value</th><th>Supplier</th></tr>
+                  <tr><th>Stock item</th><th className="text-right">Qty bought</th><th className="text-right">Purchase value</th><th>Supplier</th></tr>
                 </thead>
                 <tbody>
                   {[...spending.perItem].sort((a, b) => b[1].value - a[1].value).map(([id, row]) => (
@@ -289,7 +290,7 @@ export default function StockReportsPage() {
                 <div className="p-8 text-center text-muted">Nothing was wasted in this period.</div>
               ) : (
                 <table className="table">
-                  <thead><tr><th>Cause</th><th className="text-right">Value</th><th className="text-right">Share</th></tr></thead>
+                  <thead><tr><th>Loss reason</th><th className="text-right">Loss value</th><th className="text-right">Share of loss</th></tr></thead>
                   <tbody>
                     {[...waste.perTag].sort((a, b) => b[1].value - a[1].value).map(([tag, row]) => (
                       <tr key={tag} className="hover:bg-tint">
@@ -308,7 +309,7 @@ export default function StockReportsPage() {
                 <div className="p-8 text-center text-muted">Nothing was wasted in this period.</div>
               ) : (
                 <table className="table">
-                  <thead><tr><th>Item</th><th className="text-right">Quantity</th><th className="text-right">Value</th></tr></thead>
+                  <thead><tr><th>Stock item</th><th className="text-right">Qty lost</th><th className="text-right">Loss value</th></tr></thead>
                   <tbody>
                     {[...waste.perItem].sort((a, b) => b[1].value - a[1].value).map(([id, row]) => (
                       <tr key={id} className="hover:bg-tint">
@@ -329,16 +330,16 @@ export default function StockReportsPage() {
         <div className="card mt-3 overflow-x-auto">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
             <span className="text-[15px] font-semibold">Who changed stock</span>
-            <select className="field w-auto" aria-label="Filter by person" value={person} onChange={(e) => setPerson(e.target.value)}>
+            <SelectField dense className="w-44" icon={User} aria-label="Filter by person" value={person} onChange={(e) => setPerson(e.target.value)}>
               <option value="">Everyone</option>
               {people.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
+            </SelectField>
           </div>
           {!acts || acts.length === 0 ? (
             <div className="p-8 text-center text-muted">No manual stock changes in this period.</div>
           ) : (
             <table className="table">
-              <thead><tr>{["When", "Who", "Item", "Change", "Reason", "Cause", "Note"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+              <thead><tr>{["Date & time", "Recorded by", "Stock item", "Qty changed", "Reason", "Loss reason", "Reference / note"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
               <tbody>
                 {acts.map((m) => (
                   <tr key={m.id} className="hover:bg-tint">

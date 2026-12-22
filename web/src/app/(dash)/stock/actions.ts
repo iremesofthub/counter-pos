@@ -3,6 +3,7 @@ import { onHand } from "@/lib/calc";
 import { db } from "@/lib/db";
 import { servedBy } from "@/lib/staff";
 import type { StockItem, StockMovement, WastageTag } from "@/lib/types";
+import { deletedStockKey } from "@/lib/tombstones";
 import { movementQty, round, type ChangeKind } from "./logic";
 
 /** Who is acting on this device right now — the same name the receipt prints. */
@@ -57,7 +58,7 @@ export async function recordChange(
 export function saveItem(input: Omit<StockItem, "id"> & { id?: string }, opening = 0) {
   const name = input.name.trim();
   const unit = input.unit.trim();
-  if (!name || !unit) throw new Error("Name and unit are required.");
+  if (!name || !unit) throw new Error("Product and unit are required.");
   if (![input.reorderLevel, opening].every((n) => Number.isFinite(n) && n >= 0)) throw new Error("Quantities must be 0 or more.");
   if (input.cost !== undefined && (!Number.isFinite(input.cost) || input.cost < 0)) throw new Error("Cost must be 0 or more.");
 
@@ -74,5 +75,28 @@ export function saveItem(input: Omit<StockItem, "id"> & { id?: string }, opening
     });
     await db.outbox.add({ id: crypto.randomUUID(), table: "stock", recordId: id, at: Date.now() });
     if (!input.id && opening > 0) await addMovement(id, round(opening), "opening", "");
+  });
+}
+
+/** Removes a stock item and its ledger from this device once it is no longer used in a menu item. */
+export function deleteItem(id: string) {
+  return db.transaction("rw", [db.stock, db.movements, db.products, db.outbox, db.meta], async () => {
+    const item = await db.stock.get(id);
+    if (!item) return;
+    const usedBy = (await db.products.toArray())
+      .filter((product) => product.recipe.some((ingredient) => ingredient.stockId === id))
+      .map((product) => product.name);
+    if (usedBy.length) {
+      throw new Error(`“${item.name}” is used in ${usedBy.join(", ")}. Remove it from those menu items first.`);
+    }
+    const movements = await db.movements.where("stockId").equals(id).toArray();
+    const movementIds = new Set(movements.map((movement) => movement.id));
+    await db.movements.bulkDelete(movements.map((movement) => movement.id));
+    await db.stock.delete(id);
+    const queued = await db.outbox.toArray();
+    await db.outbox.bulkDelete(queued
+      .filter((row) => (row.table === "stock" && row.recordId === id) || (row.table === "movements" && movementIds.has(row.recordId)))
+      .map((row) => row.id));
+    await db.meta.put({ key: deletedStockKey(id), value: Date.now() });
   });
 }

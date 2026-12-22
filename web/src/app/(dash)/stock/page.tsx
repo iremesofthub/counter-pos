@@ -5,6 +5,7 @@ import { ArrowDownUp, ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Coins, Down
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { SelectField } from "@/components/Field";
 import { PageHeader } from "@/components/PageHeader";
 import { ProductImage } from "@/components/ProductImage";
 import { SearchField, StatCard, StatRow } from "@/components/ui";
@@ -13,16 +14,16 @@ import { money, onHand } from "@/lib/calc";
 import { db } from "@/lib/db";
 import type { StockItem } from "@/lib/types";
 import { ProductForm } from "../menu/ProductForm";
+import { deleteItem } from "./actions";
 import { Badge, ExpiryBadge } from "./badges";
 import { ChangeDialog, CHANGES } from "./ChangeDialog";
 import { ItemDialog } from "./ItemDialog";
 import { ItemMenu } from "./ItemMenu";
-import { daysUntil, expiryLevel, level, round, sortRows, stockCsv, type ChangeKind, type Row, type SortKey } from "./logic";
+import { beforeQty, daysUntil, expiryLevel, level, qtyText, round, sortRows, stockCsv, usageCutoff, usedInWindow, type ChangeKind, type Row, type SortKey } from "./logic";
 
-const FILTERS = [["all", "All items"], ["ok", "In stock"], ["out", "Out of stock"], ["low", "Low stock"], ["expiring", "Expiring"], ["expired", "Expired"]] as const;
-const COLUMNS: [SortKey, string][] = [["name", "Item"], ["usedIn", "Used in"], ["used", "Used, 30 days"], ["reorderLevel", "Reorder at"], ["qty", "On hand"], ["state", "Status"], ["expiry", "Expiry"]];
+const FILTERS = [["all", "All items"], ["attention", "Needs attention"], ["ok", "In stock"], ["out", "Out of stock"], ["low", "Low stock"], ["expiring", "Expiring"], ["expired", "Expired"]] as const;
+const COLUMNS: [SortKey, string][] = [["name", "Product"], ["unit", "Unit"], ["before", "Before"], ["used", "Used/Sold"], ["left", "Left"], ["reorderLevel", "Reorder point"], ["state", "Status"]];
 const PAGE = 10;
-const DAY = 86_400_000;
 
 type Open = { type: "item"; item?: StockItem } | { type: "menu"; item: StockItem } | { type: "change"; kind: ChangeKind; item: StockItem };
 type StockRow = Row & { item: StockItem; image?: string };
@@ -44,36 +45,32 @@ export default function StockPage() {
   const [page, setPage] = useState(0);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [statistics, setStatistics] = useState(true);
+  const [error, setError] = useState("");
   const [view, setView] = useView("stock", "list");
 
   const data = useLiveQuery(async () => {
-    const today = new Date().setHours(0, 0, 0, 0);
+    const now = Date.now();
     const movements = await db.movements.toArray();
-    const used = new Map<string, number>();
-    for (const m of movements) {
-      // A void puts the stock back, so it lowers what was used.
-      if ((m.reason === "sale" || m.reason === "void") && m.at >= today - 29 * DAY) used.set(m.stockId, (used.get(m.stockId) ?? 0) - m.qty);
-    }
     return {
       items: await db.stock.toArray(),
       products: await db.products.toArray(),
       totals: onHand(movements),
-      used,
+      used: usedInWindow(movements, usageCutoff(now)),
       history: await db.movements.orderBy("at").reverse().limit(20).toArray(),
-      now: Date.now(),
+      now,
     };
   });
 
   const rows: StockRow[] = (data?.items ?? []).map((item) => {
-    const qty = round(data?.totals.get(item.id) ?? 0);
+    const left = round(data?.totals.get(item.id) ?? 0);
+    const used = round(data?.used.get(item.id) ?? 0);
     const products = data?.products.filter((p) => p.recipe.some((i) => i.stockId === item.id)) ?? [];
     return {
-      item, id: item.id, name: item.name, unit: item.unit, reorderLevel: item.reorderLevel, qty,
-      used: round(data?.used.get(item.id) ?? 0),
-      usedIn: products.length,
+      item, id: item.id, name: item.name, unit: item.unit, reorderLevel: item.reorderLevel,
+      before: beforeQty(left, used), used, left,
       // Without a photo of its own, it borrows one from a product that uses it.
       image: item.image ?? products.find((p) => p.image)?.image,
-      state: level(qty, item.reorderLevel),
+      state: level(left, item.reorderLevel),
       expiry: item.expiryDate,
     };
   });
@@ -82,11 +79,12 @@ export default function StockPage() {
   const expState = (r: StockRow) => expiryLevel(r.expiry, now);
   const inFilter = (r: StockRow, f: (typeof FILTERS)[number][0]) => {
     if (f === "all") return true;
+    if (f === "attention") return r.state !== "ok" || expState(r) === "soon" || expState(r) === "expired";
     if (f === "expiring") return expState(r) === "soon";
     if (f === "expired") return expState(r) === "expired";
     return r.state === f;
   };
-  const stockValue = rows.reduce((sum, r) => sum + (r.item.cost !== undefined ? r.qty * r.item.cost : 0), 0);
+  const stockValue = rows.reduce((sum, r) => sum + (r.item.cost !== undefined ? r.left * r.item.cost : 0), 0);
   const anyCost = rows.some((r) => r.item.cost !== undefined);
   const units = [...new Set(rows.map((r) => r.unit))].sort();
   const shown = sortRows(
@@ -110,13 +108,26 @@ export default function StockPage() {
     setPicked(next);
   };
   const sortBy = (key: SortKey) => setSort({ key, ascending: sort.key === key ? !sort.ascending : true });
+  const remove = async (item: StockItem) => {
+    if (!window.confirm(`Delete ${item.name} and its stock history? This cannot be undone.`)) return;
+    try {
+      await deleteItem(item.id);
+      setPicked((current) => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete the item.");
+    }
+  };
   const actions = (item: StockItem) => [
     ...(Object.keys(CHANGES) as ChangeKind[]).map((kind) => ({ label: CHANGES[kind].button, run: () => setOpen({ type: "change", kind, item }) })),
     { label: "Add to menu", run: () => setOpen({ type: "menu", item }) },
     { label: "Edit", run: () => setOpen({ type: "item", item }) },
+    { label: "Delete", run: () => { void remove(item); }, danger: true },
   ];
-  const amount = (n: number, u: string) => `${n.toLocaleString("en-US")} ${u}`;
-
   return (
     <>
       <PageHeader title="Stock" description="Manage your stock, track what is used and restock in time."
@@ -130,13 +141,15 @@ export default function StockPage() {
           </div>
         } />
 
+      {error && <p role="alert" className="mb-3 text-bad">{error}</p>}
+
       {statistics && (
         <StatRow>
           <StatCard label="Stock Items" value={String(rows.length)} icon={Package}>{units.length} units of measure</StatCard>
           <StatCard label="Low Stock" value={String(rows.filter((r) => r.state === "low").length)} icon={TriangleAlert} tone="warn">at or under reorder level</StatCard>
           <StatCard label="Out of Stock" value={String(rows.filter((r) => r.state === "out").length)} icon={PackageX} tone="bad">nothing on hand</StatCard>
           <StatCard label="Stock value" value={anyCost ? money(stockValue) : "—"} icon={Coins} tone="ok">
-            {anyCost ? "on hand × cost per unit" : "set item costs to see it"}
+            {anyCost ? "left × cost per unit" : "set item costs to see it"}
           </StatCard>
         </StatRow>
       )}
@@ -151,13 +164,16 @@ export default function StockPage() {
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <div className="flex w-48"><SearchField value={search} onChange={(v) => { setSearch(v); setPage(0); }} label="Search stock" /></div>
           <ViewToggle view={view} onChange={setView} />
-          <select className="field w-auto" aria-label="Filter by unit" value={unit} onChange={(e) => { setUnit(e.target.value); setPage(0); }}>
+          <SelectField dense className="w-32" aria-label="Filter by unit" value={unit} onChange={(e) => { setUnit(e.target.value); setPage(0); }}>
             <option value="">All units</option>
             {units.map((u) => <option key={u} value={u}>{u}</option>)}
-          </select>
-          <select className="field w-auto" aria-label="Sort by" value={sort.key} onChange={(e) => setSort({ key: e.target.value as SortKey, ascending: true })}>
+          </SelectField>
+          <SelectField dense className="w-60" aria-label="Sort by" value={sort.key} onChange={(e) => {
+            const key = e.target.value as SortKey;
+            setSort({ key, ascending: true });
+          }}>
             {COLUMNS.map(([key, label]) => <option key={key} value={key}>Sort: {label}</option>)}
-          </select>
+          </SelectField>
           <label className="flex items-center gap-2 text-[13px]">
             Show statistics
             <input type="checkbox" role="switch" className="peer sr-only" checked={statistics} onChange={(e) => setStatistics(e.target.checked)} />
@@ -182,7 +198,7 @@ export default function StockPage() {
                       </button>
                     </th>
                   ))}
-                  <th className="text-right">Action</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -196,10 +212,11 @@ export default function StockPage() {
                         <ExpiryBadge state={expState(r)} days={daysUntil(r.expiry, now)} />
                       </div>
                     </td>
-                    <td className="whitespace-nowrap">{r.usedIn} {r.usedIn === 1 ? "product" : "products"}</td>
-                    <td className="whitespace-nowrap tabular-nums">{amount(r.used, r.unit)}</td>
-                    <td className="whitespace-nowrap tabular-nums">{amount(r.reorderLevel, r.unit)}</td>
-                    <td className="whitespace-nowrap font-semibold tabular-nums">{amount(r.qty, r.unit)}</td>
+                    <td className="whitespace-nowrap">{r.unit}</td>
+                    <td className="whitespace-nowrap tabular-nums">{qtyText(r.before)}</td>
+                    <td className="whitespace-nowrap tabular-nums">{qtyText(r.used)}</td>
+                    <td className="whitespace-nowrap font-semibold tabular-nums">{qtyText(r.left)}</td>
+                    <td className="whitespace-nowrap tabular-nums">{qtyText(r.reorderLevel)}</td>
                     <td><Badge state={r.state} /></td>
                     <td className="text-right" onClick={(e) => e.stopPropagation()}><ItemMenu name={r.name} actions={actions(r.item)} /></td>
                   </tr>
@@ -219,8 +236,8 @@ export default function StockPage() {
                   <Link href={`/stock/${r.id}`} className="hover:underline">{r.name}</Link>
                   <ExpiryBadge state={expState(r)} days={daysUntil(r.expiry, now)} />
                 </div>
-                <div className="text-lg font-semibold tabular-nums">{amount(r.qty, r.unit)}</div>
-                <div className="mb-2 text-xs text-muted">Reorder at {amount(r.reorderLevel, r.unit)} · used {amount(r.used, r.unit)} in 30 days</div>
+                <div className="text-lg font-semibold tabular-nums">{qtyText(r.left)} <span className="text-sm font-medium text-muted">{r.unit}</span></div>
+                <div className="mb-2 text-xs text-muted">Before {qtyText(r.before)} · Used/Sold {qtyText(r.used)} · Reorder point {qtyText(r.reorderLevel)}</div>
                 <Badge state={r.state} />
               </article>
             ))}
@@ -242,7 +259,7 @@ export default function StockPage() {
       <div className="card mt-4 overflow-x-auto">
         <div className="border-b border-line px-4 py-3 text-[15px] font-semibold">Recent Changes</div>
         <table className="table">
-          <thead><tr>{["When", "Item", "Change", "Reason", "Note"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <thead><tr>{["Date & time", "Stock item", "Qty changed", "Reason", "Reference / note"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>
             {data?.history.map((m) => (
               <tr key={m.id}>

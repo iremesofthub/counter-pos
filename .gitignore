@@ -17,6 +17,7 @@ env.local
 !.env.example
 
 # local test and tooling artifacts
+.playwright-cli/
 .playwright-mcp/
 coverage/
 supabase/.temp/

@@ -3,12 +3,14 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { ProductImage } from "@/components/ProductImage";
 import { money, onHand } from "@/lib/calc";
 import { db } from "@/lib/db";
 import { ProductForm } from "../../menu/ProductForm";
+import { deleteItem } from "../actions";
 import { Badge, ExpiryBadge } from "../badges";
 import { ChangeDialog, CHANGES } from "../ChangeDialog";
 import { ItemDialog } from "../ItemDialog";
@@ -22,7 +24,9 @@ const when = (at: number) => new Date(at).toLocaleString("en-GB", { dateStyle: "
 
 /** One stock item's whole story: level, value, ledger, purchases, products and supplier. */
 export function ItemDetail({ id }: { id: string }) {
+  const router = useRouter();
   const [open, setOpen] = useState<Open | null>(null);
+  const [error, setError] = useState("");
   const close = () => setOpen(null);
 
   const data = useLiveQuery(async () => {
@@ -71,10 +75,20 @@ export function ItemDetail({ id }: { id: string }) {
     ? data.suppliers.find((s) => s.id === data.purchaseOrders.find((o) => o.id === receipt.orderId)?.supplierId)
     : undefined;
 
+  const remove = async () => {
+    if (!window.confirm(`Delete ${item.name} and its stock history? This cannot be undone.`)) return;
+    try {
+      await deleteItem(item.id);
+      router.push("/stock");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete the item.");
+    }
+  };
   const actions = [
     ...(Object.keys(CHANGES) as ChangeKind[]).map((kind) => ({ label: CHANGES[kind].button, run: () => setOpen({ type: "change", kind }) })),
     { label: "Add to menu", run: () => setOpen({ type: "menu" }) },
     { label: "Edit", run: () => setOpen({ type: "item" }) },
+    { label: "Delete", run: () => { void remove(); }, danger: true },
   ];
 
   return (
@@ -82,6 +96,8 @@ export function ItemDetail({ id }: { id: string }) {
       <Link href="/stock" className="mb-2 inline-flex items-center gap-1 text-[13px] text-muted hover:text-link">
         <ArrowLeft size={14} aria-hidden="true" /> Stock
       </Link>
+
+      {error && <p role="alert" className="mb-3 text-bad">{error}</p>}
 
       <PageHeader title={item.name} description={`${item.unit} · reorder at ${amountText(item.reorderLevel, item)}`}
         action={<ItemMenu name={item.name} actions={actions} />} />
@@ -123,7 +139,7 @@ export function ItemDetail({ id }: { id: string }) {
           <div className="p-8 text-center text-muted">No stock changes yet.</div>
         ) : (
           <table className="table">
-            <thead><tr>{["When", "Change", "Reason", "Cause", "Cost/unit", "By", "Note"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Date & time", "Qty changed", "Reason", "Loss reason", "Unit cost", "Recorded by", "Reference / note"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
             <tbody>
               {ledger.map((m) => (
                 <tr key={m.id} className="hover:bg-tint">
@@ -158,7 +174,7 @@ export function ItemDetail({ id }: { id: string }) {
           <div className="p-8 text-center text-muted">No purchases yet — record one from the ⋯ menu above.</div>
         ) : (
           <table className="table">
-            <thead><tr>{["When", "Received", "Cost/unit", "Total", "Note"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Received on", "Qty received", "Unit cost", "Total value", "Reference / note"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
             <tbody>
               {purchases.map((m) => (
                 <tr key={m.id} className="hover:bg-tint">
@@ -178,7 +194,7 @@ export function ItemDetail({ id }: { id: string }) {
         <div className="card mt-4 overflow-x-auto">
           <div className="border-b border-line px-4 py-3 text-[15px] font-semibold">Batches received</div>
           <table className="table">
-            <thead><tr>{["Received", "Order", "Batch / lot", "Expiry", "Invoice"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Received on", "Order no.", "Batch / lot", "Expiry date", "Invoice / reference"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
             <tbody>
               {batches.map((b, i) => (
                 <tr key={`${b.at}-${i}`} className="hover:bg-tint">
@@ -204,7 +220,7 @@ export function ItemDetail({ id }: { id: string }) {
         ) : (
           <>
             <table className="table">
-              <thead><tr>{["Product", "Per sale", "Ingredient cost", "Profit per sale", "Margin"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+              <thead><tr>{["Menu product", "Used per sale", "Ingredient cost", "Profit per sale", "Margin"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
               <tbody>
                 {usedIn.map((p) => {
                   const ingredientCost = round(p.recipe.reduce((sum, ing) => sum + ing.qty * (costOf(ing.stockId) ?? 0), 0));

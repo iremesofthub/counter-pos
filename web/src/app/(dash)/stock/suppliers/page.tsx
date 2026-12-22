@@ -1,8 +1,9 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { Plus } from "lucide-react";
+import { Building2, Mail, MapPin, Phone, Plus, StickyNote } from "lucide-react";
 import { useState } from "react";
+import { Field, TextField } from "@/components/Field";
 import { PageHeader } from "@/components/PageHeader";
 import { SearchField } from "@/components/ui";
 import { db } from "@/lib/db";
@@ -32,7 +33,7 @@ export default function SuppliersPage() {
 
       <div className="card mt-3 overflow-x-auto">
         <table className="table">
-          <thead><tr>{["Supplier", "Phone", "Email", "Address", "Note", "Orders"].map((h) => <th key={h}>{h}</th>)}<th className="text-right">Action</th></tr></thead>
+          <thead><tr>{["Supplier", "Phone", "Email", "Address", "Notes", "Orders"].map((h) => <th key={h}>{h}</th>)}<th className="text-right">Actions</th></tr></thead>
           <tbody>
             {shown.map((s) => (
               <tr key={s.id}>
@@ -56,21 +57,21 @@ export default function SuppliersPage() {
             id: open.supplier?.id, name: String(f.get("name")), phone: String(f.get("phone")),
             email: String(f.get("email")), note: String(f.get("note")), address: String(f.get("address") ?? ""),
           })}>
-          <label className="block">Name
-            <input name="name" required autoFocus defaultValue={open.supplier?.name} className="field mt-1" />
-          </label>
-          <label className="block">Phone (optional)
-            <input name="phone" type="tel" defaultValue={open.supplier?.phone} className="field mt-1" />
-          </label>
-          <label className="block">Email (optional)
-            <input name="email" type="email" defaultValue={open.supplier?.email} className="field mt-1" />
-          </label>
-          <label className="block">Address (optional)
-            <input name="address" defaultValue={open.supplier?.address} className="field mt-1" />
-          </label>
-          <label className="block">Note (optional)
-            <input name="note" defaultValue={open.supplier?.note} className="field mt-1" />
-          </label>
+          <Field label="Name">
+            <TextField name="name" required autoFocus defaultValue={open.supplier?.name} icon={Building2} placeholder="Kigali Fresh Produce" />
+          </Field>
+          <Field label="Phone" optional>
+            <TextField name="phone" type="tel" inputMode="tel" autoComplete="tel" defaultValue={open.supplier?.phone} icon={Phone} placeholder="788 123 456" />
+          </Field>
+          <Field label="Email" optional>
+            <TextField name="email" type="email" autoComplete="email" defaultValue={open.supplier?.email} icon={Mail} placeholder="orders@supplier.com" />
+          </Field>
+          <Field label="Address" optional>
+            <TextField name="address" defaultValue={open.supplier?.address} icon={MapPin} placeholder="Street, district" />
+          </Field>
+          <Field label="Note" optional>
+            <TextField name="note" defaultValue={open.supplier?.note} icon={StickyNote} placeholder="Delivery days, payment terms" />
+          </Field>
         </Dialog>
       )}
     </>

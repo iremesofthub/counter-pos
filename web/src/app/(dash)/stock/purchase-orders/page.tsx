@@ -56,7 +56,7 @@ export default function PurchaseOrdersPage() {
 
       <div className="card overflow-x-auto">
         <table className="table">
-          <thead><tr>{["Order", "Date", "Expected", "Supplier", "Items", "Total (RWF)", "Status"].map((h) => <th key={h}>{h}</th>)}<th className="text-right">Action</th></tr></thead>
+          <thead><tr>{["Order no.", "Ordered on", "Expected delivery", "Supplier", "Items ordered", "Order total (RWF)", "Status"].map((h) => <th key={h}>{h}</th>)}<th className="text-right">Actions</th></tr></thead>
           <tbody>
             {data?.orders.map((o) => {
               const state = progress(o, data.receipts);

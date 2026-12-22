@@ -3,6 +3,7 @@ import { syncConfig } from "./config";
 import { db } from "./db";
 import { syncProfile } from "./profile";
 import { isPurchasing, syncPurchasing } from "./purchasing-sync";
+import { deletedStockIds, hideDeletedMovements, hideDeletedStock } from "./tombstones";
 import {
   movementToRow, orderToRow, productToRow, rowToMovement, rowToOrder, rowToProduct, rowToStock, stockToRow,
 } from "./rows";
@@ -84,11 +85,12 @@ async function pull(client: SupabaseClient, business: string) {
     const fresh = <T extends { id: string }>(table: OutboxRow["table"], rows: T[]) =>
       rows.filter((r) => !pending.has(`${table}:${r.id}`));
     // The server does not hold photos or pack sizes yet, so keep what this device has.
-    const incoming = fresh("stock", stock.map(rowToStock));
+    const deleted = deletedStockIds(await db.meta.toArray());
+    const incoming = hideDeletedStock(fresh("stock", stock.map(rowToStock)), deleted);
     const held = await db.stock.bulkGet(incoming.map((s) => s.id));
     await db.stock.bulkPut(incoming.map((s, i) => ({ ...held[i], ...s })));
     await db.products.bulkPut(fresh("products", products.map(rowToProduct)));
-    await db.movements.bulkPut(fresh("movements", movements.map(rowToMovement)));
+    await db.movements.bulkPut(hideDeletedMovements(fresh("movements", movements.map(rowToMovement)), deleted));
     await db.orders.bulkPut(fresh("orders", orders.map(rowToOrder)));
     // The server's clock, not the device's, so a wrong device time cannot skip rows.
     const newest = Math.max(Number(cursor ?? 0), ...[...movements, ...orders].map((r) => Date.parse(r.synced_at as string)));

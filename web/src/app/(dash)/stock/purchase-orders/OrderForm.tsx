@@ -1,7 +1,8 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { Boxes, MapPin, Package, ReceiptText, Store, StickyNote, Trash2, Truck, User, Plus } from "lucide-react";
 import { useState } from "react";
+import { DateField, Field, MoneyField, NumberField, SelectField, TextField } from "@/components/Field";
 import type { PurchaseOrder, StockItem, Supplier } from "@/lib/types";
 import { Dialog } from "../Dialog";
 import { round } from "../logic";
@@ -39,59 +40,63 @@ export function OrderForm({ order, suppliers, items, onClose }: {
         buyer: String(f.get("buyer") ?? ""), shipTo: String(f.get("shipTo") ?? ""), billTo: String(f.get("billTo") ?? ""),
         expectedDelivery: String(f.get("expectedDelivery") ?? ""), shippingMethod: String(f.get("shippingMethod") ?? ""),
       })}>
-      <label className="block">Supplier
-        <select name="supplier" required autoFocus defaultValue={order?.supplierId ?? ""} className="field mt-1">
+      <Field label="Supplier">
+        <SelectField name="supplier" required autoFocus defaultValue={order?.supplierId ?? ""} icon={Store}>
           <option value="" disabled>Choose a supplier</option>
           {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-      </label>
+        </SelectField>
+      </Field>
 
       <div className="grid grid-cols-2 gap-2">
-        <label className="block">Buyer (optional)
-          <input name="buyer" defaultValue={order?.buyer ?? ""} className="field mt-1" placeholder="Who raised this order" />
-        </label>
-        <label className="block">Expected delivery (optional)
-          <input name="expectedDelivery" type="date" defaultValue={order?.expectedDelivery ?? ""} className="field mt-1" />
-        </label>
-        <label className="block">Ship to (optional)
-          <input name="shipTo" defaultValue={order?.shipTo ?? ""} className="field mt-1" placeholder="Receiving location or warehouse" />
-        </label>
-        <label className="block">Shipping method (optional)
-          <input name="shippingMethod" defaultValue={order?.shippingMethod ?? ""} className="field mt-1" placeholder="e.g. own van, Tuesdays" />
-        </label>
-        <label className="col-span-2 block">Bill to (optional)
-          <input name="billTo" defaultValue={order?.billTo ?? ""} className="field mt-1" placeholder="Billing address for this order" />
-        </label>
+        <Field label="Buyer" optional>
+          <TextField name="buyer" defaultValue={order?.buyer ?? ""} placeholder="Who raised this order" icon={User} />
+        </Field>
+        <Field label="Expected delivery" optional>
+          <DateField name="expectedDelivery" defaultValue={order?.expectedDelivery ?? ""} />
+        </Field>
+        <Field label="Ship to" optional>
+          <TextField name="shipTo" defaultValue={order?.shipTo ?? ""} placeholder="Receiving location or warehouse" icon={MapPin} />
+        </Field>
+        <Field label="Shipping method" optional>
+          <TextField name="shippingMethod" defaultValue={order?.shippingMethod ?? ""} placeholder="e.g. own van, Tuesdays" icon={Truck} />
+        </Field>
+        <Field label="Bill to" optional className="col-span-2">
+          <TextField name="billTo" defaultValue={order?.billTo ?? ""} placeholder="Billing address for this order" icon={ReceiptText} />
+        </Field>
       </div>
 
       <div className="space-y-2">
         {lines.map((line, i) => {
           const item = items.find((s) => s.id === line.stockId);
+          const unit = line.packs ? item?.packName ?? "pack" : item?.unit ?? "";
           return (
           <div key={i} className="flex flex-wrap items-end gap-2">
-            <label className="min-w-40 flex-1">Item
-              <select required value={line.stockId} onChange={(e) => set(i, { stockId: e.target.value, packs: Boolean(packSize(e.target.value)), qty: "", cost: "" })} className="field mt-1">
+            <Field label="Item" className="min-w-40 flex-1">
+              <SelectField required value={line.stockId} icon={Package}
+                onChange={(e) => set(i, { stockId: e.target.value, packs: Boolean(packSize(e.target.value)), qty: "", cost: "" })}>
                 <option value="" disabled>Choose an item</option>
                 {items.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.unit})</option>)}
-              </select>
-            </label>
+              </SelectField>
+            </Field>
             {item?.packSize && (
-              <label className="w-40">Count in
-                <select value={line.packs ? "packs" : "units"} onChange={(e) => set(i, { packs: e.target.value === "packs", qty: "", cost: "" })} className="field mt-1">
+              <Field label="Count in" className="w-40">
+                <SelectField icon={Boxes} value={line.packs ? "packs" : "units"}
+                  onChange={(e) => set(i, { packs: e.target.value === "packs", qty: "", cost: "" })}>
                   <option value="packs">{item.packName} of {item.packSize}</option>
                   <option value="units">{item.unit}</option>
-                </select>
-              </label>
+                </SelectField>
+              </Field>
             )}
-            <label className="w-28">Quantity
-              <input type="number" step="any" min="0" required value={line.qty} onChange={(e) => set(i, { qty: e.target.value })} className="field mt-1" />
-            </label>
-            <label className="w-32">Cost per {line.packs ? item?.packName : (item?.unit ?? "unit")}
-              <input type="number" step="any" min="0" required value={line.cost} onChange={(e) => set(i, { cost: e.target.value })} className="field mt-1" />
-            </label>
-            <label className="w-full">Description (optional)
-              <input value={line.desc} onChange={(e) => set(i, { desc: e.target.value })} className="field mt-1" placeholder="e.g. cold chain, grade A" />
-            </label>
+            <Field label="Quantity" className="w-32">
+              <NumberField step="any" min="0" required value={line.qty} suffix={unit || undefined}
+                onChange={(e) => set(i, { qty: e.target.value })} />
+            </Field>
+            <Field label={`Cost per ${line.packs ? item?.packName ?? "pack" : item?.unit ?? "unit"}`} className="w-40">
+              <MoneyField step="any" min="0" required value={line.cost} onChange={(e) => set(i, { cost: e.target.value })} />
+            </Field>
+            <Field label="Description" optional className="w-full">
+              <TextField value={line.desc} onChange={(e) => set(i, { desc: e.target.value })} placeholder="e.g. cold chain, grade A" icon={StickyNote} />
+            </Field>
             <button type="button" className="btn" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1}
               onClick={() => setLines(lines.filter((_, n) => n !== i))}><Trash2 size={14} /></button>
             {line.packs && parsed[i].qty > 0 && <p className="w-full text-xs text-muted">= {parsed[i].qty.toLocaleString("en-US")} {item?.unit} into stock</p>}
@@ -104,18 +109,18 @@ export function OrderForm({ order, suppliers, items, onClose }: {
 
       <div className="ml-auto w-72 space-y-1 text-sm">
         <div className="flex justify-between"><span className="text-muted">Subtotal</span><span>RWF {subtotal.toLocaleString("en-US")}</span></div>
-        <label className="flex items-center justify-between gap-2">Tax (RWF)
-          <input type="number" step="1" min="0" value={tax} onChange={(e) => setTax(e.target.value)} className="field w-28 text-right" />
+        <label className="flex items-center justify-between gap-2">Tax
+          <MoneyField dense className="w-32" step="1" min="0" value={tax} inputClassName="text-right" onChange={(e) => setTax(e.target.value)} />
         </label>
-        <label className="flex items-center justify-between gap-2">Shipping (RWF)
-          <input type="number" step="1" min="0" value={shipping} onChange={(e) => setShipping(e.target.value)} className="field w-28 text-right" />
+        <label className="flex items-center justify-between gap-2">Shipping
+          <MoneyField dense className="w-32" step="1" min="0" value={shipping} inputClassName="text-right" onChange={(e) => setShipping(e.target.value)} />
         </label>
         <div className="flex justify-between font-semibold"><span>Total</span><span>RWF {total.toLocaleString("en-US")}</span></div>
       </div>
 
-      <label className="block">Note / special instructions (optional)
-        <input name="note" defaultValue={order?.note} className="field mt-1" placeholder="Packaging, quality or delivery instructions" />
-      </label>
+      <Field label="Note / special instructions" optional>
+        <TextField name="note" defaultValue={order?.note} placeholder="Packaging, quality or delivery instructions" icon={StickyNote} />
+      </Field>
     </Dialog>
   );
 }

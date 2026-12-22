@@ -2,13 +2,12 @@
 
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
-import { ProductImage } from "@/components/ProductImage";
+import { ImageDropzone } from "@/components/ImageDropzone";
 import { useConfig } from "@/lib/config";
 import { DEFAULT_CONFIG, has, TYPE_LABEL, type BusinessType } from "@/lib/features";
 import type { OptionGroup, Product, StockItem } from "@/lib/types";
 import { Dialog } from "../stock/Dialog";
 import { saveProduct } from "./actions";
-import { toPhoto } from "./photo";
 
 // Rows are edited as text and converted on save, so a half-typed number is never lost.
 type ChoiceRow = { key: string; name: string; price: string };
@@ -36,7 +35,6 @@ export function ProductForm({ product, from, categories, stock, onClose }: {
     () => product?.recipe.map((i) => ({ key: crypto.randomUUID(), stockId: i.stockId, qty: String(i.qty) })) ?? (from ? [oneOf(from)] : []),
   );
   const [image, setImage] = useState(product?.image ?? from?.image);
-  const [imageError, setImageError] = useState("");
   const config = useConfig() ?? DEFAULT_CONFIG;
   const recipes = has(config, "recipes");
   // A type that was since removed stays listed, so saving does not lose it.
@@ -95,25 +93,9 @@ export function ProductForm({ product, from, categories, stock, onClose }: {
           </select>
         </label>
       )}
-      <div className="flex items-center gap-3">
-        <ProductImage src={image} size={96} className="size-24" />
-        <div className="space-y-2">
-          <label className="block">Photo (optional)
-            <input type="file" accept="image/*" className="field mt-1" onChange={async (e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              try {
-                setImage(await toPhoto(file));
-                setImageError("");
-              } catch {
-                setImageError("That file could not be read as a picture.");
-              }
-            }} />
-          </label>
-          {image && <button type="button" className="btn" onClick={() => setImage(undefined)}><X size={14} />Remove photo</button>}
-          {imageError && <p role="alert" className="text-bad">{imageError}</p>}
-        </div>
-      </div>
+      <ImageDropzone label="Photo" optional noun="photo" target="Menu item" value={image ?? ""}
+        statusLabel="Photo added" description="Shown on the menu and at the till. Drop a new image to replace it."
+        onChange={(next) => setImage(next || undefined)} />
       <label className="flex items-center gap-2">
         <input type="checkbox" name="prepared" key={source?.id} defaultChecked={product?.prepared ?? !source} />Made to order (shows on the kitchen screen)
       </label>

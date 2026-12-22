@@ -1,5 +1,7 @@
 "use client";
 
+import { Boxes, ClipboardList, Coins, PackagePlus, StickyNote, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Field, MoneyField, NumberField, SelectField, TextField } from "@/components/Field";
 import type { StockItem, WastageTag } from "@/lib/types";
 import { recordChange } from "./actions";
 import { Dialog } from "./Dialog";
@@ -11,6 +13,7 @@ export const CHANGES: Record<ChangeKind, { button: string; title: string; field:
   count: { button: "Count", title: "Stock count", field: "Quantity counted" },
 };
 
+const KIND_ICON: Record<ChangeKind, LucideIcon> = { purchase: PackagePlus, wastage: TriangleAlert, count: ClipboardList };
 const TAG_LABEL: Record<WastageTag, string> = { expired: "Expired", damaged: "Damaged", spilled: "Spilled", other: "Other" };
 
 /** The purchase / wastage / count form, shared by the stock list and the item page. */
@@ -28,37 +31,34 @@ export function ChangeDialog({ kind, item, onClose }: { kind: ChangeKind; item: 
         })}>
       {kind === "purchase" && item.packSize ? (
         <>
-          <label className="block">{item.packName} received ({item.packSize} {item.unit} each)
-            <input name="packs" type="number" step="any" min="0" defaultValue={0} autoFocus className="field mt-1" />
-          </label>
-          <label className="block">Loose {item.unit} received
-            <input name="qty" type="number" step="any" min="0" defaultValue={0} className="field mt-1" />
-          </label>
+          <Field label={`${item.packName} received`} hint={`${item.packSize} ${item.unit} each`}>
+            <NumberField name="packs" step="any" min="0" defaultValue={0} autoFocus suffix={item.packName} icon={Boxes} />
+          </Field>
+          <Field label="Loose received">
+            <NumberField name="qty" step="any" min="0" defaultValue={0} suffix={item.unit} />
+          </Field>
         </>
       ) : (
-        <label className="block">{CHANGES[kind].field} ({item.unit})
-          <input name="qty" type="number" step="any" min="0" required autoFocus className="field mt-1" />
-        </label>
+        <Field label={CHANGES[kind].field}>
+          <NumberField name="qty" step="any" min="0" required autoFocus suffix={item.unit} icon={KIND_ICON[kind]} />
+        </Field>
       )}
       {kind === "wastage" && (
-        <label className="block">Why was it lost?
-          <select name="tag" required defaultValue="" className="field mt-1">
+        <Field label="Why was it lost?">
+          <SelectField name="tag" required defaultValue="" icon={TriangleAlert}>
             <option value="" disabled>Choose a reason</option>
             {WASTAGE_TAGS.map((t) => <option key={t} value={t}>{TAG_LABEL[t]}</option>)}
-          </select>
-        </label>
+          </SelectField>
+        </Field>
       )}
       {kind === "purchase" && (
-        <div className="block">
-          <label className="block">Cost per unit ({item.unit}, RWF — optional)
-            <input name="cost" type="number" step="any" min="0" defaultValue={item.cost ?? ""} className="field mt-1" placeholder="Not entered" />
-          </label>
-          <p className="mt-1 text-xs text-muted">Kept as the current cost, so stock value, spend and profit stay current.</p>
-        </div>
+        <Field label="Cost per unit" optional hint="Kept as the current cost, so stock value, spend and profit stay current.">
+          <MoneyField name="cost" step="any" min="0" defaultValue={item.cost ?? ""} placeholder="Not entered" icon={Coins} />
+        </Field>
       )}
-      <label className="block">Note (optional)
-        <input name="note" className="field mt-1" placeholder={kind === "purchase" ? "Supplier, invoice number" : "What happened"} />
-      </label>
+      <Field label="Note" optional>
+        <TextField name="note" icon={StickyNote} placeholder={kind === "purchase" ? "Supplier, invoice number" : "What happened"} />
+      </Field>
     </Dialog>
   );
 }
