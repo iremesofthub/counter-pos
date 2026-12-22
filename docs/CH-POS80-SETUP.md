@@ -65,7 +65,7 @@ npm install
 npm run package:cashier
 ```
 
-The installer will be saved in `web\release-counter-cashier-final`.  Run it on the other computer,
+The installer will be saved in `web\release-counter-cashier-v2`.  Run it on the other computer,
 then install the CH-POS80 queue and complete this guide's validation checklist.
 
 ## Troubleshooting

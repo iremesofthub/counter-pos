@@ -47,14 +47,11 @@
     "productName": "Counter Cashier",
     "asar": false,
     "directories": {
-      "output": "release-counter-cashier-final"
+      "output": "release-counter-cashier-v2"
     },
     "files": [
       ".next/BUILD_ID",
-      ".next/app-build-manifest.json",
-      ".next/build-manifest.json",
-      ".next/required-server-files.json",
-      ".next/routes-manifest.json",
+      ".next/*.json",
       ".next/server/**/*",
       ".next/static/**/*",
       "public/**/*",
