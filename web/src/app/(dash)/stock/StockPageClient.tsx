@@ -94,7 +94,7 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
     const now = Date.now();
     const [items, levels, movements, products] = await Promise.all([
       db.stock.toArray(),
-      db.stockLevels.toArray(),
+      db.stock_levels.toArray(),
       db.movements.toArray(),
       db.products.toArray(),
     ]);

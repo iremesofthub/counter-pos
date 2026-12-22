@@ -38,7 +38,7 @@ async function push(client: SupabaseClient, business: string) {
 
     const stock = found(await db.stock.bulkGet(ids("stock")));
     if (stock.length) await send(client.from("stock_items").upsert(stock.map((s) => stockToRow(business, s))));
-    const levels = found(await db.stockLevels.bulkGet(ids("stockLevels")));
+    const levels = found(await db.stock_levels.bulkGet(ids("stockLevels")));
     if (levels.length) await send(client.from("stock_levels").upsert(levels.map((l) => stockLevelToRow(business, l))));
     const products = found(await db.products.bulkGet(ids("products")));
     if (limited) {
@@ -84,7 +84,7 @@ async function pull(client: SupabaseClient, business: string) {
     fetchAll(client, "stock_levels", business),
   ]);
 
-  await db.transaction("rw", [db.stock, db.stockLevels, db.products, db.movements, db.orders, db.outbox, db.meta], async () => {
+  await db.transaction("rw", [db.stock, db.stock_levels, db.products, db.movements, db.orders, db.outbox, db.meta], async () => {
     // Anything still waiting to upload is newer than the server's copy.
     const pending = new Set((await db.outbox.toArray()).map((r) => `${r.table}:${r.recordId}`));
     const fresh = <T extends { id: string }>(table: OutboxRow["table"], rows: T[]) =>
@@ -94,7 +94,7 @@ async function pull(client: SupabaseClient, business: string) {
     const incoming = hideDeletedStock(fresh("stock", stock.map(rowToStock)), deleted);
     const held = await db.stock.bulkGet(incoming.map((s) => s.id));
     await db.stock.bulkPut(incoming.map((s, i) => ({ ...held[i], ...s })));
-    await db.stockLevels.bulkPut(fresh("stockLevels", levels.map(rowToStockLevel)));
+    await db.stock_levels.bulkPut(fresh("stockLevels", levels.map(rowToStockLevel)));
     await db.products.bulkPut(fresh("products", products.map(rowToProduct)));
     await db.movements.bulkPut(hideDeletedMovements(fresh("movements", movements.map(rowToMovement)), deleted));
     await db.orders.bulkPut(fresh("orders", orders.map(rowToOrder)));

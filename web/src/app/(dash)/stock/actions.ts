@@ -36,7 +36,7 @@ export async function recordChange(
 ) {
   const by = await actorName();
   const location = extra.location ?? "shop";
-  return db.transaction("rw", [db.movements, db.outbox, db.stock, db.stockLevels], async () => {
+  return db.transaction("rw", [db.movements, db.outbox, db.stock, db.stock_levels], async () => {
     const movements = await db.movements.where("stockId").equals(stockId).toArray();
     const currentAtLocation = round(
       movements
@@ -62,9 +62,9 @@ export async function recordChange(
     }
     // Ensure a stock_levels row exists for this item at this location.
     const levelId = stockLevelId(stockId, location);
-    const existing = await db.stockLevels.get(levelId);
+    const existing = await db.stock_levels.get(levelId);
     if (!existing) {
-      await db.stockLevels.put({
+      await db.stock_levels.put({
         id: levelId, businessId: String((await db.meta.get("business"))?.value ?? ""),
         stockId, location, reorderLevel: 0,
       });
@@ -93,7 +93,7 @@ export function saveItem(
     if (!menu.category.trim()) throw new Error("Choose a menu category.");
   }
 
-  return db.transaction("rw", [db.stock, db.stockLevels, db.movements, db.outbox, db.products], async () => {
+  return db.transaction("rw", [db.stock, db.stock_levels, db.movements, db.outbox, db.products], async () => {
     const twin = (await db.stock.toArray()).find((s) => s.id !== input.id && s.name.toLowerCase() === name.toLowerCase());
     if (twin) throw new Error(`“${twin.name}” already exists.`);
     const id = input.id ?? crypto.randomUUID();
@@ -108,9 +108,9 @@ export function saveItem(
     await db.outbox.add({ id: crypto.randomUUID(), table: "stock", recordId: id, at: Date.now() });
     // One level row per item per location; the new item belongs to the selected location.
     const levelId = stockLevelId(id, location);
-    const existingLevel = await db.stockLevels.get(levelId);
+    const existingLevel = await db.stock_levels.get(levelId);
     if (!existingLevel) {
-      await db.stockLevels.put({
+      await db.stock_levels.put({
         id: levelId, businessId: String((await db.meta.get("business"))?.value ?? ""),
         stockId: id, location, reorderLevel: input.reorderLevel,
       });
@@ -142,7 +142,7 @@ export async function transferStock(
   const ref = crypto.randomUUID();
   const at = Date.now();
 
-  return db.transaction("rw", [db.stock, db.stockLevels, db.movements, db.outbox], async () => {
+  return db.transaction("rw", [db.stock, db.stock_levels, db.movements, db.outbox], async () => {
     // Check what is available at From.
     const fromMovements = await db.movements.where("stockId").equals(stockId).toArray();
     const fromQty = round(
@@ -151,9 +151,9 @@ export async function transferStock(
     if (round(qty) > fromQty) throw new Error(`That is more than is available at ${fromLocation}.`);
 
     const toLevelId = stockLevelId(stockId, toLocation);
-    const existingToLevel = await db.stockLevels.get(toLevelId);
+    const existingToLevel = await db.stock_levels.get(toLevelId);
     if (!existingToLevel) {
-      await db.stockLevels.put({
+      await db.stock_levels.put({
         id: toLevelId, businessId: String((await db.meta.get("business"))?.value ?? ""),
         stockId, location: toLocation, reorderLevel: 0,
       });
@@ -177,7 +177,7 @@ export async function transferStock(
 
 /** Removes a stock item, its levels and its ledger once it is no longer used in a menu item. */
 export function deleteItem(id: string) {
-  return db.transaction("rw", [db.stock, db.stockLevels, db.movements, db.products, db.outbox, db.meta], async () => {
+  return db.transaction("rw", [db.stock, db.stock_levels, db.movements, db.products, db.outbox, db.meta], async () => {
     const item = await db.stock.get(id);
     if (!item) return;
     const usedBy = (await db.products.toArray())
@@ -186,9 +186,9 @@ export function deleteItem(id: string) {
     if (usedBy.length) {
       throw new Error(`“${item.name}” is used in ${usedBy.join(", ")}. Remove it from those menu items first.`);
     }
-    const levels = await db.stockLevels.where("stockId").equals(id).toArray();
+    const levels = await db.stock_levels.where("stockId").equals(id).toArray();
     const levelIds = new Set(levels.map((level) => level.id));
-    await db.stockLevels.bulkDelete(levels.map((level) => level.id));
+    await db.stock_levels.bulkDelete(levels.map((level) => level.id));
     const movements = await db.movements.where("stockId").equals(id).toArray();
     const movementIds = new Set(movements.map((movement) => movement.id));
     await db.movements.bulkDelete(movements.map((movement) => movement.id));

@@ -11,7 +11,7 @@ export const dbName = (typeof localStorage !== "undefined" && localStorage.getIt
 export const db = new Dexie(dbName) as Dexie & {
   products: EntityTable<Product, "id">;
   stock: EntityTable<StockItem, "id">;
-  stockLevels: EntityTable<StockLevel, "id">;
+  stock_levels: EntityTable<StockLevel, "id">;
   movements: EntityTable<StockMovement, "id">;
   orders: EntityTable<Order, "id">;
   outbox: EntityTable<OutboxRow, "id">;
