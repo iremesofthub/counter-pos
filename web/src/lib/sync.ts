@@ -5,7 +5,8 @@ import { syncProfile } from "./profile";
 import { isPurchasing, syncPurchasing } from "./purchasing-sync";
 import { deletedStockIds, hideDeletedMovements, hideDeletedStock } from "./tombstones";
 import {
-  movementToRow, orderToRow, productToRow, rowToMovement, rowToOrder, rowToProduct, rowToStock, stockToRow,
+  movementToRow, orderToRow, productToRow, rowToMovement, rowToOrder, rowToProduct, rowToStock, rowToStockLevel,
+  stockLevelToRow, stockToRow,
 } from "./rows";
 import { supabase } from "./supabase";
 import type { OutboxRow } from "./types";
@@ -37,6 +38,8 @@ async function push(client: SupabaseClient, business: string) {
 
     const stock = found(await db.stock.bulkGet(ids("stock")));
     if (stock.length) await send(client.from("stock_items").upsert(stock.map((s) => stockToRow(business, s))));
+    const levels = found(await db.stockLevels.bulkGet(ids("stockLevels")));
+    if (levels.length) await send(client.from("stock_levels").upsert(levels.map((l) => stockLevelToRow(business, l))));
     const products = found(await db.products.bulkGet(ids("products")));
     if (limited) {
       for (const p of products) await send(client.from("products").update({ available: p.available }).eq("business_id", business).eq("id", p.id));
@@ -72,14 +75,16 @@ async function fetchAll(client: SupabaseClient, table: string, business: string,
 async function pull(client: SupabaseClient, business: string) {
   const cursor = (await db.meta.get("pulledAt"))?.value;
   const since = cursor ? new Date(Number(cursor) - OVERLAP_MS).toISOString() : undefined;
-  const [stock, products, movements, orders] = await Promise.all([
+  const [stock, products, movements, orders, levels] = await Promise.all([
     fetchAll(client, "stock_items", business),
     fetchAll(client, "products", business),
     fetchAll(client, "stock_movements", business, since),
     fetchAll(client, "orders", business, since),
+    // stock_levels has no synced_at column; fetch the full table each sync.
+    fetchAll(client, "stock_levels", business),
   ]);
 
-  await db.transaction("rw", [db.stock, db.products, db.movements, db.orders, db.outbox, db.meta], async () => {
+  await db.transaction("rw", [db.stock, db.stockLevels, db.products, db.movements, db.orders, db.outbox, db.meta], async () => {
     // Anything still waiting to upload is newer than the server's copy.
     const pending = new Set((await db.outbox.toArray()).map((r) => `${r.table}:${r.recordId}`));
     const fresh = <T extends { id: string }>(table: OutboxRow["table"], rows: T[]) =>
@@ -89,6 +94,7 @@ async function pull(client: SupabaseClient, business: string) {
     const incoming = hideDeletedStock(fresh("stock", stock.map(rowToStock)), deleted);
     const held = await db.stock.bulkGet(incoming.map((s) => s.id));
     await db.stock.bulkPut(incoming.map((s, i) => ({ ...held[i], ...s })));
+    await db.stockLevels.bulkPut(fresh("stockLevels", levels.map(rowToStockLevel)));
     await db.products.bulkPut(fresh("products", products.map(rowToProduct)));
     await db.movements.bulkPut(hideDeletedMovements(fresh("movements", movements.map(rowToMovement)), deleted));
     await db.orders.bulkPut(fresh("orders", orders.map(rowToOrder)));

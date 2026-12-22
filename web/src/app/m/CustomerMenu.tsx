@@ -12,6 +12,7 @@ import { newId, Refused, rpc, type CallKind, type GuestMenu, type GuestMessage, 
 import { Messages } from "./Messages";
 import { Orders } from "./Orders";
 import { Sheet } from "./Sheet";
+import { WifiSheet } from "./WifiSheet";
 
 const CALLS: [CallKind, string][] = [["waiter", "Call the waiter"], ["water", "Bring water"], ["bill", "Bring the bill"], ["help", "I need help"]];
 
@@ -329,10 +330,7 @@ function TableMenu({ code }: { code: string }) {
       )}
 
       {sheet === "wifi" && (
-        <Sheet title="Guest Wi-Fi" onClose={() => setSheet("")}>
-          <p>Network: <span className="font-semibold select-all">{menu.wifiName}</span></p>
-          {menu.wifiPassword && <p>Password: <span className="font-semibold select-all">{menu.wifiPassword}</span></p>}
-        </Sheet>
+        <WifiSheet wifiName={menu.wifiName} wifiPassword={menu.wifiPassword} onClose={() => setSheet("")} />
       )}
     </div>
   );

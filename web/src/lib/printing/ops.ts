@@ -1,5 +1,6 @@
 import { BUSINESS } from "../brand";
 import { money } from "../calc";
+import type { ReceiptTemplate } from "../receipt-templates";
 import type { Settings } from "../settings";
 import type { Order } from "../types";
 
@@ -45,11 +46,36 @@ export function wrap(text: string, columns: number): string[] {
 }
 
 const METHOD = { cash: "Cash", momo: "Mobile money", card: "Card" };
+const CAFE_METHOD = { cash: "CASH", momo: "MOBILE MONEY", card: "DEBIT CARD" };
 
-export type PrintOptions = { columns: number; cut: boolean; drawer: boolean; logo?: ImageOp; wifi?: ImageOp };
+export type PrintOptions = {
+  columns: number;
+  cut: boolean;
+  drawer: boolean;
+  template?: ReceiptTemplate;
+  logo?: ImageOp;
+  wifi?: ImageOp;
+  receiptQr?: ImageOp;
+};
+
+/** The compact summary encoded in the Café receipt QR code. */
+export function receiptQrText(order: Order, settings: Settings): string {
+  return [
+    settings.name,
+    settings.address.trim() || settings.branch.trim(),
+    `Receipt ${order.receiptNo}`,
+    `Order #${order.orderNo}`,
+    new Date(order.createdAt).toLocaleString("en-GB"),
+    `Total ${money(order.total, BUSINESS.currency)}`,
+  ].filter(Boolean).join("\n");
+}
 
 /** The same content as the on-screen Receipt, as printer operations. */
 export function receiptOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
+  return (o.template ?? "classic") === "cafe" ? cafeOps(order, settings, o) : classicOps(order, settings, o);
+}
+
+function classicOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
   const { columns } = o;
   const rule = "-".repeat(columns);
   const ops: Op[] = [];
@@ -79,7 +105,6 @@ export function receiptOps(order: Order, settings: Settings, o: PrintOptions): O
     line(row("Discount", `-${money(order.discount, "").trim()}`, columns));
   }
   line(row("TOTAL", money(order.total, BUSINESS.currency), columns), { bold: true });
-  line(row(`incl. VAT ${BUSINESS.vatRate * 100}%`, money(order.tax, ""), columns));
   if (order.status === "open") line("NOT PAID", { bold: true });
   else line(row(METHOD[order.method], money(order.tendered, ""), columns));
   if (order.tendered > order.total) line(row("Change", money(order.tendered - order.total, ""), columns));
@@ -91,6 +116,106 @@ export function receiptOps(order: Order, settings: Settings, o: PrintOptions): O
     if (o.wifi) ops.push(o.wifi);
   }
   centered("Thank you!");
+  ops.push({ t: "feed", n: 3 });
+  if (o.drawer && order.method === "cash" && order.status !== "open") ops.push({ t: "drawer" });
+  if (o.cut) ops.push({ t: "cut" });
+  return ops;
+}
+
+const fit = (text: string, width: number) => (text.length > width ? text.slice(0, width) : text);
+const cell = (text: string, width: number, align: "left" | "right" = "left") => {
+  const s = fit(plain(text), width);
+  return align === "right" ? s.padStart(width) : s.padEnd(width);
+};
+
+/** Column widths for the item table, adapted to the amounts this order prints. */
+function tableWidths(order: Order, columns: number) {
+  const qty = Math.max(3, ...order.lines.map((l) => String(l.qty).length));
+  const price = Math.max(5, ...order.lines.map((l) => money(l.unitPrice, "").trim().length));
+  const total = Math.max(5, ...order.lines.map((l) => money(l.unitPrice * l.qty, "").trim().length));
+  return { item: Math.max(1, columns - qty - price - total), qty, price, total };
+}
+
+/** TOTAL is printed double size, so it has half the columns of a normal line. */
+function bigTotal(label: string, value: string, columns: number): Op[] {
+  const half = Math.floor(columns / 2);
+  if (value.length <= half - label.length - 1) return [{ t: "text", s: row(label, value, half), bold: true, big: true }];
+  if (value.length <= half) return [
+    { t: "text", s: label, bold: true, big: true },
+    { t: "text", s: value, bold: true, big: true, align: "right" },
+  ];
+  return [
+    { t: "text", s: row(label, "", columns), bold: true },
+    { t: "text", s: row("", value, columns), bold: true },
+  ];
+}
+
+function cafeOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
+  const { columns } = o;
+  const rule = "-".repeat(columns);
+  const ops: Op[] = [];
+  const line = (s: string, extra: Partial<Extract<Op, { t: "text" }>> = {}) => ops.push({ t: "text", s: plain(s).slice(0, columns), ...extra });
+  const centered = (s: string, extra: Partial<Extract<Op, { t: "text" }>> = {}) =>
+    wrap(s, extra.big ? Math.floor(columns / 2) : columns).forEach((s2) => line(s2, { align: "center", ...extra }));
+
+  if (o.logo) ops.push(o.logo);
+  else centered(settings.name, { bold: true, big: true });
+  if (settings.branch) centered(settings.branch);
+  if (settings.address) settings.address.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).forEach((s) => centered(s));
+  if (settings.phone) centered(settings.phone);
+  if (order.printCount > 0) centered("** COPY **", { bold: true });
+
+  line(`Cashier: ${order.cashier.toUpperCase()}`);
+  line(`Received By: ${(order.receivedBy?.trim() || order.cashier).toUpperCase()}`);
+  line(rule);
+
+  const w = tableWidths(order, columns);
+  line(cell("ITEM", w.item) + cell("QTY", w.qty, "right") + cell("PRICE", w.price, "right") + cell("TOTAL", w.total, "right"), { bold: true });
+  for (const l of order.lines) {
+    const price = money(l.unitPrice, "").trim();
+    const total = money(l.unitPrice * l.qty, "").trim();
+    const parts = wrap(l.name, w.item);
+    const names = parts.length ? parts : [""];
+    names.forEach((part, index) => {
+      const item = cell(part, w.item);
+      if (index === 0) {
+        line(item + cell(String(l.qty), w.qty, "right") + cell(price, w.price, "right") + cell(total, w.total, "right"));
+      } else {
+        line(item + " ".repeat(w.qty + w.price + w.total));
+      }
+    });
+    if (l.choices.length) wrap(l.choices.join(", "), columns - 2).forEach((c) => line(`  ${c}`));
+  }
+  if (order.note) wrap(`Note: ${order.note}`, columns).forEach((n) => line(n));
+  line(rule);
+
+  const subtotal = order.total + (order.discount ?? 0);
+  const indent = Math.max(0, Math.floor(columns * 0.28));
+  line(row(`${" ".repeat(indent)}SUBTOTAL`, money(subtotal, "").trim(), columns));
+  if (order.discount) line(row(`${" ".repeat(indent)}DISCOUNT`, `-${money(order.discount, "").trim()}`, columns));
+  bigTotal("TOTAL", money(order.total, BUSINESS.currency), columns).forEach((op) => ops.push(op));
+
+  if (order.status === "open") {
+    line("NOT PAID", { bold: true });
+  } else {
+    line(row(CAFE_METHOD[order.method], money(order.method === "cash" ? order.tendered : order.total, "").trim(), columns), { bold: true });
+    if (order.method === "cash" && order.tendered > order.total) line(row("Change", money(order.tendered - order.total, "").trim(), columns));
+    if (order.method === "card" && order.card) {
+      if (order.card.last4?.trim()) line(`Card #:    **** **** **** ${order.card.last4.trim()}`);
+      if (order.card.auth?.trim()) line(`Auth #:    ${order.card.auth.trim()}`);
+      if (order.card.ref?.trim()) line(`Ref #:     ${order.card.ref.trim()}`);
+    }
+  }
+  line(rule);
+
+  if (settings.wifiOn) {
+    centered(`Wi-Fi: ${settings.wifiName}`);
+    if (settings.wifiPassword) centered(`Password: ${settings.wifiPassword}`);
+    if (o.wifi) ops.push(o.wifi);
+  }
+  centered("Thank you for your contribution");
+  if (o.receiptQr) ops.push(o.receiptQr);
+
   ops.push({ t: "feed", n: 3 });
   if (o.drawer && order.method === "cash" && order.status !== "open") ops.push({ t: "drawer" });
   if (o.cut) ops.push({ t: "cut" });

@@ -25,7 +25,7 @@ type Sale = { id: string; order_no: number; table_no: string | null; lines: Cart
 type Board = { orders: GuestOrder[]; calls: Call[]; sales: Sale[]; payFirst: boolean; now: number; tables: FloorTable[]; messages: Message[] };
 
 const CALL = { waiter: "Wants a waiter", water: "Asks for water", bill: "Asks for the bill", help: "Needs help" };
-const METHODS: [PaymentMethod, string][] = [["cash", "Cash"], ["momo", "Mobile money"], ["card", "Card"]];
+const METHODS: [PaymentMethod, string][] = [["cash", "Cash"], ["momo", "Mobile money"]];
 
 async function load(business: string): Promise<Board> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();

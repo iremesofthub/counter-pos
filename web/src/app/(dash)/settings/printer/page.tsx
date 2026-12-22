@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { db } from "@/lib/db";
 import { cleanAddress, DEFAULT_PRINTER, ERROR_KEY, KIND_LABEL, loadPrinter, savePrinter, type PrinterConfig, type PrinterKind, type Slot } from "@/lib/printing/config";
 import { pair, printTest } from "@/lib/printing";
+import { RECEIPT_TEMPLATES, type ReceiptTemplate } from "@/lib/receipt-templates";
 import { supports } from "@/lib/printing/transports";
 import { loadSettings } from "@/lib/settings";
 
@@ -72,6 +73,16 @@ function PrinterForm({ slot }: { slot: Slot }) {
           {KINDS.map((k) => <option key={k} value={k}>{k === "browser" ? copy.off : KIND_LABEL[k]}</option>)}
         </select>
       </label>
+
+      {slot === "receipt" && (
+        <label className="block space-y-1">
+          <span className="font-medium">Receipt template</span>
+          <select className="field" value={form.template} disabled={!ready} onChange={(e) => set("template", e.target.value as ReceiptTemplate)}>
+            {RECEIPT_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.label}</option>)}
+          </select>
+          <span className="block text-sm text-muted">{RECEIPT_TEMPLATES.find((template) => template.id === form.template)?.description}</span>
+        </label>
+      )}
 
       {network && (
         <label className="block space-y-1">

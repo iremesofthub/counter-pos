@@ -1,4 +1,4 @@
-import type { Order, Product, StockItem, StockMovement } from "@/lib/types";
+import type { Ingredient, Order, Product, StockItem, StockMovement } from "@/lib/types";
 
 // All periods are [from, to) on the device's own calendar, like the existing /reports page.
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -137,6 +137,196 @@ export function profitReport(orders: Order[], products: Product[], items: StockI
 
   const grossProfit = revenue - cogs;
   return { revenue, cogs, grossProfit, margin: revenue > 0 ? (grossProfit / revenue) * 100 : 0, missingCosts, perProduct };
+}
+
+export type SalesProfitRow = {
+  productId: string;
+  name: string;
+  taken: Ingredient[];
+  sold: number;
+  costSet: boolean;
+  costEach?: number;
+  priceEach: number;
+  revenue: number;
+  cost?: number;
+  grossProfit?: number;
+};
+
+export type SalesProfitTotals = {
+  sold: number;
+  revenue: number;
+  cost: number;
+  grossProfit: number;
+  excludedRevenue: number;
+};
+
+export type MissingCostItem = { productId: string; name: string };
+
+export type SalesProfitReport = {
+  rows: SalesProfitRow[];
+  totals: SalesProfitTotals;
+  margin: number;
+  missingCosts: boolean;
+  /** Units sold whose line has a complete cost, for the "X of Y items sold" hint. */
+  costedSold: number;
+  /** The best-selling menu item names, all of them when quantities tie. */
+  bestSellers: string[];
+  bestQty: number;
+  /** Menu items with no recipe or an ingredient without a positive cost. */
+  missingCostItems: MissingCostItem[];
+};
+
+/**
+ * Sales and profit using the cost and recipe snapshots saved on each paid order line.
+ * Each order's paid total (after the discount) is shared across its lines in proportion to
+ * line value. Void and open orders are ignored. An item with any sale lacking a saved cost is
+ * shown as cost-not-set and left out of totals.
+ */
+export function salesProfitReport(
+  orders: Order[], products: Product[], items: StockItem[], period: Period,
+): SalesProfitReport {
+  const inPeriod = (at: number) => at >= period.from && at < period.to;
+  const productById = new Map(products.map((p) => [p.id, p]));
+  const costOf = new Map(items.map((i) => [i.id, i.cost]));
+  const paid = orders
+    .filter((o) => o.status === "paid" && inPeriod(o.createdAt))
+    .sort((a, b) => a.createdAt - b.createdAt);
+
+  type Agg = {
+    productId: string; name: string; taken: Ingredient[]; sold: number;
+    costSet: boolean; cost: number; revenue: number;
+  };
+  const byProduct = new Map<string, Agg>();
+
+  for (const order of paid) {
+    const subtotal = order.lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
+    const net = Math.max(0, order.total);
+    const share = subtotal > 0 ? net / subtotal : 0;
+
+    for (const line of order.lines) {
+      const product = productById.get(line.productId);
+      const row = byProduct.get(line.productId) ?? {
+        productId: line.productId, name: product?.name ?? line.name, taken: [],
+        sold: 0, costSet: true, cost: 0, revenue: 0,
+      };
+      row.name = product?.name ?? line.name;
+      row.sold += line.qty;
+      row.revenue += line.unitPrice * line.qty * share;
+
+      const recipe = line.ingredients ?? product?.recipe;
+      if (recipe) row.taken = recipe.map((ing) => ({ ...ing }));
+
+      if (typeof line.unitCost === "number" && Number.isFinite(line.unitCost) && line.unitCost > 0) {
+        row.cost += line.unitCost * line.qty;
+      } else {
+        row.costSet = false;
+      }
+      byProduct.set(line.productId, row);
+    }
+  }
+
+  const rows: SalesProfitRow[] = [...byProduct.values()].map((row) => {
+    const costEach = row.costSet && row.sold > 0 ? row.cost / row.sold : undefined;
+    const grossProfit = row.costSet ? row.revenue - row.cost : undefined;
+    return {
+      productId: row.productId,
+      name: row.name,
+      taken: row.taken,
+      sold: row.sold,
+      costSet: row.costSet,
+      ...(costEach !== undefined && { costEach }),
+      priceEach: row.sold > 0 ? row.revenue / row.sold : 0,
+      revenue: row.revenue,
+      ...(row.costSet && { cost: row.cost, grossProfit }),
+    };
+  }).sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
+
+  const sold = rows.reduce((sum, row) => sum + row.sold, 0);
+  const revenue = rows.reduce((sum, row) => sum + row.revenue, 0);
+  const cost = rows.reduce((sum, row) => sum + (row.cost ?? 0), 0);
+  const excludedRevenue = rows.reduce((sum, row) => sum + (row.costSet ? 0 : row.revenue), 0);
+  const grossProfit = revenue - excludedRevenue - cost;
+  const costedRevenue = revenue - excludedRevenue;
+  const costedSold = rows.reduce((sum, row) => sum + (row.costSet ? row.sold : 0), 0);
+  const bestQty = rows.reduce((best, row) => Math.max(best, row.sold), 0);
+  const bestSellers = bestQty > 0
+    ? rows.filter((row) => row.sold === bestQty).map((row) => row.name).sort((a, b) => a.localeCompare(b))
+    : [];
+  const costKnown = (stockId: string) => {
+    const cost = costOf.get(stockId);
+    return typeof cost === "number" && Number.isFinite(cost) && cost > 0;
+  };
+  const gaps = new Map<string, string>();
+  for (const product of products) {
+    if (product.recipe.length === 0 || product.recipe.some((ing) => !costKnown(ing.stockId))) {
+      gaps.set(product.id, product.name);
+    }
+  }
+  for (const row of rows) if (!row.costSet) gaps.set(row.productId, row.name);
+  const missingCostItems = [...gaps].map(([productId, name]) => ({ productId, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  return {
+    rows,
+    totals: { sold, revenue, cost, grossProfit, excludedRevenue },
+    margin: costedRevenue > 0 ? (grossProfit / costedRevenue) * 100 : 0,
+    missingCosts: rows.some((row) => !row.costSet),
+    costedSold,
+    bestSellers,
+    bestQty,
+    missingCostItems,
+  };
+}
+
+/** The profit card's hint, which says how much of the period's sales the figure is based on. */
+export function profitHint(report: SalesProfitReport): string {
+  if (report.totals.sold === 0) return "No sales in this period";
+  if (!report.missingCosts) return "Before VAT, after ingredient costs";
+  return `Before VAT, based on ${report.costedSold} of ${report.totals.sold} items sold`;
+}
+
+/** The change against the previous period, only when both periods have complete costs. */
+export function profitChange(now: SalesProfitReport, before: SalesProfitReport): string {
+  if (now.totals.sold === 0 || before.totals.sold === 0) return "";
+  if (now.missingCosts || before.missingCosts) return "";
+  const previous = before.totals.grossProfit;
+  if (previous <= 0) return "";
+  const percent = Math.round(((now.totals.grossProfit - previous) / previous) * 100);
+  return `${now.totals.grossProfit >= previous ? "▲" : "▼"} ${Math.abs(percent)}% vs previous`;
+}
+
+/** The recipe shown in the "Takes from stock" column, with stock units when known. */
+export function takenText(taken: Ingredient[], items: StockItem[]): string {
+  if (taken.length === 0) return "—";
+  const stockById = new Map(items.map((i) => [i.id, i]));
+  return taken.map((ing) => {
+    const item = stockById.get(ing.stockId);
+    const qty = Number(ing.qty.toFixed(3)).toLocaleString("en-US");
+    return `${item?.name ?? ing.stockId} ${qty}${item?.unit ? ` ${item.unit}` : ""}`;
+  }).join(", ");
+}
+
+const csvNumber = (n: number) => Math.round(n * 1000) / 1000;
+
+/** The same table as the page, with its Total row, ready for Excel. */
+export function salesProfitCsv(report: SalesProfitReport, items: StockItem[]): string {
+  const header = ["Menu item", "Takes from stock", "Sold", "Cost each", "Price each", "Revenue", "Cost", "Profit before VAT"];
+  const rows: (string | number)[][] = report.rows.map((row) => [
+    row.name,
+    takenText(row.taken, items),
+    csvNumber(row.sold),
+    row.costSet ? csvNumber(row.costEach ?? 0) : "Cost not set",
+    csvNumber(row.priceEach),
+    csvNumber(row.revenue),
+    row.costSet ? csvNumber(row.cost ?? 0) : "Cost not set",
+    row.costSet ? csvNumber(row.grossProfit ?? 0) : "Cost not set",
+  ]);
+  const totals = report.totals;
+  rows.push([
+    "Total", "", csvNumber(totals.sold), "", "", csvNumber(totals.revenue),
+    csvNumber(totals.cost), csvNumber(totals.grossProfit),
+  ]);
+  return toCsv(header, rows);
 }
 
 export type WasteRow = { qty: number; value: number };

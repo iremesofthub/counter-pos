@@ -72,7 +72,7 @@ describe("used/sold in the last 30 days", () => {
 
 describe("stock table", () => {
   const row = (name: string, left: number, state: "out" | "low" | "ok", extra: Partial<Row> = {}): Row =>
-    ({ id: name, name, unit: "g", before: left, used: 0, left, reorderLevel: 1, state, ...extra });
+    ({ id: name, name, unit: "g", before: left, used: 0, left, reorderLevel: 1, state, location: "shop", ...extra });
 
   it("sorts by every table column", () => {
     const rows = [

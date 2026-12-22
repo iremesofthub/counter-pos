@@ -2,12 +2,16 @@
   "name": "web",
   "version": "0.1.0",
   "private": true,
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "cashier:desktop": "electron electron/main.cjs",
+    "icon:cashier": "node scripts/create-windows-icon.cjs",
+    "package:cashier": "npm run build && npm run icon:cashier && electron-builder --win nsis"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",
@@ -25,10 +29,50 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "electron": "^39.2.7",
+    "electron-builder": "^26.18.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "png-to-ico": "^2.1.8",
+    "pngjs": "^7.0.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "electron@39.8.10": true
+  },
+  "build": {
+    "appId": "com.counter.cashier",
+    "productName": "Counter Cashier",
+    "asar": false,
+    "directories": {
+      "output": "release-counter-cashier-final"
+    },
+    "files": [
+      ".next/BUILD_ID",
+      ".next/app-build-manifest.json",
+      ".next/build-manifest.json",
+      ".next/required-server-files.json",
+      ".next/routes-manifest.json",
+      ".next/server/**/*",
+      ".next/static/**/*",
+      "public/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/counter-chef.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Counter Cashier"
+    }
   }
 }

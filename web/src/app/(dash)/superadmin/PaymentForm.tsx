@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DateField } from "@/components/Field";
 import { today } from "@/lib/plan";
 import { supabase } from "@/lib/supabase";
 import type { Plan } from "./Plans";
@@ -47,7 +48,7 @@ export function PaymentForm({ business, plans, onClose, onSaved }: {
       </label>
       <label className="block space-y-1">
         <span className="font-medium">Paid until</span>
-        <input className="field" type="date" required min={today()} value={until} onChange={(e) => setUntil(e.target.value)} />
+        <DateField className="w-full" required min={today()} value={until} onChange={setUntil} />
       </label>
       <div className="flex gap-2">
         <button className="btn btn-primary" disabled={busy || !plan || amount === ""}>Save payment</button>

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { Order, Product, StockItem, StockMovement } from "@/lib/types";
+import type { CartLine, Order, Product, StockItem, StockMovement } from "@/lib/types";
 import {
-  activity, dayKey, monthKey, movementSummary, profitReport, rangeFor, spend, toCsv, wasteByTag, weekStart,
+  activity, dayKey, monthKey, movementSummary, profitChange, profitHint, profitReport, rangeFor, salesProfitCsv,
+  salesProfitReport, spend, takenText, toCsv, wasteByTag, weekStart,
 } from "./logic";
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h, 0, 0, 0).getTime();
 const mv = (id: string, stockId: string, qty: number, reason: StockMovement["reason"], when: number, extra: Partial<StockMovement> = {}): StockMovement =>
-  ({ id, stockId, qty, reason, ref: "", at: when, ...extra });
+  ({ id, stockId, qty, reason, ref: "", at: when, location: "shop", ...extra });
 
 const day = rangeFor("day", "2026-12-20");
 
@@ -82,7 +83,7 @@ describe("profitReport", () => {
     status, prepStatus: "served", createdAt: when, printCount: 0,
   });
 
-  it("computes revenue, COGS, gross profit and the per-product table", () => {
+  it("computes revenue, COGS, profit and the per-product table", () => {
     const r = profitReport(
       [order("o1", "paid", at(2026, 12, 20, 9)), order("o2", "void", at(2026, 12, 20, 10))],
       products, items,
@@ -118,6 +119,177 @@ describe("profitReport", () => {
     ], day);
     expect(r.missingCosts).toBe(true);
     expect(r.cogs).toBe(400 * 1.5);
+  });
+});
+
+describe("salesProfitReport", () => {
+  const stock: StockItem[] = [
+    { id: "beans", name: "Beans", unit: "g", reorderLevel: 1, cost: 12 },
+    { id: "milk", name: "Milk", unit: "ml", reorderLevel: 1, cost: 1.5 },
+    { id: "water", name: "Water", unit: "pc", reorderLevel: 1, cost: 300 },
+  ];
+  const products: Product[] = [
+    { id: "latte", name: "Latte", category: "Coffee", price: 2500, options: [], available: true, prepared: true,
+      recipe: [{ stockId: "beans", qty: 18 }, { stockId: "milk", qty: 200 }] },
+    { id: "water", name: "Water", category: "Drinks", price: 1000, options: [], available: true, prepared: false,
+      recipe: [{ stockId: "water", qty: 1 }] },
+  ];
+  const latteLine = (qty: number, unitPrice: number, unitCost = 516): CartLine => ({
+    productId: "latte", name: "Latte", unitPrice, qty, choices: [], unitCost,
+    ingredients: [{ stockId: "beans", qty: 18 }, { stockId: "milk", qty: 200 }],
+  });
+  const waterLine = (qty: number, unitPrice: number, unitCost?: number): CartLine => ({
+    productId: "water", name: "Water", unitPrice, qty, choices: [],
+    ...(unitCost !== undefined && { unitCost }),
+    ingredients: [{ stockId: "water", qty: 1 }],
+  });
+  const makeOrder = (id: string, when: number, lines: CartLine[], extra: Partial<Order> = {}): Order => {
+    const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
+    const discount = extra.discount ?? 0;
+    const total = subtotal - discount;
+    return {
+      id, receiptNo: id, orderNo: 1, type: "counter", lines, total, tax: 0, ...(discount && { discount }),
+      method: "cash", tendered: total, cashier: "C", status: "paid", prepStatus: "served",
+      createdAt: when, printCount: 0, ...extra,
+    };
+  };
+
+  it("shares a discount across lines in proportion to line value", () => {
+    const report = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(2, 2000), waterLine(1, 1000, 300)], { discount: 500 }),
+    ], products, stock, day);
+    expect(report.rows.find((r) => r.name === "Latte")).toMatchObject({ sold: 2, revenue: 3600, priceEach: 1800, cost: 1032, grossProfit: 2568 });
+    expect(report.rows.find((r) => r.name === "Water")).toMatchObject({ sold: 1, revenue: 900, priceEach: 900, cost: 300, grossProfit: 600 });
+    expect(report.totals).toMatchObject({ revenue: 4500, cost: 1332, grossProfit: 3168, excludedRevenue: 0 });
+  });
+
+  it("uses the full paid total after discounts and ignores any saved tax", () => {
+    const report = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 11800)], { tax: 1800 }),
+    ], products, stock, day);
+    expect(report.totals.revenue).toBe(11800);
+    expect(report.totals).not.toHaveProperty("taxExcluded");
+    expect(report.totals.grossProfit).toBe(11800 - 516);
+    expect(report.rows[0].priceEach).toBe(11800);
+  });
+
+  it("counts the sold items whose cost is known", () => {
+    const report = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(2, 2500), waterLine(1, 1000)]),
+    ], products, stock, day);
+    expect(report.costedSold).toBe(2);
+    expect(report.totals.sold).toBe(3);
+  });
+
+  it("finds the best sellers, keeps ties, and has none without sales", () => {
+    const single = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(2, 2500), waterLine(1, 1000, 300)]),
+    ], products, stock, day);
+    expect(single.bestSellers).toEqual(["Latte"]);
+    expect(single.bestQty).toBe(2);
+
+    const tied = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 2500), waterLine(1, 1000, 300)]),
+    ], products, stock, day);
+    expect(tied.bestSellers).toEqual(["Latte", "Water"]);
+
+    const empty = salesProfitReport([], products, stock, day);
+    expect(empty.bestSellers).toEqual([]);
+    expect(empty.bestQty).toBe(0);
+  });
+
+  it("lists menu items missing a cost, including unsold ones", () => {
+    const noWaterCost = stock.map((item) => item.id === "water" ? { ...item, cost: undefined } : item);
+    const unsold = salesProfitReport([], products, noWaterCost, day);
+    expect(unsold.missingCostItems).toEqual([{ productId: "water", name: "Water" }]);
+
+    const sold = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [waterLine(1, 1000)]),
+    ], products, stock, day);
+    expect(sold.missingCostItems).toEqual([{ productId: "water", name: "Water" }]);
+  });
+
+  it("describes profit only when costs are known", () => {
+    const complete = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 2500)]),
+    ], products, stock, day);
+    expect(profitHint(complete)).toBe("Before VAT, after ingredient costs");
+
+    const partial = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 2500), waterLine(1, 1000)]),
+    ], products, stock, day);
+    expect(profitHint(partial)).toBe("Before VAT, based on 1 of 2 items sold");
+
+    const none = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [waterLine(1, 1000)]),
+    ], products, stock, day);
+    expect(none.costedSold).toBe(0);
+    expect(profitHint(none)).toBe("Before VAT, based on 0 of 1 items sold");
+
+    expect(profitHint(salesProfitReport([], products, stock, day))).toBe("No sales in this period");
+  });
+
+  it("compares profit with the previous period only when both have complete costs", () => {
+    const before = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 19, 9), [latteLine(1, 2500)]),
+    ], products, stock, rangeFor("day", "2026-12-19"));
+    const now = salesProfitReport([
+      makeOrder("o2", at(2026, 12, 20, 9), [latteLine(2, 2500)]),
+    ], products, stock, day);
+    expect(profitChange(now, before)).toContain("vs previous");
+
+    const incomplete = salesProfitReport([
+      makeOrder("o3", at(2026, 12, 20, 9), [waterLine(1, 1000)]),
+    ], products, stock, day);
+    expect(profitChange(incomplete, before)).toBe("");
+  });
+
+  it("leaves out voided, open and out-of-period orders", () => {
+    const report = salesProfitReport([
+      makeOrder("paid", at(2026, 12, 20, 9), [latteLine(1, 2500)]),
+      makeOrder("void", at(2026, 12, 20, 10), [latteLine(5, 2500)], { status: "void" }),
+      makeOrder("open", at(2026, 12, 20, 11), [latteLine(3, 2500)], { status: "open" }),
+      makeOrder("old", at(2026, 12, 19, 9), [latteLine(4, 2500)]),
+    ], products, stock, day);
+    expect(report.rows).toHaveLength(1);
+    expect(report.totals).toMatchObject({ sold: 1, revenue: 2500, cost: 516, grossProfit: 1984 });
+  });
+
+  it("marks an item Cost not set when any sale has no cost and excludes its revenue from profit", () => {
+    const report = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 2500), waterLine(1, 1000, 300)]),
+      makeOrder("o2", at(2026, 12, 20, 10), [waterLine(1, 1000)]),
+    ], products, stock, day);
+    const water = report.rows.find((r) => r.name === "Water");
+    expect(water).toMatchObject({ sold: 2, costSet: false, priceEach: 1000, revenue: 2000 });
+    expect(water?.cost).toBeUndefined();
+    expect(water?.grossProfit).toBeUndefined();
+    expect(report.missingCosts).toBe(true);
+    expect(report.totals).toMatchObject({ revenue: 4500, cost: 516, excludedRevenue: 2000, grossProfit: 1984 });
+    expect(report.totals.revenue - report.totals.cost - report.totals.excludedRevenue).toBe(report.totals.grossProfit);
+  });
+
+  it("weights cost each from the costs recorded at each sale", () => {
+    const report = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 1000, 100)]),
+      makeOrder("o2", at(2026, 12, 20, 10), [latteLine(3, 1000, 200)]),
+    ], products, stock, day);
+    expect(report.rows[0]).toMatchObject({ sold: 4, cost: 700, costEach: 175, priceEach: 1000, grossProfit: 3300 });
+  });
+
+  it("formats the recipe and exports the same columns with a Total row", () => {
+    const report = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 2500), waterLine(1, 1000, 300)]),
+      makeOrder("o2", at(2026, 12, 20, 10), [waterLine(1, 1000)]),
+    ], products, stock, day);
+    expect(takenText(report.rows.find((r) => r.name === "Latte")!.taken, stock)).toBe("Beans 18 g, Milk 200 ml");
+    expect(takenText([], stock)).toBe("—");
+    expect(salesProfitCsv(report, stock).split("\r\n")).toEqual([
+      "Menu item,Takes from stock,Sold,Cost each,Price each,Revenue,Cost,Profit before VAT",
+      'Latte,"Beans 18 g, Milk 200 ml",1,516,2500,2500,516,1984',
+      "Water,Water 1 pc,2,Cost not set,1000,2000,Cost not set,Cost not set",
+      "Total,,3,,,4500,516,1984",
+    ]);
   });
 });
 

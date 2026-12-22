@@ -10,12 +10,12 @@ import { DEFAULT_CONFIG, has } from "@/lib/features";
 import { db } from "@/lib/db";
 import { loadDrafts, removeDraft, saveDraft, type Draft } from "@/lib/drafts";
 import { completeSale } from "@/lib/sales";
-import type { CartLine, Order, PaymentMethod, Product } from "@/lib/types";
+import type { CartLine, Order, Product } from "@/lib/types";
 import { ALL, filterProducts, sortProducts } from "./menu";
 import { MenuPanel } from "./MenuPanel";
 import { OptionsDialog } from "./OptionsDialog";
 import { EMPTY_CART, OrderPanel, type Cart } from "./OrderPanel";
-import { PayDialog } from "./PayDialog";
+import { PayDialog, type PayDetails } from "./PayDialog";
 import { PosHeader } from "./PosHeader";
 import { Stats } from "./Stats";
 
@@ -76,7 +76,7 @@ export default function Pos() {
     if (search.trim() && best) pick(best);
   }
 
-  async function pay(method: PaymentMethod, tendered: number) {
+  async function pay({ method, receivedBy, card }: PayDetails) {
     setBusy(true);
     setError("");
     try {
@@ -90,7 +90,9 @@ export default function Pos() {
         note: cart.note.trim() || undefined,
         discount,
         method,
-        tendered,
+        tendered: subtotal - discount,
+        receivedBy,
+        card,
       });
       setCart(EMPTY_CART);
       setPaying(false);

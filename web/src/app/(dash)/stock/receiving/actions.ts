@@ -24,6 +24,7 @@ export async function receiveGoods(orderId: string, entered: Map<string, Deliver
       // A zero cost means "not entered", so it stays unset.
       await db.movements.add({
         id: movement, stockId: line.stockId, qty: line.qty, reason: "purchase", ref: note, at,
+        location: "shop",
         ...(line.cost > 0 && { cost: line.cost }),
         ...(by && { by }),
       });

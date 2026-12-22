@@ -1,4 +1,4 @@
-import type { Product } from "@/lib/types";
+import type { Product, StockItem } from "@/lib/types";
 
 const repeated = (names: string[]) => new Set(names.map((n) => n.toLowerCase())).size !== names.length;
 
@@ -30,4 +30,28 @@ export function cleanProduct(input: Product): Product {
   if (repeated(recipe.map((i) => i.stockId))) throw new Error("The recipe lists an item twice.");
 
   return { ...input, name, category, options, recipe };
+}
+
+/** Menu names stay unique, the same rule Save on the menu uses. */
+export function uniqueProduct(product: Product, existing: Product[]): void {
+  const twin = existing.find((p) => p.id !== product.id && p.name.toLowerCase() === product.name.toLowerCase());
+  if (twin) throw new Error(`“${twin.name}” already exists.`);
+}
+
+/** The menu product already linked to a stock item, if any. */
+export function linkedProduct(stockId: string, existing: Product[]): Product | undefined {
+  return existing.find((p) => p.recipe.some((i) => i.stockId === stockId));
+}
+
+/** The product "Add to menu" creates from a stock item: same name/photo, one unit per sale. */
+export function stockMenuProduct(
+  item: Pick<StockItem, "id" | "name" | "image">, price: number, category: string, id = crypto.randomUUID(),
+): Product {
+  if (!Number.isInteger(price) || price <= 0) throw new Error("Selling price must be a whole number above 0.");
+  if (!category.trim()) throw new Error("Choose a menu category.");
+  return cleanProduct({
+    id, name: item.name, category, price, options: [],
+    recipe: [{ stockId: item.id, qty: 1 }], available: true, prepared: false,
+    ...(item.image && { image: item.image }),
+  });
 }

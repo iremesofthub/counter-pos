@@ -5,6 +5,5 @@ export const BUSINESS = {
   name: "Demo Café",
   branch: "Kigali branch",
   currency: "RWF",
-  vatRate: 0.18, // included in the shelf price
   cashier: "Cashier",
 };

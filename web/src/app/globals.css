@@ -77,10 +77,116 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   .field:disabled { background: var(--accent-tint); color: var(--muted); cursor: not-allowed; }
 }
 
+/* Café receipt: the printed thermal-paper look used by the receipt preview and printer. */
+.cafe-receipt {
+  width: 100%;
+  max-width: 76mm;
+  margin: 0 auto;
+  padding: 12px 10px 16px;
+  background: #fff;
+  color: #111;
+  font-family: "Arial Narrow", Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  line-height: 1.32;
+  letter-spacing: 0.005em;
+}
+.cafe-receipt * { box-sizing: border-box; }
+.cafe-header { text-align: center; }
+.cafe-logo { display: block; max-width: 74%; max-height: 74px; margin: 0 auto 4px; object-fit: contain; }
+.cafe-brand-script {
+  margin: 0 0 4px;
+  font-family: "Brush Script MT", "Segoe Script", "Lucida Handwriting", cursive;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.cafe-contact { font-family: "Arial Narrow", Arial, Helvetica, sans-serif; font-size: 13px; font-weight: 500; line-height: 1.24; }
+.cafe-copy { margin-top: 4px; font-family: "Courier New", Courier, monospace; font-weight: 700; letter-spacing: 0.06em; }
+.cafe-meta {
+  margin-top: 8px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-transform: uppercase;
+}
+.cafe-rule { height: 0; margin: 6px 0; border-top: 1px dashed #111; }
+.cafe-table { font-size: 12px; line-height: 1.3; }
+.cafe-table-head,
+.cafe-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px 56px 60px;
+  align-items: start;
+  column-gap: 2px;
+}
+.cafe-table-head {
+  padding-bottom: 2px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.cafe-table-head > :not(:first-child),
+.cafe-item > .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cafe-item { margin-bottom: 1px; }
+.cafe-item-name { min-width: 0; }
+.cafe-item-choices { padding-left: 8px; font-size: 0.92em; color: #222; }
+.cafe-note { margin-top: 4px; font-size: 11.5px; line-height: 1.3; }
+.cafe-summary { margin-top: 2px; }
+.cafe-summary-row {
+  display: grid;
+  grid-template-columns: 34% minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 4px;
+  font-size: 12.5px;
+}
+.cafe-summary-label { grid-column: 2; letter-spacing: 0.012em; }
+.cafe-summary-value { grid-column: 3; justify-self: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cafe-total-row {
+  grid-template-columns: 24% minmax(0, 1fr) auto;
+  margin-top: 2px;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.cafe-total-row .cafe-summary-label { letter-spacing: 0; }
+.cafe-payment { margin-top: 8px; }
+.cafe-pay-head,
+.cafe-pay-detail { display: flex; justify-content: space-between; gap: 8px; }
+.cafe-pay-head {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.cafe-pay-detail { margin-top: 2px; font-size: 12px; }
+.cafe-card-lines {
+  margin-top: 2px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.cafe-card-lines > div { display: grid; grid-template-columns: 50px 1fr; white-space: nowrap; }
+.cafe-unpaid { font-family: "Courier New", Courier, monospace; font-size: 14px; font-weight: 700; }
+.cafe-wifi { margin-top: 6px; text-align: center; font-family: "Courier New", Courier, monospace; font-size: 12px; line-height: 1.4; }
+.cafe-thanks { margin-top: 10px; text-align: center; font-size: 12.5px; letter-spacing: 0.012em; }
+.cafe-qr { display: block; width: 24mm; height: 24mm; margin: 8px auto 0; }
+
 #print-root { display: none; }
 @media print {
   @page { size: 80mm auto; margin: 0; }
   body { background: #fff; }
   body > *:not(#print-root) { display: none !important; }
   #print-root { display: block; width: 72mm; margin: 0 auto; color: #000; font: 12px/1.4 "Courier New", monospace; }
+  #print-root .cafe-receipt {
+    width: 100%;
+    max-width: none;
+    padding: 3mm 0 4mm;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #print-root .cafe-logo { max-height: 22mm; }
+  #print-root .cafe-qr { width: 26mm; height: 26mm; }
 }

@@ -16,8 +16,9 @@ export const CHANGES: Record<ChangeKind, { button: string; title: string; field:
 const KIND_ICON: Record<ChangeKind, LucideIcon> = { purchase: PackagePlus, wastage: TriangleAlert, count: ClipboardList };
 const TAG_LABEL: Record<WastageTag, string> = { expired: "Expired", damaged: "Damaged", spilled: "Spilled", other: "Other" };
 
-/** The purchase / wastage / count form, shared by the stock list and the item page. */
-export function ChangeDialog({ kind, item, onClose }: { kind: ChangeKind; item: StockItem; onClose: () => void }) {
+/** The purchase / wastage / count form, shared by the stock list and the item page.
+ * `location` is where the change happens. */
+export function ChangeDialog({ kind, item, onClose, location = "shop" }: { kind: ChangeKind; item: StockItem; onClose: () => void; location?: "shop" | "kitchen" }) {
   return (
     <Dialog title={`${CHANGES[kind].title}: ${item.name}`} onClose={onClose}
       onSave={(f) => recordChange(item.id, kind,
@@ -28,6 +29,7 @@ export function ChangeDialog({ kind, item, onClose }: { kind: ChangeKind; item: 
         {
           tag: kind === "wastage" ? (f.get("tag") as WastageTag | null) ?? undefined : undefined,
           cost: kind === "purchase" ? purchaseCost(f.get("cost") as string | null) : undefined,
+          location,
         })}>
       {kind === "purchase" && item.packSize ? (
         <>

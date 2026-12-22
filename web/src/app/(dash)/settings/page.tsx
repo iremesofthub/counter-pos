@@ -8,6 +8,8 @@ import { ImageDropzone } from "@/components/ImageDropzone";
 import { FieldFrame } from "@/components/Field";
 import { PageHeader } from "@/components/PageHeader";
 import { Receipt } from "@/components/Receipt";
+import { loadPrinter, savePrinter } from "@/lib/printing/config";
+import { DEFAULT_RECEIPT_TEMPLATE, RECEIPT_TEMPLATES, type ReceiptTemplate } from "@/lib/receipt-templates";
 import { composePhone, findPhoneCountry, formatNationalDigits, isPhoneComplete, parsePhone, PHONE_COUNTRIES, typedNational } from "./phone";
 import { useCurrent } from "@/components/useMe";
 import { useCanConfigure, useConfig } from "@/lib/config";
@@ -19,7 +21,17 @@ import type { Order } from "@/lib/types";
 const SAMPLE: Omit<Order, "createdAt"> = {
   id: "preview", receiptNo: "A1B2-000001", orderNo: 1, type: "dine-in", table: "05",
   lines: [{ productId: "hot-coffee", name: "Hot Coffee", unitPrice: 1500, qty: 2, choices: [] }],
-  total: 3000, tax: 458, method: "cash", tendered: 5000, cashier: "Cashier", status: "paid", prepStatus: "served", printCount: 0,
+  total: 3000, tax: 0, method: "cash", tendered: 5000, cashier: "Cashier", status: "paid", prepStatus: "served", printCount: 0,
+};
+
+const CAFE_SAMPLE: Omit<Order, "createdAt"> = {
+  ...SAMPLE,
+  lines: [
+    { productId: "hot-coffee", name: "Hot Coffee", unitPrice: 1500, qty: 2, choices: [] },
+    { productId: "croissant", name: "Butter Croissant", unitPrice: 1200, qty: 1, choices: [] },
+  ],
+  total: 4200, method: "card", tendered: 4200, receivedBy: "Jane Doe",
+  card: { last4: "4821", auth: "739201", ref: "458912" },
 };
 
 function PhoneField({ value, disabled, touched, onChange, onBlur }: {
@@ -87,6 +99,7 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [logoChanged, setLogoChanged] = useState(false);
   const [phoneTouched, setPhoneTouched] = useState(false);
+  const [receiptTemplate, setReceiptTemplate] = useState<ReceiptTemplate>(DEFAULT_RECEIPT_TEMPLATE);
   const role = useCurrent()?.role;
   // The business profile is shared by every device, and only the owner changes it.
   const ownsProfile = useCanConfigure() && (!role || role === "owner");
@@ -104,6 +117,16 @@ export default function SettingsPage() {
     load();
     syncNow().catch(() => {}).then(load);
   }, []);
+
+  useEffect(() => {
+    loadPrinter("receipt").then((p) => setReceiptTemplate(p.template));
+  }, []);
+
+  async function chooseTemplate(template: ReceiptTemplate) {
+    setReceiptTemplate(template);
+    const config = await loadPrinter("receipt");
+    await savePrinter({ ...config, template }, "receipt");
+  }
 
   function set<K extends keyof Settings>(key: K, value: Settings[K]) {
     edited.current = true;
@@ -214,10 +237,16 @@ export default function SettingsPage() {
         </form>
 
         <aside className="card p-3" aria-label="Receipt preview">
-          <h2 className="mb-2 text-[15px] font-semibold">Receipt Preview</h2>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="text-[15px] font-semibold">Receipt Preview</h2>
+            <select aria-label="Receipt template" className="field w-auto py-1 text-sm" value={receiptTemplate}
+              onChange={(e) => void chooseTemplate(e.target.value as ReceiptTemplate)}>
+              {RECEIPT_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.label}</option>)}
+            </select>
+          </div>
           {loadedAt > 0 && (
             <div className="rounded-lg border border-line bg-white p-2 font-mono text-xs leading-snug text-black">
-              <Receipt order={{ ...SAMPLE, createdAt: loadedAt }} settings={form} />
+              <Receipt order={{ ...(receiptTemplate === "cafe" ? CAFE_SAMPLE : SAMPLE), createdAt: loadedAt }} settings={form} template={receiptTemplate} />
             </div>
           )}
         </aside>

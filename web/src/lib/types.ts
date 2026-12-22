@@ -45,9 +45,11 @@ export type StockMovement = {
   id: string;
   stockId: string;
   qty: number;
-  reason: "opening" | "purchase" | "sale" | "wastage" | "correction" | "void";
+  reason: "opening" | "purchase" | "sale" | "wastage" | "correction" | "void" | "transfer";
   ref: string;
   at: number;
+  /** "shop" or "kitchen". Existing movements and sales default to "shop". */
+  location: "shop" | "kitchen";
   /** Cost per unit at this movement; purchases and receipts record it. */
   cost?: number;
   /** The cause of a loss; wastage only. */
@@ -62,11 +64,17 @@ export type CartLine = {
   unitPrice: number;
   qty: number;
   choices: string[];
+  /** Cost per unit recorded when the sale was made; absent when any ingredient cost was missing. */
+  unitCost?: number;
+  /** Recipe quantities per unit recorded when the sale was made. */
+  ingredients?: Ingredient[];
 };
 
 export type PaymentMethod = "cash" | "momo" | "card";
 export type OrderType = "counter" | "takeaway" | "dine-in";
 export type PrepStatus = "new" | "preparing" | "ready" | "served";
+/** Optional card receipt details captured at payment. */
+export type CardDetails = { last4?: string; auth?: string; ref?: string };
 
 export type Order = {
   id: string;
@@ -80,6 +88,10 @@ export type Order = {
   tax: number;
   discount?: number;
   note?: string;
+  /** Name the customer gave at payment; absent falls back to the cashier. */
+  receivedBy?: string;
+  /** Card receipt details; only card payments have these. */
+  card?: CardDetails;
   method: PaymentMethod;
   tendered: number;
   cashier: string;
@@ -139,5 +151,17 @@ export type PurchaseOrder = {
 export type GoodsReceipt = { id: string; orderId: string; lines: PurchaseLine[]; ref: string; at: number };
 
 export type PurchasingTable = "suppliers" | "purchaseOrders" | "receipts";
-export type OutboxRow = { id: string; table: "orders" | "movements" | "stock" | "products" | PurchasingTable; recordId: string; at: number };
+export type OutboxRow = { id: string; table: "orders" | "movements" | "stock" | "stockLevels" | "products" | PurchasingTable; recordId: string; at: number };
 export type Meta = { key: string; value: string | number };
+
+/** One reorder point per stock item per location. id is "${stockId}:${location}". */
+export type StockLevel = {
+  id: string;
+  businessId: string;
+  stockId: string;
+  location: "shop" | "kitchen";
+  reorderLevel: number;
+};
+
+export const stockLevelId = (stockId: string, location: "shop" | "kitchen"): string =>
+  `${stockId}:${location}`;

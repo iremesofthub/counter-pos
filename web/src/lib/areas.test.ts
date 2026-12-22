@@ -14,8 +14,8 @@ describe("shared stock", () => {
   it("takes food and drinks from the same milk balance", () => {
     const sold = stockUsage(lines, products).get("milk")!;
     expect(sold).toBe(700);
-    const movement = { id: "m", stockId: "milk", reason: "opening" as const, ref: "", at: 0 };
-    expect(onHand([{ ...movement, qty: 1000 }, { ...movement, qty: -sold }]).get("milk")).toBe(300);
+    const movement = { id: "m", stockId: "milk", reason: "opening" as const, ref: "", at: 0, location: "shop" };
+    expect(onHand([{ ...movement, qty: 1000, location: "shop" as const }, { ...movement, qty: -sold, location: "shop" as const }]).get("milk")).toBe(300);
   });
 
   it("still reports which side used it, leaving out voided sales", () => {

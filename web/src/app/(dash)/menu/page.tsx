@@ -56,7 +56,7 @@ export default function MenuPage() {
             const options = p.options.map((g) => g.name).join(", ");
             const recipe = p.recipe.map((i) => `${i.qty} ${stockName.get(i.stockId)?.unit ?? ""} ${stockName.get(i.stockId)?.name ?? i.stockId}`).join(", ");
             return (
-              <article key={p.id} className={`card flex p-2 ${list ? "flex-wrap items-center gap-3" : "flex-col"}`}>
+              <article id={p.id} key={p.id} className={`card flex p-2 ${list ? "flex-wrap items-center gap-3" : "flex-col"}`}>
                 <ProductImage src={p.image} size={200} className={`${list ? "size-14 shrink-0" : "aspect-[4/3] h-auto w-full"} ${p.available ? "" : "opacity-40 grayscale"}`} />
                 <div className={list ? "min-w-40 flex-1" : "mt-2"}>
                   <div className="font-medium leading-tight">{p.name}</div>

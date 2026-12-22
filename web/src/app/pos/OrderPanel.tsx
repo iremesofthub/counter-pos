@@ -3,7 +3,7 @@
 import { ArrowRight, Bookmark, EllipsisVertical, Minus, Plus, Printer, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { BUSINESS } from "@/lib/brand";
-import { cartTotal, includedTax, lineKey, money } from "@/lib/calc";
+import { cartTotal, lineKey, money } from "@/lib/calc";
 import type { Draft } from "@/lib/drafts";
 import type { Order, OrderType, Product } from "@/lib/types";
 import { ProductImage } from "@/components/ProductImage";
@@ -107,7 +107,6 @@ export function OrderPanel({ tables, cart, products, done, drafts, error, onChan
               onChange={(e) => onChange({ discount: Math.max(0, Math.floor(Number(e.target.value))) })} />
           </dd>
         </div>
-        <div className="flex justify-between text-muted"><dt>VAT {BUSINESS.vatRate * 100}% (included)</dt><dd>{money(includedTax(total, BUSINESS.vatRate))}</dd></div>
         <div className="flex justify-between border-t border-line pt-3 text-base font-semibold"><dt>Total</dt><dd>{money(total)}</dd></div>
       </dl>
 

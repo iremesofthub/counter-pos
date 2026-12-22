@@ -52,7 +52,7 @@ export function OrderForm({ order, suppliers, items, onClose }: {
           <TextField name="buyer" defaultValue={order?.buyer ?? ""} placeholder="Who raised this order" icon={User} />
         </Field>
         <Field label="Expected delivery" optional>
-          <DateField name="expectedDelivery" defaultValue={order?.expectedDelivery ?? ""} />
+          <DateField name="expectedDelivery" defaultValue={order?.expectedDelivery ?? ""} clearable />
         </Field>
         <Field label="Ship to" optional>
           <TextField name="shipTo" defaultValue={order?.shipTo ?? ""} placeholder="Receiving location or warehouse" icon={MapPin} />

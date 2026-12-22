@@ -3,11 +3,11 @@ import type { Order, PaymentMethod } from "@/lib/types";
 /** The local calendar day, as YYYY-MM-DD. */
 export const dayOf = (at: number) => new Date(at).toLocaleDateString("sv-SE");
 
-export type Summary = { count: number; total: number; tax: number; voided: number; byMethod: Record<PaymentMethod, number> };
+export type Summary = { count: number; total: number; voided: number; byMethod: Record<PaymentMethod, number> };
 
 /** Voided orders are counted separately; they and unpaid ones are never added to sales. */
 export function summarize(orders: Order[]): Summary {
-  const summary: Summary = { count: 0, total: 0, tax: 0, voided: 0, byMethod: { cash: 0, momo: 0, card: 0 } };
+  const summary: Summary = { count: 0, total: 0, voided: 0, byMethod: { cash: 0, momo: 0, card: 0 } };
   for (const order of orders) {
     if (order.status === "void") {
       summary.voided += 1;
@@ -16,7 +16,6 @@ export function summarize(orders: Order[]): Summary {
     if (order.status === "open") continue;
     summary.count += 1;
     summary.total += order.total;
-    summary.tax += order.tax;
     summary.byMethod[order.method] += order.total;
   }
   return summary;
@@ -43,7 +42,7 @@ function cell(value: string | number): string {
 }
 
 export function toCsv(orders: Order[]): string {
-  const header = ["Date", "Time", "Receipt", "Order", "Type", "Table", "Items", "Payment", "Total", "VAT", "Status"];
+  const header = ["Date", "Time", "Receipt", "Order", "Type", "Table", "Items", "Payment", "Total", "Status"];
   const rows = orders.map((o) => [
     dayOf(o.createdAt),
     new Date(o.createdAt).toLocaleTimeString("en-GB"),
@@ -54,7 +53,6 @@ export function toCsv(orders: Order[]): string {
     o.lines.map((l) => `${l.qty}x ${l.name}`).join("; "),
     o.method,
     o.total,
-    o.tax,
     o.status,
   ]);
   return [header, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");

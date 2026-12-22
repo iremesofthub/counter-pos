@@ -1,9 +1,8 @@
 import { ACCOUNT_KEY, readAccount } from "./account";
-import { BUSINESS } from "./brand";
-import { cartTotal, formatReceiptNo, includedTax, reverseMovements, stockUsage } from "./calc";
+import { cartTotal, formatReceiptNo, reverseMovements, snapshotLines, stockUsage, usageCosts } from "./calc";
 import { db } from "./db";
 import { servedBy } from "./staff";
-import type { CartLine, Order, OrderType, PaymentMethod } from "./types";
+import type { CardDetails, CartLine, Order, OrderType, PaymentMethod } from "./types";
 
 async function nextValue(key: string): Promise<number> {
   const next = Number((await db.meta.get(key))?.value ?? 0) + 1;
@@ -32,6 +31,10 @@ export type SaleInput = {
   tendered: number;
   discount?: number;
   note?: string;
+  /** Optional name printed under the cashier on the receipt. */
+  receivedBy?: string;
+  /** Optional receipt details for card payments. */
+  card?: CardDetails;
 };
 
 /** Saves the order, deducts stock and queues both for upload, all or nothing. */
@@ -43,23 +46,36 @@ export async function completeSale(input: SaleInput): Promise<Order> {
   if (!Number.isInteger(discount) || discount < 0 || discount > subtotal) throw new Error("The discount must be between 0 and the subtotal.");
   const total = subtotal - discount;
   if (input.method === "cash" && input.tendered < total) throw new Error("Cash received is less than the total.");
+  const { receivedBy: rawReceivedBy, card: rawCard, ...inputRest } = input;
+  const receivedBy = rawReceivedBy?.trim() || undefined;
+  const card: CardDetails | undefined = input.method === "card" && rawCard ? {
+    ...(rawCard.last4?.trim() && { last4: rawCard.last4.trim() }),
+    ...(rawCard.auth?.trim() && { auth: rawCard.auth.trim() }),
+    ...(rawCard.ref?.trim() && { ref: rawCard.ref.trim() }),
+  } : undefined;
+  const hasCard = card && Object.keys(card).length > 0;
 
-  return db.transaction("rw", [db.orders, db.movements, db.outbox, db.meta, db.products], async () => {
+  return db.transaction("rw", [db.orders, db.movements, db.outbox, db.meta, db.products, db.stock], async () => {
     const now = Date.now();
     const day = new Date(now).toLocaleDateString("sv-SE");
     const products = await db.products.toArray();
+    const stock = await db.stock.toArray();
     // A draft or an open cart can outlive the item.
     const soldOut = input.lines.find((l) => products.find((p) => p.id === l.productId)?.available === false);
     if (soldOut) throw new Error(`${soldOut.name} is sold out.`);
     const needsPrep = input.lines.some((l) => products.find((p) => p.id === l.productId)?.prepared);
+    const lines = snapshotLines(input.lines, products, stock);
     const order: Order = {
       id: crypto.randomUUID(),
       receiptNo: formatReceiptNo(await deviceCode(), await nextValue("receiptSeq")),
       orderNo: await nextValue(`orderSeq:${day}`),
-      ...input,
+      ...inputRest,
+      lines,
       tendered: input.method === "cash" ? input.tendered : total,
       total,
-      tax: includedTax(total, BUSINESS.vatRate),
+      tax: 0,
+      ...(receivedBy && { receivedBy }),
+      ...(hasCard && { card }),
       cashier: await currentActor(),
       status: "paid",
       prepStatus: needsPrep ? "new" : "served",
@@ -68,10 +84,16 @@ export async function completeSale(input: SaleInput): Promise<Order> {
     };
     await db.orders.add(order);
 
-    const usage = stockUsage(input.lines, products);
-    const movements = [...usage].map(([stockId, qty]) => ({
-      id: crypto.randomUUID(), stockId, qty: -qty, reason: "sale" as const, ref: order.id, at: now, by: order.cashier,
-    }));
+    const usage = stockUsage(lines, products);
+    const costs = usageCosts(usage, stock);
+    const movements = [...usage].map(([stockId, qty]) => {
+      const cost = costs.get(stockId);
+      return {
+        id: crypto.randomUUID(), stockId, qty: -qty, reason: "sale" as const, ref: order.id, at: now, by: order.cashier,
+        location: "shop" as const,
+        ...(cost !== undefined && { cost }),
+      };
+    });
     await db.movements.bulkAdd(movements);
 
     await db.outbox.bulkAdd([

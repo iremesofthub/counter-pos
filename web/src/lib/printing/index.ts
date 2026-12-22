@@ -4,20 +4,26 @@ import type { Order } from "../types";
 import { ERROR_KEY, loadPrinter, type PrinterConfig, type Slot } from "./config";
 import { receiptImages } from "./images";
 import { eposXml, escpos, starXml } from "./encoders";
-import { kitchenOps, receiptOps, testOps, type Op } from "./ops";
+import { desktopPrint } from "./desktop";
+import { normalizeReceiptTemplate } from "../receipt-templates";
+import { receiptOps, receiptQrText, testOps, type Op } from "./ops";
+import { kitchenOps } from "./ops";
 import { pairBluetooth, pairSerial, pairUsb, sendBluetooth, sendEpson, sendSerial, sendNetwork, sendStar, sendUsb, type Paired } from "./transports";
 
 export { PrintError } from "./transports";
 
 /** Sends operations to the printer the device is set up with. Throws a PrintError the owner can read. */
 export async function sendOps(config: PrinterConfig, ops: Op[]): Promise<void> {
+  // The packaged cashier delegates to Electron first. This avoids WebUSB's driver lock on Windows.
+  const nativeBytes = escpos(ops) as Uint8Array<ArrayBuffer>;
+  if (await desktopPrint(nativeBytes)) return;
   switch (config.kind) {
     case "epson": return sendEpson(config.address, eposXml(ops));
     case "star": return sendStar(config.address, starXml(ops));
-    case "usb": return sendUsb(escpos(ops) as Uint8Array<ArrayBuffer>, config.deviceId);
-    case "serial": return sendSerial(escpos(ops) as Uint8Array<ArrayBuffer>, config.deviceId);
-    case "bluetooth": return sendBluetooth(escpos(ops) as Uint8Array<ArrayBuffer>, config.deviceId);
-    case "network": return sendNetwork(config.address, escpos(ops) as Uint8Array<ArrayBuffer>);
+    case "usb": return sendUsb(nativeBytes, config.deviceId);
+    case "serial": return sendSerial(nativeBytes, config.deviceId);
+    case "bluetooth": return sendBluetooth(nativeBytes, config.deviceId);
+    case "network": return sendNetwork(config.address, nativeBytes);
     default: throw new Error("Browser printing has no direct connection.");
   }
 }
@@ -29,9 +35,10 @@ export async function usesDirectPrinter(slot: Slot = "receipt"): Promise<Printer
 }
 
 export async function printOrder(config: PrinterConfig, order: Order, settings: Settings): Promise<void> {
-  // Logo and Wi-Fi code are extras: if they cannot be made, the receipt prints without them.
-  const images = await receiptImages(settings, config.columns).catch(() => ({}));
-  return sendOps(config, receiptOps(order, settings, { columns: config.columns, cut: config.cut, drawer: config.drawer, ...images }));
+  const template = normalizeReceiptTemplate(config.template);
+  // Logo, Wi-Fi and receipt QR are extras: if they cannot be made, the receipt prints without them.
+  const images = await receiptImages(settings, config.columns, template === "cafe" ? receiptQrText(order, settings) : undefined).catch(() => ({}));
+  return sendOps(config, receiptOps(order, settings, { columns: config.columns, cut: config.cut, drawer: config.drawer, template, ...images }));
 }
 
 export function printTest(config: PrinterConfig, businessName: string, drawer = false): Promise<void> {

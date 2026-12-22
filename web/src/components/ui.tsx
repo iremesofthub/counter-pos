@@ -4,15 +4,15 @@ import { Search, type LucideIcon } from "lucide-react";
 
 const TONES = { brand: "bg-accent/10 text-link", ok: "bg-ok/10 text-ok", warn: "bg-warn/10 text-warn", bad: "bg-bad/10 text-bad" };
 
-export function StatCard({ label, value, icon: Icon, tone = "brand", children }: {
-  label: string; value: string; icon: LucideIcon; tone?: keyof typeof TONES; children?: React.ReactNode;
+export function StatCard({ label, value, icon: Icon, tone = "brand", children, large }: {
+  label: string; value: string; icon: LucideIcon; tone?: keyof typeof TONES; children?: React.ReactNode; large?: boolean;
 }) {
   return (
     <div className="card flex items-center gap-2.5 p-2.5">
       <span className={`grid size-11 shrink-0 place-items-center rounded-lg max-sm:hidden ${TONES[tone]}`}><Icon size={20} /></span>
       <div className="min-w-0">
         <div className="text-xs">{label}</div>
-        <div className="text-lg font-semibold">{value}</div>
+        <div className={`break-words font-semibold ${large ? "text-2xl leading-tight" : "text-lg"}`}>{value}</div>
         {children && <div className="text-xs text-muted">{children}</div>}
       </div>
     </div>

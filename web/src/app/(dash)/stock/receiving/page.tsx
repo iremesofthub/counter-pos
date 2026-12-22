@@ -22,7 +22,7 @@ function BatchFields({ stockId }: { stockId: string }) {
         <TextField name={`${stockId}:batch`} icon={Hash} placeholder="e.g. LOT-2406" />
       </Field>
       <Field label="Expiry" optional>
-        <DateField name={`${stockId}:expiry`} />
+        <DateField name={`${stockId}:expiry`} clearable />
       </Field>
     </div>
   );

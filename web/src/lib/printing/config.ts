@@ -1,4 +1,5 @@
 import { db } from "../db";
+import { DEFAULT_RECEIPT_TEMPLATE, normalizeReceiptTemplate, type ReceiptTemplate } from "../receipt-templates";
 
 /**
  * How this device reaches its receipt printer. It is kept on the device only: every
@@ -18,6 +19,8 @@ export type PrinterConfig = {
   device: string;
   /** Which paired device it is, so two printers on one device are not mixed up. */
   deviceId: string;
+  /** Receipt layout this device prints. */
+  template: ReceiptTemplate;
   /** Kitchen printer only: print a ticket for every sale made on this device. */
   auto: boolean;
 };
@@ -25,7 +28,7 @@ export type PrinterConfig = {
 /** A device has two printers: the receipt one at the till and, if wanted, one in the kitchen. */
 export type Slot = "receipt" | "kitchen";
 
-export const DEFAULT_PRINTER: PrinterConfig = { kind: "browser", address: "", columns: 42, cut: true, drawer: false, device: "", deviceId: "", auto: true };
+export const DEFAULT_PRINTER: PrinterConfig = { kind: "browser", address: "", columns: 42, cut: true, drawer: false, device: "", deviceId: "", template: DEFAULT_RECEIPT_TEMPLATE, auto: true };
 
 export const KIND_LABEL: Record<PrinterKind, string> = {
   browser: "Browser print (any printer, shows the print dialog)",
@@ -44,7 +47,8 @@ export async function loadPrinter(slot: Slot = "receipt"): Promise<PrinterConfig
   const row = await db.meta.get(KEY[slot]);
   if (!row) return DEFAULT_PRINTER;
   try {
-    return { ...DEFAULT_PRINTER, ...JSON.parse(String(row.value)) };
+    const saved = JSON.parse(String(row.value)) as Partial<PrinterConfig>;
+    return { ...DEFAULT_PRINTER, ...saved, template: normalizeReceiptTemplate(saved.template) };
   } catch {
     return DEFAULT_PRINTER;
   }

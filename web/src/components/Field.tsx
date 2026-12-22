@@ -1,8 +1,12 @@
 "use client";
 
 import { CalendarDays, ChevronDown, type LucideIcon } from "lucide-react";
-import { useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BUSINESS } from "@/lib/brand";
+import { formatDisplay, parseValue, type DateMode } from "@/lib/date-picker";
+import { primeFeedback } from "@/lib/feedback";
+import { DateWheelPanel } from "./DateWheel";
 
 /**
  * The shell every field shares: a hairline border, an optional leading icon that says what
@@ -106,29 +110,118 @@ export function SelectField({ icon, dense = false, invalid, className, inputClas
   );
 }
 
-/** A date or month; the calendar button opens the picker, the field itself stays typeable. */
-export function DateField({ dense = false, invalid, className, inputClassName = "", ...props }: Omit<FieldProps, "icon">) {
-  const ref = useRef<HTMLInputElement>(null);
-  const openPicker = () => {
-    const input = ref.current;
-    if (!input) return;
-    try {
-      input.showPicker();
-    } catch {
-      input.focus();
-    }
-  };
+const PANEL_W = 320;
+const PANEL_H = 244;
+
+export type DateFieldProps = {
+  name?: string;
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  mode?: DateMode;
+  min?: string;
+  max?: string;
+  required?: boolean;
+  disabled?: boolean;
+  dense?: boolean;
+  invalid?: boolean;
+  className?: string;
+  inputClassName?: string;
+  placeholder?: string;
+  clearable?: boolean;
+  id?: string;
+  title?: string;
+  "aria-label"?: string;
+  "aria-describedby"?: string;
+};
+
+/** A date or month chosen on a wheel; a hidden input keeps the value so forms still read it. */
+export function DateField({
+  name, value, defaultValue = "", onChange, mode = "date", min, max, required, disabled,
+  dense = false, invalid, className, inputClassName = "", placeholder, clearable = false,
+  id, title, "aria-label": ariaLabel, "aria-describedby": ariaDescribedBy,
+}: DateFieldProps) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [inner, setInner] = useState(defaultValue);
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const controlled = value !== undefined;
+  const current = controlled ? value : inner;
+  const parts = parseValue(current, mode);
+  const display = parts ? formatDisplay(parts, mode) : "";
+  const emptyText = placeholder ?? (mode === "month" ? "Pick a month" : "Pick a date");
+
+  const close = useCallback(() => {
+    setOpen(false);
+    setPos(null);
+    requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+  }, []);
+
+  const place = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const gap = 8;
+    const width = Math.min(PANEL_W, window.innerWidth - gap * 2);
+    const left = Math.max(gap, Math.min(rect.left, window.innerWidth - width - gap));
+    let top = rect.bottom + gap;
+    if (top + PANEL_H > window.innerHeight - gap && rect.top - gap - PANEL_H >= gap) top = rect.top - gap - PANEL_H;
+    top = Math.max(gap, Math.min(top, Math.max(gap, window.innerHeight - PANEL_H - gap)));
+    setPos({ left, top });
+  }, []);
+
+  // The panel floats above dialogs; if the page or dialog scrolls it follows the field, and the backdrop closes it.
+  useEffect(() => {
+    if (!open) return;
+    const follow = (e: Event) => {
+      const target = e.target;
+      if (target instanceof Node && panelRef.current?.contains(target)) return;
+      place();
+    };
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open, place]);
+
+  function openPicker() {
+    if (!triggerRef.current || disabled) return;
+    primeFeedback();
+    place();
+    setOpen(true);
+  }
+
+  function commit(next: string) {
+    if (!controlled) setInner(next);
+    onChange?.(next);
+    close();
+  }
 
   return (
-    <FieldFrame disabled={props.disabled} invalid={invalid} dense={dense} className={className}
-      trailing={
-        <button type="button" tabIndex={-1} aria-hidden="true" disabled={props.disabled} onClick={openPicker}
-          className="mr-1 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-tint hover:text-text disabled:cursor-not-allowed">
-          <CalendarDays size={16} strokeWidth={1.75} />
+    <>
+      <FieldFrame disabled={disabled} invalid={invalid} dense={dense} className={className}>
+        {name && <input type="hidden" name={name} value={current} readOnly />}
+        <button ref={triggerRef} id={id} type="button" disabled={disabled} title={title}
+          aria-label={ariaLabel} aria-describedby={ariaDescribedBy} aria-haspopup="dialog" aria-expanded={open}
+          data-required={required || undefined} onClick={openPicker}
+          className={control(dense, undefined, `flex cursor-pointer items-center justify-between gap-2 pr-2 text-left tabular-nums disabled:cursor-not-allowed ${inputClassName}`)}>
+          <span className={display ? "" : "text-muted/65"}>{display || emptyText}</span>
+          <CalendarDays size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-muted" />
         </button>
-      }>
-      <input ref={ref} {...props} type={props.type ?? "date"}
-        className={control(dense, undefined, `pr-1 tabular-nums [&::-webkit-calendar-picker-indicator]:hidden ${inputClassName}`)} />
-    </FieldFrame>
+      </FieldFrame>
+      {open && createPortal(
+        <>
+          <div className="fixed inset-0 z-40" aria-hidden="true" onPointerDown={(e) => { e.preventDefault(); close(); }} />
+          <DateWheelPanel panelRef={panelRef}
+            style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: "hidden" }}
+            initialValue={current} mode={mode} min={min} max={max} clearable={clearable}
+            onCancel={close} onDone={commit} />
+        </>,
+        document.body,
+      )}
+    </>
   );
 }

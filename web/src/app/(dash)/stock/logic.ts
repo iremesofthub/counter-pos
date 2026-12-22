@@ -113,7 +113,7 @@ export function expiryLevel(expiryDate: string | undefined, now: number): "expir
   return "ok";
 }
 
-export type Row = { id: string; name: string; unit: string; before: number; used: number; left: number; reorderLevel: number; state: ReturnType<typeof level>; expiry?: string };
+export type Row = { id: string; name: string; unit: string; before: number; used: number; left: number; reorderLevel: number; state: ReturnType<typeof level>; expiry?: string; location: "shop" | "kitchen" };
 export type SortKey = "name" | "unit" | "before" | "used" | "left" | "reorderLevel" | "state";
 
 const URGENCY = { out: 0, low: 1, ok: 2 };

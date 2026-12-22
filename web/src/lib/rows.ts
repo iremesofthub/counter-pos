@@ -1,4 +1,4 @@
-import type { Order, Product, StockItem, StockMovement } from "./types";
+import type { Order, Product, StockItem, StockLevel, StockMovement } from "./types";
 
 // Translation between the records on the device and the rows in the database.
 type Row = Record<string, unknown>;
@@ -10,6 +10,8 @@ export const orderToRow = (business: string, o: Order): Row => ({
   tendered: o.tendered, cashier: o.cashier, status: o.status, prep_status: o.prepStatus,
   created_at: iso(o.createdAt), print_count: o.printCount,
   discount: o.discount ?? null, note: o.note ?? null,
+  received_by: o.receivedBy ?? null, card_last4: o.card?.last4 ?? null,
+  card_auth: o.card?.auth ?? null, card_ref: o.card?.ref ?? null,
 });
 
 export const rowToOrder = (r: Row): Order => ({
@@ -21,6 +23,14 @@ export const rowToOrder = (r: Row): Order => ({
   createdAt: Date.parse(r.created_at as string), printCount: r.print_count as number,
   ...(r.discount != null && { discount: r.discount as number }),
   ...(r.note != null && { note: r.note as string }),
+  ...(r.received_by != null && { receivedBy: r.received_by as string }),
+  ...((r.card_last4 != null || r.card_auth != null || r.card_ref != null) && {
+    card: {
+      ...(r.card_last4 != null && { last4: r.card_last4 as string }),
+      ...(r.card_auth != null && { auth: r.card_auth as string }),
+      ...(r.card_ref != null && { ref: r.card_ref as string }),
+    },
+  }),
 });
 
 export const movementToRow = (business: string, m: StockMovement): Row => ({
@@ -31,6 +41,7 @@ export const movementToRow = (business: string, m: StockMovement): Row => ({
 export const rowToMovement = (r: Row): StockMovement => ({
   id: r.id as string, stockId: r.stock_id as string, qty: Number(r.qty),
   reason: r.reason as StockMovement["reason"], ref: r.ref as string, at: Date.parse(r.at as string),
+  location: (r.location as StockMovement["location"] ?? "shop"),
   ...(r.cost != null && { cost: Number(r.cost) }),
   ...(r.tag != null && { tag: r.tag as StockMovement["tag"] }),
   ...(r.by != null && { by: r.by as string }),
@@ -67,4 +78,17 @@ export const rowToStock = (r: Row): StockItem => ({
   ...(r.pack_size != null && { packSize: Number(r.pack_size) }),
   ...(r.cost != null && { cost: Number(r.cost) }),
   ...(r.expiry_date != null && { expiryDate: String(r.expiry_date) }),
+});
+
+export const stockLevelToRow = (business: string, s: StockLevel): Row => ({
+  business_id: business, stock_id: s.stockId, location: s.location, reorder_level: s.reorderLevel,
+  updated_at: new Date().toISOString(),
+});
+
+export const rowToStockLevel = (r: Row): StockLevel => ({
+  id: `${r.stock_id}:${r.location}`,
+  businessId: r.business_id as string,
+  stockId: r.stock_id as string,
+  location: r.location as StockLevel["location"],
+  reorderLevel: Number(r.reorder_level),
 });

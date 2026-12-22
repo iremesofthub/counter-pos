@@ -63,13 +63,18 @@ export async function logoImage(dataUrl: string, columns: 42 | 32): Promise<Imag
 }
 
 /** Pictures for a receipt. Each is optional: one that fails is left out and the text still prints. */
-export async function receiptImages(settings: Settings, columns: 42 | 32): Promise<{ logo?: ImageOp; wifi?: ImageOp }> {
-  const out: { logo?: ImageOp; wifi?: ImageOp } = {};
+export async function receiptImages(settings: Settings, columns: 42 | 32, receiptQr?: string): Promise<{ logo?: ImageOp; wifi?: ImageOp; receiptQr?: ImageOp }> {
+  const out: { logo?: ImageOp; wifi?: ImageOp; receiptQr?: ImageOp } = {};
   if (settings.logo) out.logo = await logoImage(settings.logo, columns).catch(() => undefined);
   if (settings.wifiOn && settings.wifiName) {
     try {
       out.wifi = qrImage(wifiText(settings), Math.floor(DOTS[columns] * 0.4));
     } catch { /* the text lines still print */ }
+  }
+  if (receiptQr) {
+    try {
+      out.receiptQr = qrImage(receiptQr, Math.floor(DOTS[columns] * 0.42));
+    } catch { /* the rest of the receipt still prints */ }
   }
   return out;
 }

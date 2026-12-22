@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import { PRODUCTS, STOCK, upgradeProduct } from "./seed";
-import type { GoodsReceipt, Meta, Order, OutboxRow, Product, PurchaseOrder, StockItem, StockMovement, Supplier } from "./types";
+import type { GoodsReceipt, Meta, Order, OutboxRow, Product, PurchaseOrder, StockItem, StockLevel, StockMovement, Supplier } from "./types";
 
 // Each business on this device has its own database, so one business never sees another's data.
 // The first one keeps the original name.
@@ -11,6 +11,7 @@ export const dbName = (typeof localStorage !== "undefined" && localStorage.getIt
 export const db = new Dexie(dbName) as Dexie & {
   products: EntityTable<Product, "id">;
   stock: EntityTable<StockItem, "id">;
+  stockLevels: EntityTable<StockLevel, "id">;
   movements: EntityTable<StockMovement, "id">;
   orders: EntityTable<Order, "id">;
   outbox: EntityTable<OutboxRow, "id">;
@@ -51,6 +52,10 @@ db.version(6).stores({});
 db.version(7).stores({});
 // Version 8: orders gained the approval audit (requestedBy, approvedBy, approvedAt) and two statuses.
 db.version(8).stores({});
+// Version 9: stock levels per item per location, plus location on every movement.
+db.version(9).stores({
+  stock_levels: "id",
+});
 db.on("versionchange", () => {
   db.close();
   if (typeof location !== "undefined") location.reload();

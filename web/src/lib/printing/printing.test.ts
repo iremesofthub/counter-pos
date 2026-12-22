@@ -4,7 +4,7 @@ import type { Order } from "../types";
 import { cleanAddress } from "./config";
 import { eposXml, escpos, packBits, starXml } from "./encoders";
 import { qrImage, toMono, wifiText } from "./images";
-import { kitchenOps, plain, receiptOps, row, testOps, wrap, type Op } from "./ops";
+import { kitchenOps, plain, receiptOps, receiptQrText, row, testOps, wrap, type Op } from "./ops";
 import { sendNetwork } from "./transports";
 
 const ORDER: Order = {
@@ -35,6 +35,13 @@ describe("receipt text", () => {
       for (const t of texts) expect(t.s.length).toBeLessThanOrEqual(columns);
     }
   });
+  it("prints no VAT line on the customer receipt", () => {
+    const text = receiptOps(ORDER, DEFAULT_SETTINGS, OPTS)
+      .filter((o): o is Extract<Op, { t: "text" }> => o.t === "text")
+      .map((o) => o.s)
+      .join("\n");
+    expect(text).not.toMatch(/VAT/i);
+  });
   it("marks copies and unpaid orders, opens the drawer only for paid cash, and cuts last", () => {
     const text = (ops: Op[]) => ops.filter((o) => o.t === "text").map((o) => (o as { s: string }).s).join("\n");
     expect(text(receiptOps({ ...ORDER, printCount: 1 }, DEFAULT_SETTINGS, OPTS))).toContain("** COPY **");
@@ -44,6 +51,73 @@ describe("receipt text", () => {
     expect(receiptOps({ ...ORDER, status: "open" }, DEFAULT_SETTINGS, OPTS).some((o) => o.t === "drawer")).toBe(false);
     expect(receiptOps(ORDER, DEFAULT_SETTINGS, OPTS).at(-1)).toEqual({ t: "cut" });
     expect(receiptOps(ORDER, DEFAULT_SETTINGS, { ...OPTS, cut: false, drawer: false }).some((o) => o.t === "cut" || o.t === "drawer")).toBe(false);
+  });
+});
+
+describe("cafe receipt", () => {
+  const SETTINGS = {
+    ...DEFAULT_SETTINGS, name: "Retreat Café", branch: "",
+    address: "4720 Willow Creek Blvd\nRiverton, TX 78662", phone: "(830) 955-0187",
+  };
+  const CARD_ORDER: Order = {
+    ...ORDER, cashier: "Alex", receivedBy: "Jane Doe", method: "card", tendered: 3000,
+    card: { last4: "4821", auth: "739201", ref: "458912" },
+  };
+  const texts = (ops: Op[]) => ops.filter((o): o is Extract<Op, { t: "text" }> => o.t === "text");
+  const text = (ops: Op[]) => texts(ops).map((o) => o.s).join("\n");
+  const QR = { t: "image" as const, w: 8, h: 1, px: Uint8Array.from([1, 0, 0, 0, 0, 0, 0, 1]) };
+
+  it("renders the sample layout from live order and settings", () => {
+    const ops = receiptOps(CARD_ORDER, SETTINGS, { ...OPTS, template: "cafe", receiptQr: QR });
+    const out = text(ops);
+    expect(out).toContain("Retreat Cafe");
+    expect(out).toContain("4720 Willow Creek Blvd");
+    expect(out).toContain("Riverton, TX 78662");
+    expect(out).toContain("(830) 955-0187");
+    expect(out).toContain("Cashier: ALEX");
+    expect(out).toContain("Received By: JANE DOE");
+    expect(out).toContain("ITEM");
+    expect(out).toContain("QTY");
+    expect(out).toContain("PRICE");
+    expect(out).toContain("TOTAL");
+    expect(out).toContain("SUBTOTAL");
+    expect(out).toContain("RWF 3,000");
+    expect(out).toContain("DEBIT CARD");
+    expect(out).toContain("Card #:    **** **** **** 4821");
+    expect(out).toContain("Auth #:    739201");
+    expect(out).toContain("Ref #:     458912");
+    expect(out).toContain("Thank you for your contribution");
+    expect(out).not.toMatch(/VAT/i);
+    expect(ops.filter((o) => o.t === "image")).toEqual([QR]);
+    expect(ops.at(-1)).toEqual({ t: "cut" });
+  });
+
+  it("shows card details only when the order was paid by card", () => {
+    const cash: Order = { ...CARD_ORDER, method: "cash", tendered: 5000 };
+    const out = text(receiptOps(cash, SETTINGS, { ...OPTS, template: "cafe" }));
+    expect(out).toContain("CASH");
+    expect(out).toContain("Change");
+    expect(out).not.toMatch(/Card #|Auth #|Ref #|DEBIT CARD/);
+  });
+
+  it("keeps cafe text and double-size totals inside 80 mm and 58 mm paper", () => {
+    const longOrder: Order = {
+      ...CARD_ORDER,
+      lines: [{ ...ORDER.lines[0], name: "A very long product name that has to wrap onto several lines", unitPrice: 1_234_567, qty: 3 }],
+      total: 3_703_701,
+    };
+    for (const columns of [42, 32]) {
+      const all = texts(receiptOps(longOrder, SETTINGS, { ...OPTS, columns, template: "cafe" }));
+      for (const t of all) expect(t.s.length).toBeLessThanOrEqual(columns);
+      for (const t of all.filter((x) => x.big)) expect(t.s.length).toBeLessThanOrEqual(columns / 2);
+    }
+  });
+
+  it("builds a QR summary from the receipt", () => {
+    const qr = receiptQrText(CARD_ORDER, SETTINGS);
+    expect(qr).toContain("Receipt A1-000001");
+    expect(qr).toContain("Order #7");
+    expect(qr).toContain("RWF 3,000");
   });
 });
 

@@ -1,8 +1,9 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { Ban, Download, Landmark, Receipt, ShoppingBag } from "lucide-react";
+import { Ban, Download, Receipt, ShoppingBag } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
+import { DateField } from "@/components/Field";
 import { PageHeader } from "@/components/PageHeader";
 import { ProductImage } from "@/components/ProductImage";
 import { StatCard, StatRow } from "@/components/ui";
@@ -49,7 +50,7 @@ export default function ReportsPage() {
       <PageHeader title="Reports" description="Sales on this device, by day."
         action={
           <div className="flex gap-2">
-            <input type="date" aria-label="Report day" className="field" value={day} max={today} onChange={(e) => setDay(e.target.value)} />
+            <DateField className="w-44" aria-label="Report day" value={day} max={today} onChange={setDay} />
             <button className="btn whitespace-nowrap" disabled={orders.length === 0} onClick={() => download(`sales-${day}.csv`, toCsv(orders))}>
               <Download size={14} />Export CSV
             </button>
@@ -59,7 +60,6 @@ export default function ReportsPage() {
       <StatRow>
         <StatCard label="Sales" value={money(summary.total)} icon={ShoppingBag} />
         <StatCard label="Orders" value={String(summary.count)} icon={Receipt} />
-        <StatCard label="VAT Included" value={money(summary.tax)} icon={Landmark} tone="ok" />
         <StatCard label="Voided Orders" value={String(summary.voided)} icon={Ban} tone="bad" />
       </StatRow>
 

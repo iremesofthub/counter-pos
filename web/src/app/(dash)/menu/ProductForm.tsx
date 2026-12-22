@@ -81,7 +81,7 @@ export function ProductForm({ product, from, categories, stock, onClose }: {
           <input name="category" required list="categories" defaultValue={product?.category} className="field mt-1" />
           <datalist id="categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
         </label>
-        <label className="block">Price (RWF, VAT included)
+        <label className="block">Price (RWF)
           <input name="price" type="number" min="0" step="1" required defaultValue={product?.price} className="field mt-1" />
         </label>
       </div>

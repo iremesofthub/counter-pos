@@ -1,12 +1,7 @@
-import type { CartLine, Product, StockMovement } from "./types";
+import type { CartLine, Product, StockItem, StockMovement } from "./types";
 
 export function cartTotal(lines: CartLine[]): number {
   return lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
-}
-
-/** VAT contained in a tax-inclusive total, rounded to whole francs. */
-export function includedTax(total: number, rate: number): number {
-  return Math.round(total - total / (1 + rate));
 }
 
 export function lineKey(line: Pick<CartLine, "productId" | "choices">): string {
@@ -47,5 +42,42 @@ export function money(amount: number, currency = "RWF"): string {
 
 /** The cost of each sold row is kept, so a void nets its consumption value out of COGS. */
 export function reverseMovements(movements: StockMovement[], at: number, by?: string): StockMovement[] {
-  return movements.map((m) => ({ ...m, id: crypto.randomUUID(), qty: -m.qty, reason: "void", at, ...(by && { by }) }));
+  return movements.map((m) => ({ ...m, id: crypto.randomUUID(), qty: -m.qty, reason: "void", at, location: m.location, ...(by && { by }) }));
+}
+
+const roundCost = (n: number) => Math.round(n * 1000) / 1000;
+const knownCost = (cost: number | undefined): cost is number =>
+  typeof cost === "number" && Number.isFinite(cost) && cost > 0;
+
+/**
+ * Records each line's recipe and its ingredient cost at sale time. A line gets a unitCost only
+ * when it has a recipe and every ingredient has a positive cost; otherwise cost stays unset.
+ */
+export function snapshotLines(lines: CartLine[], products: Product[], items: StockItem[]): CartLine[] {
+  const productById = new Map(products.map((p) => [p.id, p]));
+  const stockById = new Map(items.map((i) => [i.id, i]));
+  return lines.map((line) => {
+    const product = productById.get(line.productId);
+    const ingredients = product?.recipe.map((ing) => ({ ...ing }));
+    const costs = ingredients?.map((ing) => stockById.get(ing.stockId)?.cost);
+    const unitCost = ingredients && ingredients.length > 0 && costs?.every(knownCost)
+      ? roundCost(ingredients.reduce((sum, ing, index) => sum + ing.qty * (costs[index] as number), 0))
+      : undefined;
+    return {
+      ...line,
+      ...(ingredients && { ingredients }),
+      ...(unitCost !== undefined && { unitCost }),
+    };
+  });
+}
+
+/** The cost per unit to record on each sale movement, only when that stock item has a positive cost. */
+export function usageCosts(usage: Map<string, number>, items: StockItem[]): Map<string, number> {
+  const stockById = new Map(items.map((i) => [i.id, i]));
+  const costs = new Map<string, number>();
+  for (const stockId of usage.keys()) {
+    const cost = stockById.get(stockId)?.cost;
+    if (knownCost(cost)) costs.set(stockId, cost);
+  }
+  return costs;
 }
