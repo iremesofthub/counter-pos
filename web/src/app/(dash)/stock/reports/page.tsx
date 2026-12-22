@@ -1,12 +1,11 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { CircleAlert, Download, ShoppingBag, TrendingUp, Trophy } from "lucide-react";
+import { CircleAlert, Download, ShoppingBag, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { DateField } from "@/components/Field";
 import { PageHeader } from "@/components/PageHeader";
-import { StatCard, StatRow } from "@/components/ui";
 import { money } from "@/lib/calc";
 import { db } from "@/lib/db";
 import {
@@ -16,6 +15,32 @@ import {
 
 // The period defaults are only known in the browser: the page is prerendered ahead of time.
 const noChanges = () => () => {};
+
+const KPI_TONES = {
+  brand: "bg-accent/10 text-link",
+  ok: "bg-ok/10 text-ok",
+  warn: "bg-warn/10 text-warn",
+  bad: "bg-bad/10 text-bad",
+} as const;
+
+function KpiCard({ label, value, hint, icon: Icon, tone = "brand", title, trend }: {
+  label: string; value: string; hint: string; icon: LucideIcon; tone?: keyof typeof KPI_TONES; title?: string; trend?: string;
+}) {
+  const trendTone = trend?.startsWith("▲") ? "text-ok" : trend?.startsWith("▼") ? "text-bad" : "text-muted";
+  return (
+    <div className="card min-w-0 p-3">
+      <div className="flex items-center gap-2">
+        <span className={`grid size-7 shrink-0 place-items-center rounded-md ${KPI_TONES[tone]}`}><Icon size={15} /></span>
+        <span className="truncate text-[11px] font-medium uppercase tracking-wide text-muted">{label}</span>
+      </div>
+      <div className="mt-2 truncate text-lg font-semibold leading-tight tabular-nums sm:text-xl" title={title ?? value}>{value}</div>
+      <div className="mt-1 space-y-0.5 text-[11px] leading-snug text-muted">
+        <div className="line-clamp-2" title={hint}>{hint}</div>
+        {trend && <div className={`font-medium ${trendTone}`}>{trend}</div>}
+      </div>
+    </div>
+  );
+}
 
 function download(name: string, csv: string) {
   // The BOM makes Excel read the file as UTF-8.
@@ -95,36 +120,33 @@ export default function StockReportsPage() {
 
       {periodLabel && <p className="text-xs text-muted">{periodLabel} · on this device, device-local dates</p>}
 
-      <div className="mt-3">
-        <StatRow>
-          <StatCard label="Money from sales" value={money(totals?.revenue ?? 0)} icon={ShoppingBag} tone="ok" large>After discounts</StatCard>
-          <StatCard label="Profit so far" value={profitValue} icon={TrendingUp}
-            tone={profitKnown ? ((totals?.grossProfit ?? 0) >= 0 ? "ok" : "bad") : "warn"} large>
-            {report ? profitHint(report) : ""}
-            {comparison && <div>{comparison}</div>}
-          </StatCard>
-          <StatCard label="Best seller" value={bestNames.length ? bestNames.join(", ") : "No sales yet"} icon={Trophy}
-            tone={bestNames.length ? "ok" : "brand"} large>
-            {bestNames.length ? `${bestQty} of ${totals?.sold ?? 0} items sold` : "No sales in this period"}
-          </StatCard>
-          <StatCard label="Needs your action"
-            value={missingItems.length ? `${missingItems.length} item${missingItems.length === 1 ? "" : "s"}` : "All good"}
-            icon={CircleAlert} tone={missingItems.length ? "warn" : "ok"} large>
-            {missingItems.length ? (
-              <>
-                <div>Missing costs, profit is incomplete</div>
-                <ul className="mt-1 space-y-0.5">
-                  {missingItems.map((item) => (
-                    <li key={item.productId}>
-                      <Link className="text-link underline" href={`/menu#${item.productId}`}>{item.name}</Link>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : "Every menu item has a cost"}
-          </StatCard>
-        </StatRow>
+      <div className="mt-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <KpiCard label="Money from sales" value={money(totals?.revenue ?? 0)} icon={ShoppingBag} tone="ok" hint="After discounts" />
+        <KpiCard label="Profit so far" value={profitValue} icon={TrendingUp}
+          tone={profitKnown ? ((totals?.grossProfit ?? 0) >= 0 ? "ok" : "bad") : "warn"}
+          hint={report ? profitHint(report) : ""} trend={comparison} />
+        <KpiCard label="Best seller"
+          value={bestNames.length ? `${bestNames[0]}${bestNames.length > 1 ? ` +${bestNames.length - 1}` : ""}` : "No sales yet"}
+          title={bestNames.join(", ")} icon={Trophy} tone={bestNames.length ? "ok" : "brand"}
+          hint={bestNames.length ? `${bestQty} of ${totals?.sold ?? 0} items sold` : "No sales in this period"} />
+        <KpiCard label="Needs your action"
+          value={missingItems.length ? `${missingItems.length} item${missingItems.length === 1 ? "" : "s"}` : "All good"}
+          icon={CircleAlert} tone={missingItems.length ? "warn" : "ok"}
+          hint={missingItems.length ? "Missing costs — profit is incomplete" : "Every menu item has a cost"} />
       </div>
+
+      {missingItems.length > 0 && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-warn/30 bg-warn/5 px-3 py-2 text-xs">
+          <span className="mr-1 inline-flex items-center gap-1.5 font-medium text-warn">
+            <CircleAlert size={14} />Missing costs — add them to complete profit:
+          </span>
+          {missingItems.map((item) => (
+            <Link key={item.productId} className="rounded-md bg-warn/10 px-2 py-0.5 font-medium text-link hover:underline" href={`/menu#${item.productId}`}>
+              {item.name}
+            </Link>
+          ))}
+        </div>
+      )}
 
       <div className="card mt-3 overflow-x-auto">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
