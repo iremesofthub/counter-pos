@@ -176,8 +176,8 @@ export default function WaiterBoard() {
   );
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface p-3">
+    <div className="min-h-[calc(100vh-var(--titlebar-height))]">
+      <header className="sticky top-[var(--titlebar-height)] z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface p-3">
         {me && canOpen(me.role, "/pos") && <Link href="/pos" className="btn min-h-11" aria-label="Back to point of sale"><ArrowLeft size={18} /></Link>}
         <span className="grid size-10 place-items-center rounded-lg bg-accent/10 text-link"><BellRing size={20} /></span>
         <h1 className="text-xl font-semibold">Waiter</h1>

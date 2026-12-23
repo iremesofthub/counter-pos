@@ -50,7 +50,7 @@ export default function KitchenBoard() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-[calc(100vh-var(--titlebar-height))] flex-col">
       <header className="flex items-center gap-3 border-b border-line bg-surface p-3">
         <Link href="/" className="btn min-h-12" aria-label="Back to dashboard"><ArrowLeft size={18} /></Link>
         <span className="grid size-10 place-items-center rounded-lg bg-accent/10 text-link"><ChefHat size={20} /></span>

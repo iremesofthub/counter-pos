@@ -60,8 +60,8 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
     </>
   );
   return (
-    <div className="group/shell flex min-h-screen" data-sidebar={collapsed ? "collapsed" : "open"}>
-      <aside className={`sticky top-0 h-screen shrink-0 border-r border-line bg-bg ${collapsed ? "w-14" : "w-[260px]"} max-md:w-14`}>
+    <div className="group/shell flex min-h-[calc(100vh-var(--titlebar-height))]" data-sidebar={collapsed ? "collapsed" : "open"}>
+      <aside className={`sticky top-[var(--titlebar-height)] h-[calc(100vh-var(--titlebar-height))] shrink-0 border-r border-line bg-bg ${collapsed ? "w-14" : "w-[260px]"} max-md:w-14`}>
         <div className="flex h-14 items-center gap-2 border-b border-line px-3">
           {canSetUp
             ? <Link href="/settings" className="flex min-w-0 items-center gap-2" title={missing.length ? `Add your business ${missing.join(" and ")}` : business}>{corner}</Link>
@@ -83,7 +83,7 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
         </nav>
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-line bg-bg px-4">
+        <header className="sticky top-[var(--titlebar-height)] z-10 flex h-14 items-center gap-3 border-b border-line bg-bg px-4">
           <button className="btn max-md:hidden" onClick={() => setCollapsed(!collapsed)} aria-label="Collapse sidebar"><PanelLeft size={16} /></button>
           {header ?? (
             <>

@@ -145,9 +145,12 @@ async function pull(client: SupabaseClient, business: string) {
     fetchAll(client, "stock_levels", business, undefined, ["stock_id", "location"]),
   ]);
 
-  await db.transaction("rw", [db.stock, db.stock_levels, db.products, db.movements, db.orders, db.outbox, db.meta], async () => {
-    // Anything still waiting to upload is newer than the server's copy.
-    const pending = new Set((await db.outbox.toArray()).map((r) => `${r.table}:${r.recordId}`));
+  await db.transaction("rw", [db.stock, db.stock_levels, db.products, db.movements, db.orders, db.outbox, db.failedOutbox, db.meta], async () => {
+    // Anything still waiting to upload (outbox) or failed permanently (failedOutbox)
+    // is newer than the server's copy and must not be overwritten.
+    const pendingOutbox = new Set((await db.outbox.toArray()).map((r) => `${r.table}:${r.recordId}`));
+    const pendingFailed = new Set((await db.failedOutbox.toArray()).map((r) => `${r.table}:${r.recordId}`));
+    const pending = new Set([...pendingOutbox, ...pendingFailed]);
     const fresh = <T extends { id: string }>(table: OutboxRow["table"], rows: T[]) =>
       rows.filter((r) => !pending.has(`${table}:${r.id}`));
     // The server does not hold photos or pack sizes yet, so keep what this device has.

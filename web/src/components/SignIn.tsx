@@ -32,7 +32,7 @@ export function Frame({
   children,
 }: { title?: string; header?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <main className="grid min-h-screen place-items-center p-4">
+    <main className="grid min-h-[calc(100vh-var(--titlebar-height))] place-items-center p-4">
       <div className="card w-full max-w-sm space-y-4 p-5">
         {header ?? (
           <div className="flex items-center gap-2">
@@ -93,7 +93,7 @@ export function SignIn({ invited }: { invited?: boolean }) {
   };
 
   return (
-    <main className="relative grid min-h-screen lg:grid-cols-2">
+    <main className="relative grid min-h-[calc(100vh-var(--titlebar-height))] lg:grid-cols-2">
       {/* Left: Hero image panel with professional food/management imagery */}
       <div className="relative hidden overflow-hidden lg:block">
         {/* Hero image */}

@@ -4,7 +4,7 @@ import { canOpen, home, manages, type Role } from "./roles";
 describe("roles", () => {
   it("opens only the screens each role is allowed", () => {
     const screens = [
-      "/", "/pos", "/reception", "/waiter", "/kitchen", "/account", "/stock", "/menu", "/reports",
+      "/", "/pos", "/reception", "/waiter", "/kitchen", "/account", "/account/edit", "/stock", "/menu", "/reports",
       "/settings", "/settings/staff", "/settings/features", "/settings/tables", "/settings/printer",
       "/superadmin", "/stock/suppliers", "/stock/purchase-orders", "/stock/receiving",
     ];

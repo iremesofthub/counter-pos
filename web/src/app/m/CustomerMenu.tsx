@@ -221,7 +221,7 @@ function TableMenu({ code }: { code: string }) {
       )}
       {closed && <p role="alert" className="mx-4 mb-2 text-bad">{closed}</p>}
 
-      <div className="sticky top-0 z-10 space-y-2 border-b border-line bg-bg px-4 py-2">
+      <div className="sticky top-[var(--titlebar-height)] z-10 space-y-2 border-b border-line bg-bg px-4 py-2">
         <div className="flex [&_input]:text-base"><SearchField value={query} onChange={setQuery} label="Search the menu" /></div>
         <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
           {categories.map((c) => (

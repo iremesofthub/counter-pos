@@ -84,7 +84,7 @@ export default function ReceptionBoard() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col p-4">
+    <div className="flex min-h-[calc(100vh-var(--titlebar-height))] flex-col p-4">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from this device */}
