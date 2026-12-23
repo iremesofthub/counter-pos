@@ -10,11 +10,15 @@ import {
   stockLevelToRow, stockToRow,
 } from "./rows";
 import { supabase } from "./supabase";
-import type { OutboxRow } from "./types";
+import type { FailedOutboxRow, Order, OutboxRow, Product, StockItem, StockLevel, StockMovement } from "./types";
 
 const PAGE = 500;
 /** Rows saved by a slow transaction can carry an earlier time, so fetch a little overlap. */
 const OVERLAP_MS = 60_000;
+/** After this many attempts the record is treated as permanently failed. */
+const MAX_ATTEMPTS = 5;
+/** Transient network errors that should just retry without counting as failed. */
+const TRANSIENT_CODES = new Set(["ECONNRESET", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "503", "504", "502", "408", "429"]);
 
 export async function linkedBusiness(): Promise<string | null> {
   const row = await db.meta.get("business");
@@ -24,6 +28,36 @@ export async function linkedBusiness(): Promise<string | null> {
 async function send(request: PromiseLike<{ error: { message: string } | null }>) {
   const { error } = await request;
   if (error) throw new Error(error.message);
+}
+
+function isTransient(error: unknown): boolean {
+  if (error instanceof TypeError && error.message.includes("fetch")) return true;
+  if (error instanceof Error) {
+    if (TRANSIENT_CODES.has(error.message)) return true;
+    if (error.cause && typeof error.cause === "object" && "code" in error.cause) {
+      return TRANSIENT_CODES.has(String(error.cause.code));
+    }
+  }
+  return false;
+}
+
+async function moveToFailed(batch: OutboxRow[], error: Error): Promise<void> {
+  await db.transaction("rw", [db.outbox, db.failedOutbox], async () => {
+    await db.outbox.bulkDelete(batch.map((r) => r.id));
+    for (const r of batch) {
+      const existing = await db.failedOutbox.get(r.id);
+      const attempts = (existing?.attempts ?? 0) + 1;
+      await db.failedOutbox.put({
+        id: r.id,
+        table: r.table,
+        recordId: r.recordId,
+        at: r.at,
+        error: error.message,
+        attempts,
+        lastAttempt: Date.now(),
+      });
+    }
+  });
 }
 
 async function push(client: SupabaseClient, business: string) {
@@ -38,26 +72,50 @@ async function push(client: SupabaseClient, business: string) {
     const found = <T>(rows: (T | undefined)[]) => rows.filter((r): r is T => r !== undefined);
 
     const stock = found(await db.stock.bulkGet(ids("stock")));
-    if (stock.length) await send(client.from("stock_items").upsert(stock.map((s) => stockToRow(business, s))));
     const levels = found(await db.stock_levels.bulkGet(ids("stockLevels")));
-    if (levels.length) await send(client.from("stock_levels").upsert(levels.map((l) => stockLevelToRow(business, l))));
     const products = found(await db.products.bulkGet(ids("products")));
-    if (limited) {
-      for (const p of products) await send(client.from("products").update({ available: p.available }).eq("business_id", business).eq("id", p.id));
-    } else if (products.length) await send(client.from("products").upsert(products.map((p) => productToRow(business, p))));
     const movements = found(await db.movements.bulkGet(ids("movements")));
-    if (movements.length) await send(client.from("stock_movements").upsert(movements.map((m) => movementToRow(business, m)), { ignoreDuplicates: true }));
-
     const orders = found(await db.orders.bulkGet(ids("orders")));
+
+    // Try to upload each table's rows; on permanent failure, move that table's batch to failedOutbox.
+    // Orders and their movements must succeed or fail together to keep them consistent.
+    if (stock.length) {
+      try { await send(client.from("stock_items").upsert(stock.map((s) => stockToRow(business, s)))); }
+      catch (e) { await moveToFailed(batch.filter((r) => r.table === "stock"), e as Error); }
+    }
+    if (levels.length) {
+      try { await send(client.from("stock_levels").upsert(levels.map((l) => stockLevelToRow(business, l)))); }
+      catch (e) { await moveToFailed(batch.filter((r) => r.table === "stockLevels"), e as Error); }
+    }
+    if (products.length) {
+      try {
+        if (limited) {
+          for (const p of products) await send(client.from("products").update({ available: p.available }).eq("business_id", business).eq("id", p.id));
+        } else {
+          await send(client.from("products").upsert(products.map((p) => productToRow(business, p))));
+        }
+      }
+      catch (e) { await moveToFailed(batch.filter((r) => r.table === "products"), e as Error); }
+    }
+    if (movements.length) {
+      try { await send(client.from("stock_movements").upsert(movements.map((m) => movementToRow(business, m)), { ignoreDuplicates: true })); }
+      catch (e) { await moveToFailed(batch.filter((r) => r.table === "movements"), e as Error); }
+    }
     if (orders.length) {
-      if (!limited) await send(client.from("orders").upsert(orders.map((o) => orderToRow(business, o)), { ignoreDuplicates: true }));
-      for (const o of orders) {
-        // "paid" is never sent as a change, so an old copy cannot undo a void made elsewhere.
-        const change = { prep_status: o.prepStatus, print_count: o.printCount, ...(o.status === "void" && { status: o.status }) };
-        await send(client.from("orders").update(change).eq("business_id", business).eq("id", o.id));
+      // Orders + their movements must go together: if either fails, both go to failedOutbox.
+      try {
+        if (!limited) await send(client.from("orders").upsert(orders.map((o) => orderToRow(business, o)), { ignoreDuplicates: true }));
+        for (const o of orders) {
+          const change = { prep_status: o.prepStatus, print_count: o.printCount, ...(o.status === "void" && { status: o.status }) };
+          await send(client.from("orders").update(change).eq("business_id", business).eq("id", o.id));
+        }
+        // Orders and their movements succeeded; remove both from outbox.
+        await db.outbox.bulkDelete(batch.filter((r) => r.table === "orders" || r.table === "movements").map((r) => r.id));
+      }
+      catch (e) {
+        await moveToFailed(batch.filter((r) => r.table === "orders" || r.table === "movements"), e as Error);
       }
     }
-    await db.outbox.bulkDelete(batch.map((r) => r.id));
   }
 }
 
@@ -107,6 +165,79 @@ async function pull(client: SupabaseClient, business: string) {
   });
 }
 
+export type FailedRecordStore = {
+  list: () => Promise<FailedOutboxRow[]>;
+  getRecord: (table: OutboxRow["table"], recordId: string) => Promise<unknown | undefined>;
+  getOrderMovements: (orderId: string) => Promise<StockMovement[]>;
+  remove: (id: string) => Promise<void>;
+  update: (id: string, changes: Partial<FailedOutboxRow>) => Promise<void>;
+};
+
+async function uploadFailedRecord(
+  client: SupabaseClient,
+  business: string,
+  f: FailedOutboxRow,
+  record: unknown,
+  movements: StockMovement[],
+): Promise<void> {
+  if (f.table === "orders") {
+    await send(client.from("orders").upsert([orderToRow(business, record as Order)], { ignoreDuplicates: true }));
+    // Also retry the related movements.
+    if (movements.length) {
+      await send(client.from("stock_movements").upsert(movements.map((m) => movementToRow(business, m)), { ignoreDuplicates: true }));
+    }
+  } else if (f.table === "movements") {
+    await send(client.from("stock_movements").upsert([movementToRow(business, record as StockMovement)], { ignoreDuplicates: true }));
+  } else if (f.table === "stock") {
+    await send(client.from("stock_items").upsert([stockToRow(business, record as StockItem)]));
+  } else if (f.table === "stockLevels") {
+    await send(client.from("stock_levels").upsert([stockLevelToRow(business, record as StockLevel)]));
+  } else if (f.table === "products") {
+    await send(client.from("products").upsert([productToRow(business, record as Product)]));
+  }
+}
+
+export async function retryFailedRecords(
+  client: SupabaseClient,
+  business: string,
+  store: FailedRecordStore,
+  now = Date.now(),
+): Promise<void> {
+  const failed = await store.list();
+  for (const f of failed) {
+    if (f.attempts >= MAX_ATTEMPTS) continue;
+    // Only retry if last attempt was > 60s ago (backoff) or if it was a transient error.
+    const recent = now - f.lastAttempt < 60_000;
+    const wasTransient = TRANSIENT_CODES.has(f.error);
+    if (recent && !wasTransient) continue;
+    const record = await store.getRecord(f.table, f.recordId);
+    // Keep the failed entry until its record can actually be uploaded.
+    if (!record) continue;
+    try {
+      const movements = f.table === "orders" ? await store.getOrderMovements(f.recordId) : [];
+      await uploadFailedRecord(client, business, f, record, movements);
+      await store.remove(f.id);
+    } catch (e) {
+      const err = e as Error;
+      if (!isTransient(err)) {
+        await store.update(f.id, { attempts: f.attempts + 1, error: err.message, lastAttempt: now });
+      }
+    }
+  }
+}
+
+async function retryFailed(): Promise<void> {
+  const business = await linkedBusiness();
+  if (!business || !supabase) return;
+  await retryFailedRecords(supabase, business, {
+    list: () => db.failedOutbox.toArray(),
+    getRecord: (table, recordId) => db.table(table).get(recordId),
+    getOrderMovements: (orderId) => db.movements.where("ref").equals(orderId).toArray(),
+    remove: async (id) => { await db.failedOutbox.delete(id); },
+    update: async (id, changes) => { await db.failedOutbox.update(id, changes); },
+  });
+}
+
 async function run(): Promise<boolean> {
   if (!supabase) return false;
   const { data } = await supabase.auth.getSession();
@@ -115,6 +246,7 @@ async function run(): Promise<boolean> {
   await syncConfig(supabase, String(business), data.session.user.id);
   await syncStaff(supabase, String(business));
   await push(supabase, business);
+  await retryFailed();
   await pull(supabase, business);
   await syncPurchasing(supabase, String(business));
   await syncProfile(supabase, String(business));
@@ -127,4 +259,26 @@ export function syncNow(): Promise<boolean> {
   // Browsers have no locks on a plain http address, such as a phone on the shop's Wi-Fi.
   if (!navigator.locks) return run();
   return navigator.locks.request("sync", run).then((ran) => ran);
+}
+
+/** Retry a specific failed record by its id. */
+export async function retryFailedRecord(id: string): Promise<void> {
+  const f = await db.failedOutbox.get(id);
+  if (!f) return;
+  const business = await linkedBusiness();
+  if (!business || !supabase) return;
+  const record = await db.table(f.table).get(f.recordId);
+  // Keep the failed entry until its record can actually be uploaded.
+  if (!record) return;
+  try {
+    const movements = f.table === "orders" ? await db.movements.where("ref").equals(f.recordId).toArray() : [];
+    await uploadFailedRecord(supabase, business, f, record, movements);
+    await db.failedOutbox.delete(f.id);
+  } catch (e) {
+    const err = e as Error;
+    if (!isTransient(err)) {
+      await db.failedOutbox.update(f.id, { attempts: f.attempts + 1, error: err.message, lastAttempt: Date.now() });
+    }
+    throw err;
+  }
 }

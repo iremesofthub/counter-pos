@@ -152,6 +152,8 @@ export type GoodsReceipt = { id: string; orderId: string; lines: PurchaseLine[];
 
 export type PurchasingTable = "suppliers" | "purchaseOrders" | "receipts";
 export type OutboxRow = { id: string; table: "orders" | "movements" | "stock" | "stockLevels" | "products" | PurchasingTable; recordId: string; at: number };
+/** A record that failed permanently; kept for retry and display on Account page. */
+export type FailedOutboxRow = { id: string; table: OutboxRow["table"]; recordId: string; at: number; error: string; attempts: number; lastAttempt: number };
 export type Meta = { key: string; value: string | number };
 
 /** One reorder point per stock item per location. id is "${stockId}:${location}". */

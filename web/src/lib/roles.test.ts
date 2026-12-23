@@ -18,9 +18,9 @@ describe("roles", () => {
     const staffScreens = ["/pos", "/reception", "/waiter", "/kitchen"];
     expect(owner).toEqual(screens.filter((path) => !staffScreens.includes(path)));
     expect(manager).toEqual(screens.filter((path) => path !== "/superadmin" && !staffScreens.includes(path)));
-    expect(cashier).toEqual(["/", "/pos", "/reception", "/kitchen", "/account"]);
-    expect(waiter).toEqual(["/waiter", "/account"]);
-    expect(kitchen).toEqual(["/kitchen", "/account"]);
+    expect(cashier).toEqual(["/", "/pos", "/reception", "/kitchen", "/account", "/account/edit"]);
+    expect(waiter).toEqual(["/waiter", "/account", "/account/edit"]);
+    expect(kitchen).toEqual(["/kitchen", "/account", "/account/edit"]);
   });
 
   it("sends each role to its home screen", () => {

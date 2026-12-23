@@ -7,7 +7,6 @@ const path = require("node:path");
 const FIXED_PORT = 34417;
 let mainWindow;
 let nextServer;
-let portLockServer;
 
 function isPortFree(port) {
   return new Promise((resolve) => {
@@ -20,36 +19,17 @@ function isPortFree(port) {
   });
 }
 
-async function acquirePortLock() {
-  if (await isPortFree(FIXED_PORT)) {
-    portLockServer = net.createServer();
-    await new Promise((resolve, reject) => {
-      portLockServer.once("error", reject);
-      portLockServer.listen(FIXED_PORT, "127.0.0.1", resolve);
-    });
-    return true;
-  }
-  return false;
-}
-
-function releasePortLock() {
-  if (portLockServer) {
-    portLockServer.close();
-    portLockServer = null;
-  }
-}
-
 async function cashierUrl() {
   if (!app.isPackaged) return process.env.COUNTER_URL || "http://localhost:3000/pos";
 
   // The packaged application owns a local Next server on a fixed port so the
   // origin (and therefore localStorage/IndexedDB) is stable across restarts.
-  const gotLock = await acquirePortLock();
-  if (!gotLock) {
+  const free = await isPortFree(FIXED_PORT);
+  if (!free) {
     dialog.showErrorBox(
-      "Counter Cashier is already running",
-      "Another copy of Counter Cashier is using the required local port.\n\n" +
-      "Close the other window, or restart Windows if the previous copy crashed and did not release the port."
+      "Port 34417 is already in use",
+      "Another program (not Counter Cashier) is using the local port the app needs.\n\n" +
+      "Close that program or change its port, then start Counter Cashier again."
     );
     app.quit();
     return null;
@@ -81,6 +61,11 @@ async function createWindow() {
   await mainWindow.loadURL(url);
 }
 
+const gotInstanceLock = app.requestSingleInstanceLock();
+if (!gotInstanceLock) {
+  app.quit();
+}
+
 app.whenReady().then(async () => {
   // Electron prints through the installed Windows queue. It intentionally never exposes Node to the web UI.
   ipcMain.handle("receipt:print", async (_event, _bytes) => {
@@ -92,11 +77,14 @@ app.whenReady().then(async () => {
   await createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow(); });
 });
+app.on("second-instance", () => {
+  // Someone tried to run a second copy: focus the existing window.
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
 app.on("window-all-closed", () => {
   nextServer?.close();
-  releasePortLock();
   if (process.platform !== "darwin") app.quit();
-});
-app.on("before-quit", () => {
-  releasePortLock();
 });

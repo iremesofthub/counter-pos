@@ -1,53 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { MyPinCard } from "@/components/MyPinCard";
 import { PageHeader } from "@/components/PageHeader";
-import { PinFields, pinProblem } from "@/components/PinFields";
 import { useAccount, useCurrent } from "@/components/useMe";
 import { db } from "@/lib/db";
-import { hashPin, pinPassword } from "@/lib/pin";
 import { manages, ROLE_LABEL, type Role } from "@/lib/roles";
 import { useSettings } from "@/lib/settings";
 import type { Person } from "@/lib/staff";
 import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
-
-function MyPin({ business, person, onSaved }: { business: string; person?: Person; onSaved: () => void }) {
-  const [name, setName] = useState<string>();
-  const [pin, setPin] = useState("");
-  const [again, setAgain] = useState("");
-  const [notice, setNotice] = useState("");
-  const value = name ?? person?.name ?? "";
-
-  async function save() {
-    const problem = pinProblem(pin, again);
-    if (problem) return setNotice(problem);
-    const { error } = await supabase!.rpc("set_pin", { target: business, person_name: value, pin: await hashPin(pin) });
-    if (error) return setNotice(error.message);
-    // The same PIN also signs this account in from the login screen.
-    const { error: passwordError } = await supabase!.auth.updateUser({ password: pinPassword(pin) });
-    setPin("");
-    setAgain("");
-    setNotice(passwordError ? `PIN saved, but signing in with it failed: ${passwordError.message}` : "Saved");
-    onSaved();
-  }
-
-  return (
-    <form className="card space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <h2 className="text-[15px] font-semibold">My name and PIN</h2>
-      <p className="text-muted">Once you and at least one other person have a PIN, this till asks who is using it. You can also sign in with your email and this PIN.</p>
-      <label className="block space-y-1">
-        <span className="font-medium">Name on receipts</span>
-        <input className="field" required value={value} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <PinFields pin={pin} again={again} onPin={setPin} onAgain={setAgain} />
-      <div className="flex items-center gap-3">
-        <button className="btn btn-primary" disabled={!value.trim()}>Save my PIN</button>
-        {notice && <span role="status" className={notice === "Saved" ? "text-ok" : "text-bad"}>{notice}</span>}
-      </div>
-    </form>
-  );
-}
 
 function Invite({ business, roles }: { business: string; roles: Role[] }) {
   const { name } = useSettings();
@@ -222,7 +184,7 @@ export default function StaffPage() {
         {mine ? (
           <>
             <Invite business={business} roles={roles} />
-            <MyPin business={business} person={people.find((p) => p.user_id === account.userId)} onSaved={refresh} />
+            <MyPinCard business={business} person={people.find((p) => p.user_id === account.userId)} onSaved={refresh} />
           </>
         ) : <p className="card p-4 text-muted">Invites and PIN changes are made from the account this till is signed in with.</p>}
       </div>

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useConfig } from "@/lib/config";
 import { db, dbName } from "@/lib/db";
 import { ago, notices, type Notice } from "@/lib/notifications";
+import { inQuietHours, useNotificationPrefs } from "@/lib/notification-prefs";
 import { canOpen } from "@/lib/roles";
 import { useCurrent } from "./useMe";
 
@@ -47,8 +48,14 @@ export function NotificationBell({ now }: { now: number }) {
   const can = (path: string) => !!me && canOpen(me.role, path);
   const preparing = !!config?.features.includes("kitchen");
   const serves = can("/reception");
-  const list = data && now > 0
-    ? notices(data, { stock: can("/stock"), ready: preparing && serves, kitchen: preparing && can("/kitchen") }, now)
+  const prefs = useNotificationPrefs(me?.userId ?? "device");
+  const quiet = prefs.dnd && now > 0 && inQuietHours(prefs.from, prefs.to, now);
+  const list = data && now > 0 && !quiet
+    ? notices(data, {
+        stock: can("/stock") && prefs.stock,
+        ready: preparing && serves && prefs.ready,
+        kitchen: preparing && can("/kitchen") && prefs.kitchen,
+      }, now)
     : [];
 
   // What has been read is kept on this device, for each person.
@@ -142,7 +149,7 @@ export function NotificationBell({ now }: { now: number }) {
             </div>
 
             <ul className="overflow-y-auto">
-              {shown.length === 0 && <li className="px-6 py-10 text-center text-muted">Nothing new right now.</li>}
+              {shown.length === 0 && <li className="px-6 py-10 text-center text-muted">{quiet ? `Quiet hours are on until ${prefs.to}.` : "Nothing new right now."}</li>}
               {shown.map((n) => (
                 <li key={n.id} className={`px-6 ${read.has(n.id) ? "" : "bg-accent/5"}`}>
                   <div className="flex gap-4 border-b border-line py-3.5">

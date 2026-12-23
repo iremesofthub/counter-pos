@@ -9,7 +9,7 @@ import { useCurrent } from "@/components/useMe";
 import { usePlan } from "@/lib/config";
 import { db } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
-import { syncNow } from "@/lib/sync";
+import { syncNow, retryFailedRecord } from "@/lib/sync";
 
 export default function AccountPage() {
   const account = readAccount(useSyncExternalStore(() => () => {}, () => localStorage.getItem(ACCOUNT_KEY), () => null));
@@ -24,6 +24,7 @@ export default function AccountPage() {
     syncedAt: (await db.meta.get("syncedAt"))?.value,
     error: (await db.meta.get("syncError"))?.value,
     waiting: await db.outbox.count(),
+    failed: await db.failedOutbox.toArray(),
   }));
 
   useEffect(() => {
@@ -64,6 +65,25 @@ export default function AccountPage() {
         )}
         {notice && <p role="alert" className="text-bad">{notice}</p>}
         {status?.error && <p className="text-bad">Last sync failed: {status.error}</p>}
+        {status?.failed?.length && (
+          <div className="space-y-2 border-t pt-4">
+            <h3 className="font-medium text-warn">{status.failed.length} upload{status.failed.length > 1 ? "s" : ""} failed permanently</h3>
+            <ul className="space-y-2 text-sm">
+              {status.failed.map((f) => (
+                <li key={f.id} className="card p-3 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs">{f.table}:{f.recordId}</span>
+                    <span className="text-xs text-muted">attempt {f.attempts}/5</span>
+                  </div>
+                  <p className="text-bad text-xs">{f.error}</p>
+                  <div className="flex gap-2">
+                    <button className="btn btn-primary text-xs" disabled={busy} onClick={async () => { setBusy(true); try { await retryFailedRecord(f.id); } catch {} finally { setBusy(false); } }}>Retry</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </>
   );

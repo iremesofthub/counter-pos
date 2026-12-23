@@ -9,9 +9,9 @@ const STAFF_SCREENS = new Set(["/pos", "/kitchen", "/reception", "/waiter"]);
 export function canOpen(role: Role, path: string): boolean {
   if (role === "owner") return !STAFF_SCREENS.has(path);
   if (role === "manager") return path !== "/superadmin" && !STAFF_SCREENS.has(path);
-  if (role === "cashier") return ["/", "/pos", "/reception", "/kitchen", "/account"].includes(path);
-  if (role === "waiter") return path === "/waiter" || path === "/account";
-  return path === "/kitchen" || path === "/account";
+  if (role === "cashier") return ["/", "/pos", "/reception", "/kitchen", "/account", "/account/edit"].includes(path);
+  if (role === "waiter") return path === "/waiter" || path === "/account" || path === "/account/edit";
+  return path === "/kitchen" || path === "/account" || path === "/account/edit";
 }
 
 export const home = (role: Role) => (role === "kitchen" ? "/kitchen" : role === "waiter" ? "/waiter" : role === "cashier" ? "/pos" : "/");

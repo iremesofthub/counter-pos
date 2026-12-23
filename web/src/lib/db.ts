@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import { PRODUCTS, STOCK, upgradeProduct } from "./seed";
-import type { GoodsReceipt, Meta, Order, OutboxRow, Product, PurchaseOrder, StockItem, StockLevel, StockMovement, Supplier } from "./types";
+import type { FailedOutboxRow, GoodsReceipt, Meta, Order, OutboxRow, Product, PurchaseOrder, StockItem, StockLevel, StockMovement, Supplier } from "./types";
 
 // Each business on this device has its own database, so one business never sees another's data.
 // The first one keeps the original name.
@@ -15,6 +15,7 @@ export const db = new Dexie(dbName) as Dexie & {
   movements: EntityTable<StockMovement, "id">;
   orders: EntityTable<Order, "id">;
   outbox: EntityTable<OutboxRow, "id">;
+  failedOutbox: EntityTable<FailedOutboxRow, "id">;
   meta: EntityTable<Meta, "key">;
   suppliers: EntityTable<Supplier, "id">;
   purchaseOrders: EntityTable<PurchaseOrder, "id">;
@@ -55,6 +56,10 @@ db.version(8).stores({});
 // Version 9: stock levels per item per location, plus location on every movement.
 db.version(9).stores({
   stock_levels: "id",
+});
+// Version 10: failed outbox records kept for retry/inspection
+db.version(10).stores({
+  failedOutbox: "id, at",
 });
 db.on("versionchange", () => {
   db.close();
