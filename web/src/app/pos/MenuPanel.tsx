@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowDown, Plus, Search, SlidersHorizontal } from "lucide-react";
-import { useState } from "react";
+import { Plus, Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { ViewToggle, useView } from "@/components/ViewToggle";
 import { money } from "@/lib/calc";
 import type { Product } from "@/lib/types";
@@ -21,6 +21,19 @@ export function MenuPanel({ products, search, onSearch, onPick, onEnter }: {
   const list = view === "list";
   const categories = categoriesOf(products);
   const matches = filterProducts(products, category, search, hideSoldOut);
+  const hasMore = matches.length > limit;
+  const sentinel = useRef<HTMLDivElement>(null);
+
+  // Load the next batch as the bottom of the list comes into view.
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasMore) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setLimit((n) => n + PAGE);
+    }, { rootMargin: "200px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, limit]);
 
   function open(next: string) {
     setCategory(next);
@@ -77,11 +90,7 @@ export function MenuPanel({ products, search, onSearch, onPick, onEnter }: {
         ))}
       </div>
       {matches.length === 0 && <p className="p-8 text-center text-muted">No products found.</p>}
-      {matches.length > limit && (
-        <div className="mt-3 text-center">
-          <button type="button" className="btn" onClick={() => setLimit(limit + PAGE)}>Load More<ArrowDown size={14} /></button>
-        </div>
-      )}
+      {hasMore && <div ref={sentinel} aria-hidden className="h-1" />}
     </section>
   );
 }

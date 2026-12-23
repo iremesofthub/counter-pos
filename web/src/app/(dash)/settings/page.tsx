@@ -21,7 +21,7 @@ import type { Order } from "@/lib/types";
 const SAMPLE: Omit<Order, "createdAt"> = {
   id: "preview", receiptNo: "A1B2-000001", orderNo: 1, type: "dine-in", table: "05",
   lines: [{ productId: "hot-coffee", name: "Hot Coffee", unitPrice: 1500, qty: 2, choices: [] }],
-  total: 3000, tax: 0, method: "cash", tendered: 5000, cashier: "Cashier", status: "paid", prepStatus: "served", printCount: 0,
+  total: 3000, tax: 0, method: "cash", tendered: 5000, cashier: "", status: "paid", prepStatus: "served", printCount: 0,
 };
 
 const CAFE_SAMPLE: Omit<Order, "createdAt"> = {
@@ -30,7 +30,7 @@ const CAFE_SAMPLE: Omit<Order, "createdAt"> = {
     { productId: "hot-coffee", name: "Hot Coffee", unitPrice: 1500, qty: 2, choices: [] },
     { productId: "croissant", name: "Butter Croissant", unitPrice: 1200, qty: 1, choices: [] },
   ],
-  total: 4200, method: "card", tendered: 4200, receivedBy: "Jane Doe",
+  total: 4200, method: "card", tendered: 4200,
   card: { last4: "4821", auth: "739201", ref: "458912" },
 };
 
@@ -100,7 +100,8 @@ export default function SettingsPage() {
   const [logoChanged, setLogoChanged] = useState(false);
   const [phoneTouched, setPhoneTouched] = useState(false);
   const [receiptTemplate, setReceiptTemplate] = useState<ReceiptTemplate>(DEFAULT_RECEIPT_TEMPLATE);
-  const role = useCurrent()?.role;
+  const me = useCurrent();
+  const role = me?.role;
   // The business profile is shared by every device, and only the owner changes it.
   const ownsProfile = useCanConfigure() && (!role || role === "owner");
   const digitalMenu = useConfig()?.features.includes("digital_menu");
@@ -246,7 +247,7 @@ export default function SettingsPage() {
           </div>
           {loadedAt > 0 && (
             <div className="rounded-lg border border-line bg-white p-2 font-mono text-xs leading-snug text-black">
-              <Receipt order={{ ...(receiptTemplate === "cafe" ? CAFE_SAMPLE : SAMPLE), createdAt: loadedAt }} settings={form} template={receiptTemplate} />
+              <Receipt order={{ ...(receiptTemplate === "cafe" ? CAFE_SAMPLE : SAMPLE), cashier: me?.name ?? "", createdAt: loadedAt }} settings={form} template={receiptTemplate} />
             </div>
           )}
         </aside>

@@ -93,15 +93,6 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .cafe-receipt * { box-sizing: border-box; }
 .cafe-header { text-align: center; }
 .cafe-logo { display: block; max-width: 74%; max-height: 74px; margin: 0 auto 4px; object-fit: contain; }
-.cafe-brand-script {
-  margin: 0 0 4px;
-  font-family: "Brush Script MT", "Segoe Script", "Lucida Handwriting", cursive;
-  font-size: 40px;
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
 .cafe-contact { font-family: "Arial Narrow", Arial, Helvetica, sans-serif; font-size: 13px; font-weight: 500; line-height: 1.24; }
 .cafe-copy { margin-top: 4px; font-family: "Courier New", Courier, monospace; font-weight: 700; letter-spacing: 0.06em; }
 .cafe-meta {

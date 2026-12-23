@@ -20,7 +20,7 @@ import { ItemDialog } from "./ItemDialog";
 import { ItemMenu } from "./ItemMenu";
 import { ProductForm } from "../menu/ProductForm";
 import { TransferDialog } from "./TransferDialog";
-import { beforeQty, daysUntil, expiryLevel, level, qtyText, round, sortRows, stockCsv, usageCutoff, usedInWindow, type ChangeKind, type Row, type SortKey } from "./logic";
+import { beforeQty, daysUntil, expiryLevel, level, movementReference, qtyText, round, sortRows, stockCsv, usageCutoff, usedInWindow, type ChangeKind, type Row, type SortKey } from "./logic";
 
 const FILTERS = [["all", "All items"], ["attention", "Needs attention"], ["ok", "In stock"], ["out", "Out of stock"], ["low", "Low stock"], ["expiring", "Expiring"], ["expired", "Expired"]] as const;
 const COLUMNS: [SortKey, string][] = [["name", "Product"], ["unit", "Unit"], ["before", "Before"], ["used", "Used/Sold"], ["left", "Left"], ["reorderLevel", "Reorder point"], ["state", "Status"]];
@@ -92,13 +92,14 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
 
   const data = useLiveQuery(async () => {
     const now = Date.now();
-    const [items, levels, movements, products] = await Promise.all([
+    const [items, levels, movements, products, orders] = await Promise.all([
       db.stock.toArray(),
       db.stock_levels.toArray(),
       db.movements.toArray(),
       db.products.toArray(),
+      db.orders.toArray(),
     ]);
-    return { items, levels, movements, products, now };
+    return { items, levels, movements, products, orders, now };
   });
 
   const now = data?.now ?? 0;
@@ -106,6 +107,7 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
   const levels = data?.levels ?? [];
   const movements = data?.movements ?? [];
   const products = data?.products ?? [];
+  const ordersById = new Map((data?.orders ?? []).map((o) => [o.id, o]));
 
   // Borrow photos from products that use the item.
   const itemPhoto = (item: StockItem) =>
@@ -149,11 +151,11 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
             <div className="mt-4 grid grid-cols-2 gap-2">
               <div className="card p-2">
                 <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Low stock</div>
-                <div className="text-lg font-medium tabular-nums {shop.lowCount > 0 ? 'text-warn' : 'text-muted'}">{shop.lowCount}</div>
+                <div className={`text-lg font-medium tabular-nums ${shop.lowCount > 0 ? "text-warn" : "text-muted"}`}>{shop.lowCount}</div>
               </div>
               <div className="card p-2">
                 <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Out of stock</div>
-                <div className="text-lg font-medium tabular-nums {shop.outCount > 0 ? 'text-bad' : 'text-muted'}">{shop.outCount}</div>
+                <div className={`text-lg font-medium tabular-nums ${shop.outCount > 0 ? "text-bad" : "text-muted"}`}>{shop.outCount}</div>
               </div>
             </div>
             <div className="mt-3">
@@ -179,11 +181,11 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
             <div className="mt-4 grid grid-cols-2 gap-2">
               <div className="card p-2">
                 <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Low stock</div>
-                <div className="text-lg font-medium tabular-nums {kitchen.lowCount > 0 ? 'text-warn' : 'text-muted'}">{kitchen.lowCount}</div>
+                <div className={`text-lg font-medium tabular-nums ${kitchen.lowCount > 0 ? "text-warn" : "text-muted"}`}>{kitchen.lowCount}</div>
               </div>
               <div className="card p-2">
                 <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Out of stock</div>
-                <div className="text-lg font-medium tabular-nums {kitchen.outCount > 0 ? 'text-bad' : 'text-muted'}">{kitchen.outCount}</div>
+                <div className={`text-lg font-medium tabular-nums ${kitchen.outCount > 0 ? "text-bad" : "text-muted"}`}>{kitchen.outCount}</div>
               </div>
             </div>
             <div className="mt-3">
@@ -422,7 +424,7 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
                   <td>{byId.get(m.stockId)?.name ?? m.stockId}</td>
                   <td className={`whitespace-nowrap font-semibold ${m.qty > 0 ? "text-ok" : "text-bad"}`}>{m.qty > 0 && "+"}{m.qty.toLocaleString("en-US")} {byId.get(m.stockId)?.unit}</td>
                   <td className="capitalize">{m.reason}</td>
-                  <td>{m.reason === "sale" || m.reason === "void" || m.ref === "seed" ? "" : m.ref}</td>
+                  <td>{movementReference(m, ordersById)}</td>
                 </tr>
               ))}
             </tbody>

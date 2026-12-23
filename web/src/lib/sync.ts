@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncConfig } from "./config";
 import { db } from "./db";
 import { syncProfile } from "./profile";
+import { syncStaff } from "./staff";
 import { isPurchasing, syncPurchasing } from "./purchasing-sync";
 import { deletedStockIds, hideDeletedMovements, hideDeletedStock } from "./tombstones";
 import {
@@ -60,10 +61,12 @@ async function push(client: SupabaseClient, business: string) {
   }
 }
 
-async function fetchAll(client: SupabaseClient, table: string, business: string, since?: string) {
+async function fetchAll(client: SupabaseClient, table: string, business: string, since?: string, order: string[] = ["id"]) {
   const rows: Record<string, unknown>[] = [];
   for (let from = 0; ; from += PAGE) {
-    let query = client.from(table).select("*").eq("business_id", business).order("id").range(from, from + PAGE - 1);
+    let query = client.from(table).select("*").eq("business_id", business);
+    for (const column of order) query = query.order(column);
+    query = query.range(from, from + PAGE - 1);
     if (since) query = query.gt("synced_at", since);
     const { data, error } = await query;
     if (error) throw new Error(error.message);
@@ -80,8 +83,8 @@ async function pull(client: SupabaseClient, business: string) {
     fetchAll(client, "products", business),
     fetchAll(client, "stock_movements", business, since),
     fetchAll(client, "orders", business, since),
-    // stock_levels has no synced_at column; fetch the full table each sync.
-    fetchAll(client, "stock_levels", business),
+    // stock_levels has no id or synced_at column; fetch the full table each sync.
+    fetchAll(client, "stock_levels", business, undefined, ["stock_id", "location"]),
   ]);
 
   await db.transaction("rw", [db.stock, db.stock_levels, db.products, db.movements, db.orders, db.outbox, db.meta], async () => {
@@ -110,6 +113,7 @@ async function run(): Promise<boolean> {
   const business = await linkedBusiness();
   if (!data.session || !business) return false;
   await syncConfig(supabase, String(business), data.session.user.id);
+  await syncStaff(supabase, String(business));
   await push(supabase, business);
   await pull(supabase, business);
   await syncPurchasing(supabase, String(business));

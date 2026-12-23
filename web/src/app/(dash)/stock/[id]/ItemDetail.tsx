@@ -15,7 +15,7 @@ import { Badge, ExpiryBadge } from "../badges";
 import { ChangeDialog, CHANGES } from "../ChangeDialog";
 import { ItemDialog } from "../ItemDialog";
 import { ItemMenu } from "../ItemMenu";
-import { amountText, daysUntil, expiryLevel, level, round, type ChangeKind } from "../logic";
+import { amountText, daysUntil, expiryLevel, level, movementReference, round, type ChangeKind } from "../logic";
 
 type Open = { type: "change"; kind: ChangeKind } | { type: "item" } | { type: "menu" };
 
@@ -30,7 +30,7 @@ export function ItemDetail({ id }: { id: string }) {
   const close = () => setOpen(null);
 
   const data = useLiveQuery(async () => {
-    const [item, movements, products, stock, receipts, purchaseOrders, suppliers] = await Promise.all([
+    const [item, movements, products, stock, receipts, purchaseOrders, suppliers, orders] = await Promise.all([
       db.stock.get(id),
       db.movements.where("stockId").equals(id).toArray(),
       db.products.toArray(),
@@ -38,8 +38,9 @@ export function ItemDetail({ id }: { id: string }) {
       db.receipts.toArray(),
       db.purchaseOrders.toArray(),
       db.suppliers.toArray(),
+      db.orders.toArray(),
     ]);
-    return { item, movements, products, stock, receipts, purchaseOrders, suppliers, now: Date.now() };
+    return { item, movements, products, stock, receipts, purchaseOrders, suppliers, orders, now: Date.now() };
   }, [id]);
 
   if (!data) return null;
@@ -64,6 +65,7 @@ export function ItemDetail({ id }: { id: string }) {
   const costOf = (stockId: string) => data.stock.find((s) => s.id === stockId)?.cost;
   const purchases = data.movements.filter((m) => m.reason === "purchase").sort((a, b) => b.at - a.at);
   const ledger = [...data.movements].sort((a, b) => b.at - a.at).slice(0, 100);
+  const ordersById = new Map(data.orders.map((o) => [o.id, o]));
   // The most recent delivery that carried this item names its usual supplier.
   const receipt = data.receipts.filter((r) => r.lines.some((l) => l.stockId === id)).sort((a, b) => b.at - a.at)[0];
   // Delivered lines for this item that carried a batch number or expiry date.
@@ -149,8 +151,8 @@ export function ItemDetail({ id }: { id: string }) {
                   <td className="capitalize">{m.tag ?? ""}</td>
                   <td className="whitespace-nowrap tabular-nums">{m.cost !== undefined ? money(m.cost) : ""}</td>
                   <td>{m.by ?? ""}</td>
-                  {/* For sales and voids the ref is an order id, which means nothing to a person. */}
-                  <td>{m.reason === "sale" || m.reason === "void" || m.ref === "seed" ? "" : m.ref}</td>
+                  {/* Sales and voids point at the order, so show its number and receipt instead of the raw id. */}
+                  <td>{movementReference(m, ordersById)}</td>
                 </tr>
               ))}
             </tbody>

@@ -159,7 +159,6 @@ function cafeOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
     wrap(s, extra.big ? Math.floor(columns / 2) : columns).forEach((s2) => line(s2, { align: "center", ...extra }));
 
   if (o.logo) ops.push(o.logo);
-  else centered(settings.name, { bold: true, big: true });
   if (settings.branch) centered(settings.branch);
   if (settings.address) settings.address.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).forEach((s) => centered(s));
   if (settings.phone) centered(settings.phone);

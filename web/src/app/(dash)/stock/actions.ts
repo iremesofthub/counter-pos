@@ -36,7 +36,7 @@ export async function recordChange(
 ) {
   const by = await actorName();
   const location = extra.location ?? "shop";
-  return db.transaction("rw", [db.movements, db.outbox, db.stock, db.stock_levels], async () => {
+  return db.transaction("rw", [db.movements, db.outbox, db.stock, db.stock_levels, db.meta], async () => {
     const movements = await db.movements.where("stockId").equals(stockId).toArray();
     const currentAtLocation = round(
       movements
@@ -93,7 +93,7 @@ export function saveItem(
     if (!menu.category.trim()) throw new Error("Choose a menu category.");
   }
 
-  return db.transaction("rw", [db.stock, db.stock_levels, db.movements, db.outbox, db.products], async () => {
+  return db.transaction("rw", [db.stock, db.stock_levels, db.movements, db.outbox, db.products, db.meta], async () => {
     const twin = (await db.stock.toArray()).find((s) => s.id !== input.id && s.name.toLowerCase() === name.toLowerCase());
     if (twin) throw new Error(`“${twin.name}” already exists.`);
     const id = input.id ?? crypto.randomUUID();
@@ -142,7 +142,7 @@ export async function transferStock(
   const ref = crypto.randomUUID();
   const at = Date.now();
 
-  return db.transaction("rw", [db.stock, db.stock_levels, db.movements, db.outbox], async () => {
+  return db.transaction("rw", [db.stock, db.stock_levels, db.movements, db.outbox, db.meta], async () => {
     // Check what is available at From.
     const fromMovements = await db.movements.where("stockId").equals(stockId).toArray();
     const fromQty = round(

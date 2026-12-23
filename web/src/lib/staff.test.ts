@@ -59,4 +59,8 @@ describe("who is using the till", () => {
   it("locks again when the unlocked person is removed", () => {
     expect(whoIs("boss", "owner", [...staff, person("eve", "manager")], "gone").locked).toBe(true);
   });
+  it("uses the signed-in account name until the staff list has synced", () => {
+    expect(whoIs("cashier-1", "cashier", [], "", "aline@example.com").name).toBe("aline");
+    expect(whoIs("ann", "cashier", staff, "", "ann@example.com").name).toBe("ann");
+  });
 });

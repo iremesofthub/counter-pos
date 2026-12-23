@@ -45,9 +45,9 @@
   "build": {
     "appId": "com.counter.cashier",
     "productName": "Counter Cashier",
-    "asar": false,
+    "asar": true,
     "directories": {
-      "output": "release-counter-cashier-v2"
+      "output": "release-counter-cashier-v3"
     },
     "files": [
       ".next/BUILD_ID",

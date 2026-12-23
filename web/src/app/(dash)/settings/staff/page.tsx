@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { PinFields, pinProblem } from "@/components/PinFields";
 import { useAccount, useCurrent } from "@/components/useMe";
+import { db } from "@/lib/db";
 import { hashPin, pinPassword } from "@/lib/pin";
 import { manages, ROLE_LABEL, type Role } from "@/lib/roles";
 import { useSettings } from "@/lib/settings";
@@ -154,7 +155,11 @@ export default function StaffPage() {
     if (!supabase || !business) return;
     const { data, error } = await supabase.rpc("staff_list", { target: business });
     setError(error?.message ?? "");
-    if (!error) setPeople(data as Person[]);
+    if (!error) {
+      const people = data as Person[];
+      setPeople(people);
+      await db.meta.put({ key: "staff", value: JSON.stringify(people) });
+    }
   }, [business]);
 
   useEffect(() => {

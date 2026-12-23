@@ -1,4 +1,4 @@
-import type { StockMovement, WastageTag } from "@/lib/types";
+import type { Order, StockMovement, WastageTag } from "@/lib/types";
 
 export type ChangeKind = "purchase" | "wastage" | "count";
 
@@ -111,6 +111,25 @@ export function expiryLevel(expiryDate: string | undefined, now: number): "expir
   if (days < 0) return "expired";
   if (days <= 7) return "soon";
   return "ok";
+}
+
+/** What the admin reads in Reference / note. Sales and voids store the order id, so show the
+ * order and receipt numbers instead; transfers show which way the stock moved. */
+export function movementReference(
+  m: Pick<StockMovement, "reason" | "ref" | "location" | "qty">,
+  ordersById?: ReadonlyMap<string, Pick<Order, "orderNo" | "receiptNo">>,
+): string {
+  if (m.reason === "sale" || m.reason === "void") {
+    const order = ordersById?.get(m.ref);
+    return order ? `Order #${order.orderNo} · ${order.receiptNo}` : "";
+  }
+  if (m.reason === "transfer") {
+    const here = (m.location ?? "shop") === "shop" ? "Shop" : "Kitchen";
+    const there = here === "Shop" ? "Kitchen" : "Shop";
+    return m.qty < 0 ? `${here} → ${there}` : `${there} → ${here}`;
+  }
+  if (m.ref === "seed") return "";
+  return m.ref;
 }
 
 export type Row = { id: string; name: string; unit: string; before: number; used: number; left: number; reorderLevel: number; state: ReturnType<typeof level>; expiry?: string; location: "shop" | "kitchen" };

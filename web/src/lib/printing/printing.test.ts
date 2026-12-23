@@ -70,7 +70,7 @@ describe("cafe receipt", () => {
   it("renders the sample layout from live order and settings", () => {
     const ops = receiptOps(CARD_ORDER, SETTINGS, { ...OPTS, template: "cafe", receiptQr: QR });
     const out = text(ops);
-    expect(out).toContain("Retreat Cafe");
+    expect(out).not.toContain("Retreat Cafe");
     expect(out).toContain("4720 Willow Creek Blvd");
     expect(out).toContain("Riverton, TX 78662");
     expect(out).toContain("(830) 955-0187");
@@ -90,6 +90,17 @@ describe("cafe receipt", () => {
     expect(out).not.toMatch(/VAT/i);
     expect(ops.filter((o) => o.t === "image")).toEqual([QR]);
     expect(ops.at(-1)).toEqual({ t: "cut" });
+  });
+
+  it("prints the business logo as the header and never writes the business name", () => {
+    const LOGO = { ...QR, px: Uint8Array.from([0, 0, 0, 0, 0, 0, 0, 0]) };
+    const withLogo = receiptOps(CARD_ORDER, SETTINGS, { ...OPTS, template: "cafe", logo: LOGO });
+    expect(withLogo[0]).toEqual(LOGO);
+    expect(text(withLogo)).not.toContain("Retreat Cafe");
+
+    const withoutLogo = receiptOps(CARD_ORDER, SETTINGS, { ...OPTS, template: "cafe" });
+    expect(withoutLogo[0].t).toBe("text");
+    expect(text(withoutLogo)).not.toContain("Retreat Cafe");
   });
 
   it("shows card details only when the order was paid by card", () => {

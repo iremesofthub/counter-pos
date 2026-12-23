@@ -109,10 +109,10 @@ function CafeReceipt({ order, settings }: { order: Order; settings: Settings }) 
   return (
     <div className="cafe-receipt">
       <header className="cafe-header">
-        {settings.logo
+        {settings.logo && (
           // eslint-disable-next-line @next/next/no-img-element -- a data URL, and printing needs a plain image
-          ? <img className="cafe-logo" src={settings.logo} alt={settings.name} />
-          : <div className="cafe-brand-script">{settings.name}</div>}
+          <img className="cafe-logo" src={settings.logo} alt="" />
+        )}
         {contact.length > 0 && (
           <div className="cafe-contact">
             {contact.map((line, i) => <div key={i}>{line}</div>)}

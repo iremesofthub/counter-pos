@@ -13,5 +13,5 @@ export function useAccount(): Account | null {
 /** Who is using this screen, and their role. */
 export function useCurrent() {
   const account = useAccount();
-  return useMe(account?.userId ?? "", account?.role);
+  return useMe(account?.userId ?? "", account?.role, account?.email);
 }

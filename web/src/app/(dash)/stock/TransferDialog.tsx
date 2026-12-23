@@ -22,8 +22,9 @@ export function TransferDialog({ item, from, onClose }: { item: StockItem; from:
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<{ fromLeft: number; toLeft: number; fromAfter: number; toAfter: number } | null>(null);
 
-  const loadPreview = async () => {
-    const q = round(Number(qty));
+  // Takes the just-typed value: state has not updated yet inside the change handler.
+  const loadPreview = async (value: string) => {
+    const q = round(Number(value));
     if (!Number.isFinite(q) || q <= 0) { setPreview(null); return; }
     const movements = await db.movements.where("stockId").equals(item.id).toArray();
     const locOf = (m: { location?: string }) => m.location ?? "shop";
@@ -67,7 +68,7 @@ export function TransferDialog({ item, from, onClose }: { item: StockItem; from:
           </div>
         </Field>
         <Field label="Quantity" hint={item.unit}>
-          <NumberField name="qty" step="any" min="0" value={qty} onChange={(e) => { setQty(e.target.value); void loadPreview(); }} placeholder="0" required autoFocus />
+          <NumberField name="qty" step="any" min="0" value={qty} onChange={(e) => { setQty(e.target.value); void loadPreview(e.target.value); }} placeholder="0" required autoFocus />
         </Field>
       </div>
 
@@ -78,7 +79,7 @@ export function TransferDialog({ item, from, onClose }: { item: StockItem; from:
             <div className="border rounded-lg p-2">
               <div className="text-xs text-muted">{LOCATION_LABEL[from]} before</div>
               <div className="font-semibold tabular-nums">{preview.fromLeft.toLocaleString("en-US")} {item.unit}</div>
-              <div className="text-[11px] {preview.fromAfter <= 0 ? 'text-bad' : 'text-muted'}">
+              <div className={`text-[11px] ${preview.fromAfter <= 0 ? "text-bad" : "text-muted"}`}>
                 After: {preview.fromAfter.toLocaleString("en-US")} {item.unit}
               </div>
             </div>

@@ -1,6 +1,6 @@
 ﻿import { describe, expect, it } from "vitest";
 import type { StockMovement } from "@/lib/types";
-import { level, movementQty, sortRows, stockCsv, packTotal, amountText, splitPacks, wastageTag, purchaseCost, expiryLevel, daysUntil, beforeQty, qtyText, usageCutoff, usedInWindow, isZeroCost, type Row } from "./logic";
+import { level, movementQty, movementReference, sortRows, stockCsv, packTotal, amountText, splitPacks, wastageTag, purchaseCost, expiryLevel, daysUntil, beforeQty, qtyText, usageCutoff, usedInWindow, isZeroCost, type Row } from "./logic";
 
 describe("movementQty", () => {
   it("signs purchases and wastage", () => {
@@ -172,5 +172,29 @@ describe("zero cost warning", () => {
     expect(isZeroCost(null)).toBe(false);
     expect(isZeroCost("12.5")).toBe(false);
     expect(isZeroCost("abc")).toBe(false);
+  });
+});
+
+describe("movementReference", () => {
+  const orders = new Map([["order-uuid", { orderNo: 12, receiptNo: "B81A-000001" }]]);
+  const ref = (reason: StockMovement["reason"], r: string, location?: "shop" | "kitchen", qty = -1) =>
+    movementReference({ reason, ref: r, qty, location: location ?? "shop" }, orders);
+
+  it("names the order and receipt for sales and voids instead of the raw order id", () => {
+    expect(ref("sale", "order-uuid")).toBe("Order #12 · B81A-000001");
+    expect(ref("void", "order-uuid", "shop", 1)).toBe("Order #12 · B81A-000001");
+    expect(ref("sale", "missing-order")).toBe("");
+  });
+  it("shows which way transferred stock moved, from either side's row", () => {
+    expect(ref("transfer", "same-ref", "shop", -2)).toBe("Shop → Kitchen");
+    expect(ref("transfer", "same-ref", "kitchen", 2)).toBe("Shop → Kitchen");
+    expect(ref("transfer", "same-ref", "kitchen", -2)).toBe("Kitchen → Shop");
+    expect(ref("transfer", "same-ref", "shop", 2)).toBe("Kitchen → Shop");
+  });
+  it("keeps typed notes and hides the seed marker", () => {
+    expect(ref("purchase", "INV-104")).toBe("INV-104");
+    expect(ref("wastage", "Past use-by date")).toBe("Past use-by date");
+    expect(ref("opening", "seed", "shop", 24)).toBe("");
+    expect(ref("opening", "", "shop", 10)).toBe("");
   });
 });
