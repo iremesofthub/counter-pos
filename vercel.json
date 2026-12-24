@@ -1,0 +1,30 @@
+{
+  "buildCommand": "cd web && npm run build",
+  "outputDirectory": "web/.next",
+  "devCommand": "cd web && npm run dev",
+  "installCommand": "cd web && npm install --ignore-scripts --legacy-peer-deps",
+  "framework": "nextjs",
+  "rewrites": [],
+  "redirects": [],
+  "headers": [
+    {
+      "source": "/static/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/public/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, immutable"
+        }
+      ]
+    }
+  ],
+  "schedules": {}
+}
