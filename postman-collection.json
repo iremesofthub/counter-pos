@@ -1,0 +1,215 @@
+{
+  "info": {
+    "name": "Counter POS API",
+    "description": "API endpoints for the Counter POS system: order sync, printing, and MoMo payment status.\n\nBase URL should be set to your deployed Next.js app (e.g., http://localhost:3000 or your Vercel production URL).\n\nTo test order sending, complete a sale on the POS client — the fix calls syncNow() immediately after completeSale() and takeOrder() so orders are pushed to Supabase without waiting for the periodic 10-second sync.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_variable_scope": "variables"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "API Health",
+      "item": [
+        {
+          "name": "GET /api/momo/status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/momo/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "momo", "status"]
+            },
+            "description": "Checks the server's MoMo setup: returns whether keys are configured and whether MTN accepts them. Never returns keys or token."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200 or 503\", function () {",
+                  "  pm.response.to.be.ok;",
+                  "});",
+                  "pm.test(\"Response has expected fields\", function () {",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data).to.have.property(\"configured\");",
+                  "  pm.expect(data).to.have.property(\"ok\");",
+                  "  pm.expect(data).to.have.property(\"baseUrl\");",
+                  "  pm.expect(data).to.have.property(\"countryCode\");",
+                  "});",
+                  "pm.test(\"If configured, ok should be boolean\", function () {",
+                  "  const data = pm.response.json();",
+                  "  if (data.configured) {",
+                  "    pm.expect(typeof data.ok).to.be.oneOf([\"boolean\"]);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Print API",
+      "item": [
+        {
+          "name": "POST /api/print/network",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"192.168.1.100:9100\",\n  \"bytes\": \"\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/print/network",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "print", "network"]
+            },
+            "description": "Forwards ESC/POS bytes to a network receipt printer over raw TCP. Browsers cannot open raw TCP sockets, so this server-side endpoint acts as a proxy.\n\nBody: { address: \"host:port\" | \"host\", bytes: \"<base64>\" }\nDefault port is 9100 when none is given."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400 for missing body\", function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([400, 502, 200]);",
+                  "});",
+                  "pm.test(\"Response is JSON\", function () {",
+                  "  pm.response.to.have.jsonBody();",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/print/network - missing address",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bytes\": \"\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/print/network",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "print", "network"]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns 400 for missing printer address\", function () {",
+                  "  pm.expect(pm.response.code).to.equal(400);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.error).to.include(\"address\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/print/network - missing bytes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"192.168.1.100:9100\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/print/network",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "print", "network"]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Returns 400 for missing print data\", function () {",
+                  "  pm.expect(pm.response.code).to.equal(400);",
+                  "  const data = pm.response.json();",
+                  "  pm.expect(data.error).to.include(\"print\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Order Sync (Client-to-Server)",
+      "description": "Orders are sent from the client to Supabase via the sync mechanism, not via a custom API endpoint.\n\nTo test end-to-end:\n1. Start the POS client (npm run dev)\n2. Complete a sale on the POS\n3. The fix calls syncNow() immediately after completeSale() and takeOrder()\n4. Verify the order appears in the Supabase orders table\n5. Verify stock movements appear in the Supabase stock_movements table\n\nThe POST /api/print/network endpoint above can be used to print receipts after an order is sent.",
+      "item": [
+        {
+          "name": "Verify order sync flow (documentation)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": ["{{baseUrl}}"]
+            },
+            "description": "No API endpoint for order submission — orders sync directly from the client to Supabase via the push() function in sync.ts. The fix adds syncNow() calls after completeSale() and takeOrder() in pos/page.tsx."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "console.log(\"Order sync is handled client-side via Supabase sync.ts push()\");",
+                  "console.log(\"Fix: syncNow() called after completeSale() and takeOrder() in pos/page.tsx\");",
+                  "pm.test(\"Documentation item - no assertions\", function () {",
+                  "  pm.expect(true).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

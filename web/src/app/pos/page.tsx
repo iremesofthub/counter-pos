@@ -187,6 +187,13 @@ export default function Pos() {
         note: cart.note.trim() || undefined,
         discount,
       });
+      // Push the new order to the server right away so the waiter, kitchen and
+      // reception screens receive it via realtime instead of waiting for sync.
+      try {
+        await syncNow();
+      } catch {
+        // The order is saved locally; sync retries in the background.
+      }
       let printed = false;
       try {
         printed = await printKitchenTicket(order, false);

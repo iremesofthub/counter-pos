@@ -17,6 +17,7 @@ import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
 import type { CartLine, PaymentMethod } from "@/lib/types";
 import { usePoll } from "@/lib/usePoll";
+import { useBusinessRealtime } from "@/lib/realtime";
 import { ThreadCard } from "./ThreadCard";
 import { threads, type Message } from "./threads";
 
@@ -123,6 +124,9 @@ export default function WaiterBoard() {
     }
   }, [business]);
   usePoll(refresh, 4000);
+  // Realtime: a new order, call or message from another device lands here
+  // immediately instead of waiting for the next poll.
+  useBusinessRealtime(business ?? null, true, refresh);
 
   const ready = board?.sales.filter((s) => s.prep_status === "ready") ?? [];
   const unpaid = board?.sales.filter((s) => s.status === "open") ?? [];
@@ -163,6 +167,56 @@ export default function WaiterBoard() {
     setSound(audio.current !== null);
   }
 
+  // A table call with status "new" is ringing: every waiter in the business hears it,
+  // and the first one to answer picks it up and stops the ring for everyone else.
+  const currentRinging = [...calls]
+    .filter((c) => c.status === "new")
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const earliestRinging = currentRinging[0];
+  useEffect(() => {
+    const now = new Set(currentRinging.map((c) => c.id));
+    const before = ringing.current;
+    ringing.current = now;
+    if (now.size > 0 && before.size === 0) startRing();
+    else if (now.size === 0) stopRing();
+  }, [currentRinging]);
+  useEffect(() => () => stopRing(), []);
+
+  function startRing() {
+    if (!ringAudio.current) {
+      try {
+        ringAudio.current = new AudioContext();
+      } catch {
+        ringAudio.current = null;
+      }
+    }
+    ringAudio.current?.resume();
+    if (ringTimer.current) return;
+    if (ringAudio.current) ring(ringAudio.current);
+    ringTimer.current = setInterval(() => {
+      if (ringAudio.current) ring(ringAudio.current);
+    }, 1200);
+  }
+
+  function stopRing() {
+    if (ringTimer.current) {
+      clearInterval(ringTimer.current);
+      ringTimer.current = null;
+    }
+    ringAudio.current?.close();
+    ringAudio.current = null;
+  }
+
+  async function answerRinging() {
+    const target = currentRinging[0];
+    if (!target) return;
+    setBusy(true);
+    await act(() =>
+      supabase!.rpc("answer_call", { target: target.id, new_status: "accepted" }),
+    );
+    setBusy(false);
+  }
+
   async function act(request: () => PromiseLike<{ error: { message: string } | null }>) {
     setBusy(true);
     const { error } = await request();
@@ -196,6 +250,29 @@ export default function WaiterBoard() {
             : me?.role === "waiter" && <button type="button" className="btn min-h-11" onClick={signOut}>Sign out</button>}
         </div>
       </header>
+
+      {earliestRinging && (
+        <section className="border-2! border-bad! bg-bad/10 p-3 animate-pulse flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <BellRing className="animate-spin text-bad" size={24} aria-hidden="true" />
+            <div>
+              <h2 className="text-base font-semibold text-bad">Table {earliestRinging.table_name} is calling</h2>
+              <p className="text-sm text-muted">
+                A customer needs a waiter. Answer first to take it — the bell stops for the other waiters.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary min-h-11"
+            disabled={busy}
+            onClick={answerRinging}
+            aria-label={`Answer call for table ${earliestRinging.table_name}`}
+          >
+            Answer call
+          </button>
+        </section>
+      )}
 
       {error && <p role="alert" className="px-4 pt-3 font-medium text-bad">{error}</p>}
       {!board && !error && <p className="p-8 text-center text-muted">Loading…</p>}

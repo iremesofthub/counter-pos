@@ -6,6 +6,8 @@ import { supabase } from "./supabase";
 export type EmailStatus = {
   connected: boolean;
   recipient: string;
+  apiKey: string;
+  hasApiKey: boolean;
   sendDaily: boolean;
   sendWeekly: boolean;
   sendMonthly: boolean;
@@ -16,18 +18,21 @@ export type EmailStatus = {
 
 export type EmailSettingsInput = {
   recipient: string;
+  apiKey?: string;
   sendDaily: boolean; sendWeekly: boolean; sendMonthly: boolean;
 };
 
 type StatusJson = Partial<EmailStatus> | null;
 
 export function savePayload(input: EmailSettingsInput): Record<string, unknown> {
-  return {
+  const payload: Record<string, unknown> = {
     recipient: input.recipient.trim(),
     sendDaily: input.sendDaily,
     sendWeekly: input.sendWeekly,
     sendMonthly: input.sendMonthly,
   };
+  if (input.apiKey?.trim()) payload.apiKey = input.apiKey.trim();
+  return payload;
 }
 
 export function statusFromJson(json: StatusJson): EmailStatus | null {
@@ -35,6 +40,8 @@ export function statusFromJson(json: StatusJson): EmailStatus | null {
   return {
     connected: !!json.connected,
     recipient: json.recipient ?? "",
+    apiKey: json.apiKey ?? "",
+    hasApiKey: !!json.hasApiKey,
     sendDaily: !!json.sendDaily,
     sendWeekly: !!json.sendWeekly,
     sendMonthly: !!json.sendMonthly,

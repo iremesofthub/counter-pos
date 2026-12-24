@@ -4,10 +4,13 @@ import { useSettings } from "@/lib/settings";
 import { Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { chime } from "@/lib/chime";
+import { syncNow } from "@/lib/sync";
+import { useBusinessRealtime } from "@/lib/realtime";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { Order } from "@/lib/types";
 import { inStates, place } from "../kitchen/tickets";
 import { useBoard } from "../kitchen/useBoard";
+import { useAccount } from "@/components/useMe";
 
 /** Lines listed on one card, so a big order cannot push the other numbers off the screen. */
 const SHOWN = 4;
@@ -56,12 +59,19 @@ function Column({ title, hint, empty, orders, head, edge, number }: ColumnProps)
 
 export default function ReceptionBoard() {
   const settings = useSettings();
+  const business = useAccount()?.business;
   const { now, data } = useBoard();
   const audio = useRef<AudioContext | null>(null);
   const seen = useRef<Set<string> | null>(null);
   const [sound, setSound] = useState(false);
   const preparing = inStates(data?.orders ?? [], ["new", "preparing"]);
   const ready = inStates(data?.orders ?? [], ["ready"]);
+
+  // Realtime: when the till or kitchen changes an order, pull it in so the
+  // customer-facing screen updates without a manual refresh.
+  useBusinessRealtime(business, true, () => {
+    void syncNow().catch(() => {});
+  });
 
   // Chime for orders that become ready while the screen is open, not for those already there.
   const readyKey = data ? ready.map((o) => o.id).join() : null;
