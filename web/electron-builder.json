@@ -1,0 +1,35 @@
+{
+  "appId": "com.counter.cashier",
+  "productName": "Counter Cashier",
+  "asar": true,
+  "directories": {
+    "output": "release-counter-cashier-v3"
+  },
+  "files": [
+    ".next/BUILD_ID",
+    ".next/*.json",
+    ".next/server/**/*",
+    ".next/static/**/*",
+    "public/**/*",
+    "electron/**/*",
+    "package.json"
+  ],
+  "win": {
+    "target": ["nsis"],
+    "icon": "assets/counter-chef.ico"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Counter Cashier"
+  },
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "iremesofthub",
+      "repo": "counter-pos"
+    }
+  ]
+}

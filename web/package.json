@@ -43,42 +43,5 @@
   },
   "allowScripts": {
     "electron@39.8.10": true
-  },
-  "build": {
-    "appId": "com.counter.cashier",
-    "productName": "Counter Cashier",
-    "asar": true,
-    "directories": {
-      "output": "release-counter-cashier-v3"
-    },
-    "files": [
-      ".next/BUILD_ID",
-      ".next/*.json",
-      ".next/server/**/*",
-      ".next/static/**/*",
-      "public/**/*",
-      "electron/**/*",
-      "package.json"
-    ],
-    "win": {
-      "target": [
-        "nsis"
-      ],
-      "icon": "assets/counter-chef.ico"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Counter Cashier"
-    },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "YOUR_GITHUB_OWNER",
-        "repo": "YOUR_GITHUB_REPO"
-      }
-    ]
   }
 }
