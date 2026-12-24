@@ -210,11 +210,19 @@ export default function WaiterBoard() {
   async function answerRinging() {
     const target = currentRinging[0];
     if (!target) return;
-    setBusy(true);
-    await act(() =>
-      supabase!.rpc("answer_call", { target: target.id, new_status: "accepted" }),
+    await answerCall(target.id, "accepted");
+  }
+
+  /** One waiter wins the call; everyone else is told it was already taken. */
+  async function answerCall(id: string, new_status: "accepted" | "done") {
+    const { error } = await act(() =>
+      supabase!.rpc("answer_call", { target: id, new_status }),
     );
-    setBusy(false);
+    if (error?.message.includes("already answered")) {
+      setError("Someone else picked it up — that call is taken.");
+    } else if (error) {
+      setError(error.message);
+    }
   }
 
   async function act(request: () => PromiseLike<{ error: { message: string } | null }>) {
@@ -225,6 +233,7 @@ export default function WaiterBoard() {
     setBusy(false);
     // Brings the new sale and its stock to this device's till and kitchen screens.
     syncNow().catch(() => {});
+    return { error };
   }
 
   const section = (title: string, count: number, empty: string, children: React.ReactNode) => (
@@ -292,7 +301,8 @@ export default function WaiterBoard() {
                 {c.accepted_by && <p className="text-sm text-ok">{c.accepted_by} is going</p>}
               </div>
               <button type="button" className={`btn min-h-12 ${c.status === "new" ? "btn-primary" : ""}`} disabled={busy}
-                onClick={() => act(() => supabase!.rpc("answer_call", { target: c.id, new_status: c.status === "new" ? "accepted" : "done" }))}>
+                onClick={() => answerCall(c.id, c.status === "new" ? "accepted" : "done")}
+                aria-label={`Answer call for table ${c.table_name}`}>
                 {c.status === "new" ? "On my way" : "Done"}
               </button>
             </article>
