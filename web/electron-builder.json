@@ -16,7 +16,8 @@
   ],
   "win": {
     "target": ["nsis"],
-    "icon": "assets/counter-chef.ico"
+    "icon": "assets/counter-chef.ico",
+    "artifactName": "${productName}-Setup-${version}.exe"
   },
   "nsis": {
     "oneClick": false,

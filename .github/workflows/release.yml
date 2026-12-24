@@ -66,12 +66,7 @@ jobs:
 
       - name: Build Windows Installer (NSIS)
         working-directory: web
-        run: |
-          npx electron-builder --win nsis --config electron-builder.json
-          $version = "${{ env.VERSION }}"
-          $src = "release-counter-cashier-v3/Counter Cashier Setup $version.exe"
-          $dst = "release-counter-cashier-v3/CounterCashier-Setup-$version.exe"
-          if (Test-Path $src) { Rename-Item $src $dst -Force }
+        run: npx electron-builder --win nsis --config electron-builder.json
 
       - name: Upload to GitHub Releases
         uses: softprops/action-gh-release@v2
