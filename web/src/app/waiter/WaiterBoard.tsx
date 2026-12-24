@@ -131,6 +131,9 @@ export default function WaiterBoard() {
   const ready = board?.sales.filter((s) => s.prep_status === "ready") ?? [];
   const unpaid = board?.sales.filter((s) => s.status === "open") ?? [];
   const calls = board?.calls ?? [];
+  /** Mirror of `calls` so the realtime handler always has fresh data without re-subscribing. */
+  const callsRef = useRef(calls);
+  callsRef.current = calls;
   const orders = board?.orders ?? [];
   const chats = threads(board?.messages ?? []);
 
@@ -180,6 +183,32 @@ export default function WaiterBoard() {
     if (now.size > 0 && before.size === 0) startRing();
     else if (now.size === 0) stopRing();
   }, [currentRinging]);
+
+  // Direct realtime: when any waiter answers a call, stop ringing immediately
+  // on every other waiter's screen without waiting for the next poll.
+  useEffect(() => {
+    if (!supabase || !business) return;
+    const sb = supabase;
+    const channel = sb.channel(`waiter-ring:${business}`);
+    channel
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "table_calls",
+          filter: `business_id=eq.${business}`,
+        },
+        () => {
+          const stillRinging = callsRef.current.some((c) => c.status === "new");
+          if (!stillRinging) stopRing();
+        },
+      )
+      .subscribe();
+    return () => {
+      sb.removeChannel(channel);
+    };
+  }, [business]);
   useEffect(() => () => stopRing(), []);
 
   function startRing() {
@@ -210,6 +239,8 @@ export default function WaiterBoard() {
   async function answerRinging() {
     const target = currentRinging[0];
     if (!target) return;
+    // Stop ringing instantly on this waiter's screen — don't wait for the RPC/refresh round-trip.
+    stopRing();
     await answerCall(target.id, "accepted");
   }
 
@@ -260,17 +291,31 @@ export default function WaiterBoard() {
         </div>
       </header>
 
-      {earliestRinging && (
-        <section className="border-2! border-bad! bg-bad/10 p-3 animate-pulse flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <BellRing className="animate-spin text-bad" size={24} aria-hidden="true" />
-            <div>
-              <h2 className="text-base font-semibold text-bad">Table {earliestRinging.table_name} is calling</h2>
-              <p className="text-sm text-muted">
-                A customer needs a waiter. Answer first to take it — the bell stops for the other waiters.
-              </p>
-            </div>
+      {/*
+        A stable slot that never pushes the board around:
+        collapsed to max-h-0 when idle, expands smoothly when a table is calling.
+      */}
+      <section
+        className={`overflow-hidden transition-all duration-300 ease-out border-transparent p-0 opacity-0 ${
+          earliestRinging
+            ? 'max-h-[176px] border-2! border-bad! bg-bad/10 p-3 flex items-center justify-between gap-3 opacity-100'
+            : 'max-h-0'
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <BellRing className="animate-spin text-bad" size={24} aria-hidden="true" />
+          <div>
+            {earliestRinging ? (
+              <>
+                <h2 className="text-base font-semibold text-bad">Table {earliestRinging.table_name} is calling</h2>
+                <p className="text-sm text-muted">
+                  A customer needs a waiter. Answer first to take it — the bell stops for the other waiters.
+                </p>
+              </>
+            ) : null}
           </div>
+        </div>
+        {earliestRinging && (
           <button
             type="button"
             className="btn btn-primary min-h-11"
@@ -280,8 +325,8 @@ export default function WaiterBoard() {
           >
             Answer call
           </button>
-        </section>
-      )}
+        )}
+      </section>
 
       {error && <p role="alert" className="px-4 pt-3 font-medium text-bad">{error}</p>}
       {!board && !error && <p className="p-8 text-center text-muted">Loading…</p>}

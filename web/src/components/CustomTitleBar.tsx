@@ -52,14 +52,12 @@ function CloseIcon() {
 }
 
 /**
- * Frameless desktop title bar shown only inside the Electron shell: the chef-hat
- * badge on the left and the window controls on the right. While the window is
- * maximized it auto-hides and slides back in when the top edge is hovered or tapped.
+ * The desktop title bar is intentionally hidden: the app's own panel header
+ * carries the logo and business name instead. The window still renders
+ * frameless (set in electron/main.cjs) so there is no native title bar at all.
  */
 export function CustomTitleBar() {
-  const isElectron = useIsElectron();
-  if (!isElectron) return null;
-  return <TitleBar />;
+  return null;
 }
 
 const HIDE_DELAY_MS = 250;

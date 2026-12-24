@@ -2,7 +2,6 @@
 
 import { useSyncExternalStore } from "react";
 import { NotificationBell } from "./NotificationBell";
-import { ProfileMenu } from "./ProfileMenu";
 
 function tick(notify: () => void) {
   const timer = setInterval(notify, 5_000);
@@ -14,7 +13,7 @@ function useMinute() {
   return useSyncExternalStore(tick, () => Math.floor(Date.now() / 60_000) * 60_000, () => 0);
 }
 
-/** The right side of the top bar: notifications, date and the profile menu. Table calls belong to the waiter screen only. */
+/** The right side of the top bar: notifications and date. The profile menu now lives in the sidebar. */
 export function HeaderTools() {
   const now = useMinute();
   return (
@@ -26,9 +25,6 @@ export function HeaderTools() {
           <div>{new Date(now).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}</div>
         </div>
       )}
-      <div className="border-l border-line pl-3">
-        <ProfileMenu />
-      </div>
     </div>
   );
 }

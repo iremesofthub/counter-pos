@@ -106,8 +106,12 @@ export async function googleEnabled(): Promise<boolean> {
 }
 
 export async function signOut(): Promise<void> {
-  localStorage.removeItem(ACCOUNT_KEY);
-  localStorage.removeItem(IMPERSONATION_KEY);
-  await db.meta.delete("active");
-  await supabase?.auth.signOut();
+  try {
+    localStorage.removeItem(ACCOUNT_KEY);
+    localStorage.removeItem(IMPERSONATION_KEY);
+    await db.meta.delete("active").catch(() => {});
+    await supabase?.auth.signOut();
+  } catch (e) {
+    console.error("Sign out failed:", e);
+  }
 }

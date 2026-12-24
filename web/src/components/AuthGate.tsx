@@ -102,7 +102,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   // still check it, and decide once this is running in the browser.
   if (saved === null) return <div hidden>{children}</div>;
   const account = readAccount(saved);
-  const member = !!account && (!user || account.userId === user.id) && !needsBusiness;
+  // Require an active Supabase session, not just a remembered account, so the
+  // app never opens straight to the POS without signing in first.
+  const member = !!account && !!user && account.userId === user.id && !needsBusiness;
   if (invite && (user || member)) {
     return <Join code={invite} member={member} onDrop={dropInvite}
       onJoined={async (business, role) => { dropInvite(); if (user) await open(user, business, role); }} />;

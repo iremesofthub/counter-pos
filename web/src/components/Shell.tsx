@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, BellRing, BookOpen, ChefHat, ClipboardList, PackageCheck, Truck, MonitorCheck, LayoutDashboard, Package, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
+import { BarChart3, BellRing, BookOpen, ChefHat, ClipboardList, LogOut, PackageCheck, Truck, MonitorCheck, LayoutDashboard, Package, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -11,6 +11,8 @@ import { canOpen } from "@/lib/roles";
 import { loadSettings, missingSetup, useSettings } from "@/lib/settings";
 import { HeaderTools } from "./HeaderTools";
 import { useCurrent } from "./useMe";
+import { useIsElectron } from "@/lib/electron";
+import { signOut } from "@/lib/account";
 
 type Item = { href: string; label: string; icon: typeof Package; feature?: FeatureKey };
 
@@ -29,6 +31,7 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
   const settings = useSettings();
   const config = useConfig();
   const me = useCurrent();
+  const desktop = useIsElectron();
   const shown = (item: Item) =>
     (!item.feature || (config !== undefined && has(config, item.feature))) && (!me || canOpen(me.role, item.href));
   const [collapsed, setCollapsed] = useState(true);
@@ -76,13 +79,34 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
             </div>
           ))}
         </nav>
+        {me && desktop && (
+          <div className="p-2 border-t border-line">
+            <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium hover:bg-tint" title={me.name}>
+              <User size={16} className="shrink-0" />
+              <div className="min-w-0 flex-1">
+                <span className="truncate block font-semibold max-md:hidden">{me.name}</span>
+                <span className="text-xs text-muted truncate block max-md:hidden">{me.role}</span>
+              </div>
+            </button>
+            <button type="button" className="flex w-full items-center gap-2 mt-1 rounded-lg px-3 py-2 text-[13px] font-medium text-bad hover:bg-tint" onClick={() => { void signOut(); }}>
+              <LogOut size={16} className="shrink-0" />
+              <span className="max-md:hidden {collapsed ? 'hidden' : ''}">Sign out</span>
+            </button>
+          </div>
+        )}
       </aside>
       <div className="min-w-0 flex-1">
         <header className="sticky top-[var(--titlebar-height)] z-10 flex h-14 items-center gap-3 border-b border-line bg-bg px-4">
           <button className="btn max-md:hidden" onClick={() => setCollapsed(!collapsed)} aria-label="Collapse sidebar"><PanelLeft size={16} /></button>
           {header ?? (
             <>
-              <span className="truncate font-medium">{settings.name} · {settings.branch}</span>
+              <div className="flex items-center gap-2">
+                {settings.logo
+                  ? <img src={settings.logo} alt="" className="size-8 shrink-0 rounded-md bg-white object-contain" />
+                  : <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent font-bold text-accent-contrast">{business[0]}</span>}
+                <span className="truncate font-semibold max-md:hidden">{business}</span>
+              </div>
+              <span className="text-xs text-muted max-md:hidden">{settings.branch}</span>
               <HeaderTools />
             </>
           )}
