@@ -17,7 +17,7 @@
   "win": {
     "target": ["nsis"],
     "icon": "assets/counter-chef.ico",
-    "artifactName": "${productName}-Setup-${version}.exe"
+    "artifactName": "CounterCashier-Setup-${version}.exe"
   },
   "nsis": {
     "oneClick": false,

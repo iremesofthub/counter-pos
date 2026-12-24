@@ -124,7 +124,10 @@ export async function push(client: SupabaseClient, business: string) {
           await send(client.from("stock_movements").upsert(movements.map((m) => movementToRow(business, m)), { ignoreDuplicates: true }));
         }
         if (orders.length) {
-          if (!limited) await send(client.from("orders").upsert(orders.map((o) => orderToRow(business, o)), { ignoreDuplicates: true }));
+          // Waiters now create table orders too, so every role may upsert a new
+          // order. `ignoreDuplicates` keeps this safe for devices that only
+          // move existing tickets along (kitchen).
+          await send(client.from("orders").upsert(orders.map((o) => orderToRow(business, o)), { ignoreDuplicates: true }));
           for (const o of orders) {
             const change = { prep_status: o.prepStatus, print_count: o.printCount, ...(o.status === "void" && { status: o.status }) };
             await send(client.from("orders").update(change).eq("business_id", business).eq("id", o.id));

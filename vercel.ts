@@ -17,7 +17,5 @@ export const config: VercelConfig = {
     routes.cacheControl('/public/(.*)', { public: true, maxAge: '1 week', immutable: true }),
   ],
   // Scheduled jobs: use `schedules` (Vercel Schedules), not legacy `crons`
-  schedules: [
-    // Add any scheduled jobs if needed
-  ],
+  schedules: {},
 };

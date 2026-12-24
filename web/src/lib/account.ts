@@ -31,10 +31,21 @@ export const databaseFor = (business: string, firstOwner: string | null) =>
 
 async function firstOwner(): Promise<string | null> {
   const first = dbName === FIRST_DB ? db : new Dexie(FIRST_DB);
-  if (first === db) return String((await db.meta.get("business"))?.value ?? "") || null;
+  if (first === db) {
+    try {
+      return String((await db.meta.get("business"))?.value ?? "") || null;
+    } catch {
+      return null;
+    }
+  }
   try {
     await first.open();
     return String((await first.table("meta").get("business"))?.value ?? "") || null;
+  } catch {
+    // The "counter" database doesn't exist on this device yet (e.g. first visit,
+    // or IndexedDB was cleared). No business owns it, so the caller will get
+    // its own "counter-<business>" database instead.
+    return null;
   } finally {
     first.close();
   }
