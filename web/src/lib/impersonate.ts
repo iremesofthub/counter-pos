@@ -1,10 +1,23 @@
 "use client";
 
-import { pinPassword } from "./pin";
 import { supabase } from "./supabase";
 
 /** Impersonation is a building tool, never part of a production build. */
 export const canImpersonate = process.env.NODE_ENV !== "production";
+
+/** Test people offered on the login screen while building. All share the same password. */
+export const TEST_PASSWORD = "TestCafe@2026";
+
+export const TEST_ACCOUNTS = [
+  { name: "Manager", role: "Manager", email: "test.manager@example.com" },
+  { name: "Cashier 1", role: "Cashier", email: "test.cashier1@example.com" },
+  { name: "Cashier 2", role: "Cashier", email: "test.cashier2@example.com" },
+  { name: "Cashier 3", role: "Cashier", email: "test.cashier3@example.com" },
+  { name: "Kitchen 1", role: "Kitchen", email: "test.kitchen1@example.com" },
+  { name: "Kitchen 2", role: "Kitchen", email: "test.kitchen2@example.com" },
+  { name: "Waiter 1", role: "Waiter", email: "test.waiter1@example.com" },
+  { name: "Waiter 2", role: "Waiter", email: "test.waiter2@example.com" },
+] as const;
 
 export const IMPERSONATION_KEY = "counter.impersonate";
 
@@ -17,7 +30,7 @@ export const isImpersonating = () => typeof localStorage !== "undefined" && loca
  * so "Exit impersonation" returns to it. Fails without changing anything if
  * the test account cannot sign in.
  */
-export async function impersonate(email: string, pin: string): Promise<void> {
+export async function impersonate(email: string, password: string): Promise<void> {
   const client = supabase;
   if (!client) throw new Error("No backend is configured");
   const { data } = await client.auth.getSession();
@@ -27,7 +40,7 @@ export async function impersonate(email: string, pin: string): Promise<void> {
     refresh_token: data.session.refresh_token,
   };
   localStorage.setItem(IMPERSONATION_KEY, JSON.stringify(saved));
-  const { error } = await client.auth.signInWithPassword({ email, password: pinPassword(pin) });
+  const { error } = await client.auth.signInWithPassword({ email, password });
   if (error) {
     localStorage.removeItem(IMPERSONATION_KEY);
     throw new Error(error.message);
