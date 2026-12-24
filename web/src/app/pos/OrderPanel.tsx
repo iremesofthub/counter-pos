@@ -12,10 +12,10 @@ import { ProductImage } from "@/components/ProductImage";
 export type Cart = Omit<Draft, "id" | "at">;
 export const EMPTY_CART: Cart = { lines: [], type: "dine-in", table: "", note: "", discount: 0 };
 
-export function OrderPanel({ tables, cart, products, done, drafts, error, onChange, onCharge, onSaveDraft, onResume, onDelete, onReprint }: {
+export function OrderPanel({ tables, cart, products, done, drafts, error, onChange, onCharge, onSaveDraft, onResume, onDelete, onReprint, onSendToKitchen }: {
   tables: boolean; cart: Cart; products: Product[]; done: Order | null; drafts: Draft[]; error: string;
   onChange: (change: Partial<Cart>) => void; onCharge: () => void; onSaveDraft: () => void;
-  onResume: (draft: Draft) => void; onDelete: (id: string) => void; onReprint: () => void;
+  onResume: (draft: Draft) => void; onDelete: (id: string) => void; onReprint: () => void; onSendToKitchen?: () => void;
 }) {
   const [menu, setMenu] = useState(false);
   const [noting, setNoting] = useState(false);
@@ -115,6 +115,11 @@ export function OrderPanel({ tables, cart, products, done, drafts, error, onChan
       <button type="button" className="btn btn-primary mt-3 min-h-12 w-full shrink-0 text-base" disabled={empty} onClick={onCharge}>
         Charge {money(total)}<ArrowRight size={18} />
       </button>
+      {onSendToKitchen && !empty && cart.type === "dine-in" && cart.table?.trim() && (
+        <button type="button" className="btn mt-2 min-h-11 w-full shrink-0 text-base" disabled={empty} onClick={onSendToKitchen}>
+          Send to Kitchen<ArrowRight size={18} />
+        </button>
+      )}
       <button type="button" className="btn mt-2 min-h-11 w-full shrink-0 bg-accent/10 text-link" disabled={empty} onClick={onSaveDraft}>
         <Bookmark size={15} />Save as Draft{drafts.length > 0 && ` (${drafts.length} saved)`}
       </button>

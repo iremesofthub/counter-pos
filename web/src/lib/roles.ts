@@ -10,7 +10,7 @@ export function canOpen(role: Role, path: string): boolean {
   if (role === "owner") return !STAFF_SCREENS.has(path);
   if (role === "manager") return path !== "/superadmin" && !STAFF_SCREENS.has(path);
   if (role === "cashier") return ["/", "/pos", "/reception", "/kitchen", "/account", "/account/edit"].includes(path);
-  if (role === "waiter") return path === "/waiter" || path === "/account" || path === "/account/edit";
+  if (role === "waiter") return ["/waiter", "/pos", "/account", "/account/edit"].includes(path);
   return path === "/kitchen" || path === "/account" || path === "/account/edit";
 }
 

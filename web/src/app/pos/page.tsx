@@ -4,13 +4,17 @@ import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { usePrintReceipt } from "@/components/Print";
 import { Shell } from "@/components/Shell";
+import { useAccount, useCurrent } from "@/components/useMe";
 import { addLine, cartTotal, onHand } from "@/lib/calc";
 import { cartStockCheck } from "@/lib/calc";
 import { useConfig } from "@/lib/config";
 import { DEFAULT_CONFIG, has } from "@/lib/features";
 import { db } from "@/lib/db";
 import { loadDrafts, removeDraft, saveDraft, type Draft } from "@/lib/drafts";
-import { completeSale } from "@/lib/sales";
+import { completeSale, takeOrder } from "@/lib/sales";
+import { chime } from "@/lib/chime";
+import { supabase } from "@/lib/supabase";
+import { printKitchenTicket } from "@/lib/printing";
 import type { CartLine, Order, Product, StockItem, StockMovement } from "@/lib/types";
 import { ALL, filterProducts, sortProducts } from "./menu";
 import { MenuPanel } from "./MenuPanel";
@@ -54,9 +58,13 @@ export default function Pos() {
   const [done, setDone] = useState<Order | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState("");
   // Gives the order panel a fresh start after each sale.
   const [sales, setSales] = useState(0);
 
+  const me = useCurrent();
+  const business = useAccount()?.business;
   const tables = has(useConfig() ?? DEFAULT_CONFIG, "tables");
   // Without table service a new or drafted dine-in order is a counter order.
   const current: Cart = tables || cart.type !== "dine-in" ? cart : { ...cart, type: "counter" };

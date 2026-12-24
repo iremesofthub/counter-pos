@@ -104,6 +104,56 @@ export async function completeSale(input: SaleInput): Promise<Order> {
   });
 }
 
+/** Takes a table order without payment: saves it open, sends it to the kitchen, queues it for upload.
+ *  `receivedBy` is the waiter in charge of collecting payment later. Stock is not deducted until paid. */
+export async function takeOrder(input: {
+  lines: CartLine[];
+  table: string;
+  receivedBy: string;
+  note?: string;
+  discount?: number;
+}): Promise<Order> {
+  if (input.lines.length === 0) throw new Error("The cart is empty.");
+  if (!input.table?.trim()) throw new Error("Enter the table number.");
+  const subtotal = cartTotal(input.lines);
+  const discount = input.discount ?? 0;
+  if (!Number.isInteger(discount) || discount < 0 || discount > subtotal) throw new Error("The discount must be between 0 and the subtotal.");
+  const total = subtotal - discount;
+  const products = await db.products.toArray();
+  const stock = await db.stock.toArray();
+  const soldOut = input.lines.find((l) => products.find((p) => p.id === l.productId)?.available === false);
+  if (soldOut) throw new Error(`${soldOut.name} is sold out.`);
+  const needsPrep = input.lines.some((l) => products.find((p) => p.id === l.productId)?.prepared);
+  const lines = snapshotLines(input.lines, products, stock);
+  const now = Date.now();
+  const day = new Date(now).toLocaleDateString("sv-SE");
+  const order: Order = {
+    id: crypto.randomUUID(),
+    receiptNo: formatReceiptNo(await deviceCode(), await nextValue("receiptSeq")),
+    orderNo: await nextValue(`orderSeq:${day}`),
+    type: "dine-in",
+    table: input.table.trim(),
+    lines,
+    total,
+    tax: 0,
+    discount,
+    ...(input.note && { note: input.note.trim() }),
+    ...(input.receivedBy && { receivedBy: input.receivedBy.trim() }),
+    cashier: await currentActor(),
+    method: "cash",
+    tendered: 0,
+    status: "open",
+    prepStatus: needsPrep ? "new" : "served",
+    createdAt: now,
+    printCount: 0,
+  };
+  await db.transaction("rw", [db.orders, db.outbox], async () => {
+    await db.orders.add(order);
+    await db.outbox.add({ id: crypto.randomUUID(), table: "orders", recordId: order.id, at: now });
+  });
+  return order;
+}
+
 /** Cancels a paid sale: the stock goes back as new ledger rows, the original rows stay. */
 export async function voidSale(orderId: string): Promise<void> {
   // Resolved before the transaction: servedBy reads db.meta, which this transaction does not scope.

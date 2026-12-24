@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
 
-const EVERY_MS = 10_000;
+const EVERY_MS = 5_000;
 
 /** Uploads and downloads in the background whenever the device is online and signed in. */
 export function Sync() {
