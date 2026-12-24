@@ -24,12 +24,5 @@
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
     "shortcutName": "Counter Cashier"
-  },
-  "publish": [
-    {
-      "provider": "github",
-      "owner": "iremesofthub",
-      "repo": "counter-pos"
-    }
-  ]
+  }
 }
