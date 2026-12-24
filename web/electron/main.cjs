@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { app, BrowserWindow, ipcMain, dialog, Menu, nativeTheme } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, Menu } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { printRawWindows } = require("./raw-print.cjs");
 const http = require("node:http");
@@ -140,7 +140,7 @@ async function createWindow() {
     title: "Counter Cashier",
     width: 1440,
     height: 900,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? DARK_BACKGROUND : LIGHT_BACKGROUND,
+    backgroundColor: LIGHT_BACKGROUND,
     icon: path.join(__dirname, "..", "assets", "counter-chef.ico"),
     // Frameless: the Next.js CustomTitleBar draws the header and its own
     // minimize / maximize / close buttons (see the window:* IPC handlers).

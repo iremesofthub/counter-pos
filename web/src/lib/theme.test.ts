@@ -7,12 +7,12 @@ describe("theme preference", () => {
     expect([parseTheme(null), parseTheme(""), parseTheme("blue")]).toEqual([null, null, null]);
   });
 
-  it("prefers the person's own choice, then the device's, then the device setting", () => {
+  it("prefers the person's own choice, then the device's, then light", () => {
     expect(pickTheme("dark", "light")).toBe("dark");
     expect(pickTheme(null, "light")).toBe("light");
     expect(pickTheme("broken", "dark")).toBe("dark");
-    expect(pickTheme(null, null)).toBe("system");
-    expect(pickTheme("broken", "broken")).toBe("system");
+    expect(pickTheme(null, null)).toBe("light");
+    expect(pickTheme("broken", "broken")).toBe("light");
   });
 
   it("keeps a separate key for each person, and one for no one signed in", () => {

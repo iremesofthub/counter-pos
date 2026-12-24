@@ -6,7 +6,7 @@ export const THEMES = ["light", "dark", "system"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** Last theme painted on this device; the root layout reads it before the app starts. */
-const DEVICE_KEY = "theme";
+const DEVICE_KEY = "counter.painted-theme";
 const USER_PREFIX = "counter.theme.";
 const CHANGE = "counter:theme";
 
@@ -18,9 +18,9 @@ export function themeKey(userId: string): string {
   return `${USER_PREFIX}${userId || "device"}`;
 }
 
-/** A person's own choice, else the device's last choice, else follow the device setting. */
+/** A person's own choice, else the device's last choice, else light. */
 export function pickTheme(saved: string | null | undefined, device: string | null | undefined): Theme {
-  return parseTheme(saved) ?? parseTheme(device) ?? "system";
+  return parseTheme(saved) ?? parseTheme(device) ?? "light";
 }
 
 export function prefersDark(): boolean {
@@ -35,7 +35,7 @@ function readTheme(userId: string): Theme {
   try {
     return pickTheme(localStorage.getItem(themeKey(userId)), localStorage.getItem(DEVICE_KEY));
   } catch {
-    return "system";
+    return "light";
   }
 }
 
@@ -81,8 +81,8 @@ function subscribe(notify: () => void): () => void {
 export function useTheme(userId: string, enabled = true): [Theme, (theme: Theme) => void] {
   const theme = useSyncExternalStore(
     subscribe,
-    () => (enabled ? readTheme(userId) : "system"),
-    () => "system" as Theme,
+    () => (enabled ? readTheme(userId) : "light"),
+    () => "light" as Theme,
   );
   useEffect(() => {
     if (enabled) applyTheme(theme);
