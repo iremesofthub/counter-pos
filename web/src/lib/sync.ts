@@ -60,7 +60,7 @@ async function moveToFailed(batch: OutboxRow[], error: Error): Promise<void> {
   });
 }
 
-async function push(client: SupabaseClient, business: string) {
+export async function push(client: SupabaseClient, business: string) {
   // Kitchen and waiter accounts may only move orders along; the kitchen also marks items sold out.
   const role = (await db.meta.get("role"))?.value;
   const limited = role === "kitchen" || role === "waiter";
@@ -68,52 +68,71 @@ async function push(client: SupabaseClient, business: string) {
     // Purchasing rows are sent by purchasing-sync, so they must not be cleared here.
     const batch = await db.outbox.orderBy("at").filter((r) => !isPurchasing(r.table)).limit(PAGE).toArray();
     if (batch.length === 0) break;
-    const ids = (table: OutboxRow["table"]) => [...new Set(batch.filter((r) => r.table === table).map((r) => r.recordId))];
     const found = <T>(rows: (T | undefined)[]) => rows.filter((r): r is T => r !== undefined);
+    const clearRows = async (rows: OutboxRow[]) => {
+      if (rows.length) await db.outbox.bulkDelete(rows.map((r) => r.id));
+    };
+    const recordIds = (table: OutboxRow["table"]) => [...new Set(batch.filter((r) => r.table === table).map((r) => r.recordId))];
 
-    const stock = found(await db.stock.bulkGet(ids("stock")));
-    const levels = found(await db.stock_levels.bulkGet(ids("stockLevels")));
-    const products = found(await db.products.bulkGet(ids("products")));
-    const movements = found(await db.movements.bulkGet(ids("movements")));
-    const orders = found(await db.orders.bulkGet(ids("orders")));
-
-    // Try to upload each table's rows; on permanent failure, move that table's batch to failedOutbox.
-    // Orders and their movements must succeed or fail together to keep them consistent.
-    if (stock.length) {
-      try { await send(client.from("stock_items").upsert(stock.map((s) => stockToRow(business, s)))); }
-      catch (e) { await moveToFailed(batch.filter((r) => r.table === "stock"), e as Error); }
-    }
-    if (levels.length) {
-      try { await send(client.from("stock_levels").upsert(levels.map((l) => stockLevelToRow(business, l)))); }
-      catch (e) { await moveToFailed(batch.filter((r) => r.table === "stockLevels"), e as Error); }
-    }
-    if (products.length) {
+    // Each table is drained independently: on success delete all its batch rows (including rows
+    // whose local record is gone), and on failure move only that table's rows to failedOutbox.
+    const stockRows = batch.filter((r) => r.table === "stock");
+    if (stockRows.length) {
       try {
+        const stock = found(await db.stock.bulkGet(recordIds("stock")));
+        if (stock.length) await send(client.from("stock_items").upsert(stock.map((s) => stockToRow(business, s))));
+        await clearRows(stockRows);
+      } catch (e) {
+        await moveToFailed(stockRows, e as Error);
+      }
+    }
+
+    const levelRows = batch.filter((r) => r.table === "stockLevels");
+    if (levelRows.length) {
+      try {
+        const levels = found(await db.stock_levels.bulkGet(recordIds("stockLevels")));
+        if (levels.length) await send(client.from("stock_levels").upsert(levels.map((l) => stockLevelToRow(business, l))));
+        await clearRows(levelRows);
+      } catch (e) {
+        await moveToFailed(levelRows, e as Error);
+      }
+    }
+
+    const productRows = batch.filter((r) => r.table === "products");
+    if (productRows.length) {
+      try {
+        const products = found(await db.products.bulkGet(recordIds("products")));
         if (limited) {
           for (const p of products) await send(client.from("products").update({ available: p.available }).eq("business_id", business).eq("id", p.id));
-        } else {
+        } else if (products.length) {
           await send(client.from("products").upsert(products.map((p) => productToRow(business, p))));
         }
+        await clearRows(productRows);
+      } catch (e) {
+        await moveToFailed(productRows, e as Error);
       }
-      catch (e) { await moveToFailed(batch.filter((r) => r.table === "products"), e as Error); }
     }
-    if (movements.length) {
-      try { await send(client.from("stock_movements").upsert(movements.map((m) => movementToRow(business, m)), { ignoreDuplicates: true })); }
-      catch (e) { await moveToFailed(batch.filter((r) => r.table === "movements"), e as Error); }
-    }
-    if (orders.length) {
-      // Orders + their movements must go together: if either fails, both go to failedOutbox.
+
+    // Orders and movements succeed or fail together, so a sale and its stock deduction stay consistent.
+    const orderRows = batch.filter((r) => r.table === "orders");
+    const movementRows = batch.filter((r) => r.table === "movements");
+    if (orderRows.length || movementRows.length) {
       try {
-        if (!limited) await send(client.from("orders").upsert(orders.map((o) => orderToRow(business, o)), { ignoreDuplicates: true }));
-        for (const o of orders) {
-          const change = { prep_status: o.prepStatus, print_count: o.printCount, ...(o.status === "void" && { status: o.status }) };
-          await send(client.from("orders").update(change).eq("business_id", business).eq("id", o.id));
+        const movements = movementRows.length ? found(await db.movements.bulkGet(recordIds("movements"))) : [];
+        const orders = orderRows.length ? found(await db.orders.bulkGet(recordIds("orders"))) : [];
+        if (movements.length) {
+          await send(client.from("stock_movements").upsert(movements.map((m) => movementToRow(business, m)), { ignoreDuplicates: true }));
         }
-        // Orders and their movements succeeded; remove both from outbox.
-        await db.outbox.bulkDelete(batch.filter((r) => r.table === "orders" || r.table === "movements").map((r) => r.id));
-      }
-      catch (e) {
-        await moveToFailed(batch.filter((r) => r.table === "orders" || r.table === "movements"), e as Error);
+        if (orders.length) {
+          if (!limited) await send(client.from("orders").upsert(orders.map((o) => orderToRow(business, o)), { ignoreDuplicates: true }));
+          for (const o of orders) {
+            const change = { prep_status: o.prepStatus, print_count: o.printCount, ...(o.status === "void" && { status: o.status }) };
+            await send(client.from("orders").update(change).eq("business_id", business).eq("id", o.id));
+          }
+        }
+        await clearRows([...orderRows, ...movementRows]);
+      } catch (e) {
+        await moveToFailed([...orderRows, ...movementRows], e as Error);
       }
     }
   }

@@ -104,9 +104,16 @@ export async function sendUsb(bytes: Uint8Array<ArrayBuffer>, id: string): Promi
     for (let i = 0; i < bytes.length; i += 4096) await device.transferOut(endpoint, bytes.slice(i, i + 4096));
   } catch (e) {
     if (e instanceof PrintError) throw e;
-    throw new PrintError(
-      "Could not use the USB printer. On Windows, the printer's own driver blocks direct USB: use the COM port option instead, or install the WinUSB driver for it.",
-    );
+    // On Windows the printer's own driver can claim the USB device and block
+    // direct USB access. Fall back to the COM port (serial) path, which uses
+    // the same vendor:product id and is not blocked by the printer driver.
+    try {
+      return await sendSerial(bytes, id);
+    } catch {
+      throw new PrintError(
+        "Could not use the USB printer. On Windows, the printer's own driver blocks direct USB: use the COM port option instead, or install the WinUSB driver for it.",
+      );
+    }
   }
 }
 

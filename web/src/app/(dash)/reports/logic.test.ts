@@ -26,4 +26,14 @@ describe("reports", () => {
     expect(csv).toContain(`"'=1+1,""x"""`);
     expect(csv.split("\r\n")).toHaveLength(2);
   });
+
+  it("includes the chosen option labels and amounts in exported items", () => {
+    const chosen = order({
+      lines: [{
+        productId: "akabenzi", name: "Akabenzi", unitPrice: 43000, qty: 1, choices: ["1KG", "2KG"],
+        selected: [{ group: "Weight", name: "1KG", amount: 15000 }, { group: "Weight", name: "2KG", amount: 28000 }],
+      }],
+    });
+    expect(toCsv([chosen])).toContain('"1x Akabenzi (1KG · RWF 15,000, 2KG · RWF 28,000)"');
+  });
 });

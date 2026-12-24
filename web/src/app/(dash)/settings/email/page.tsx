@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, CircleAlert, Copy, Eye, EyeOff, LoaderCircle, Mail, Send } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, LoaderCircle, Mail, Send } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
@@ -9,16 +9,15 @@ import { useCanConfigure } from "@/lib/config";
 import { loadEmailStatus, saveEmailSettings, sendTestEmail, type EmailSettingsInput, type EmailStatus } from "@/lib/email";
 
 const EMPTY: EmailSettingsInput = {
-  recipient: "", apiKey: "",
+  recipient: "",
   sendDaily: true, sendWeekly: true, sendMonthly: false,
 };
 
 const AUTO_SAVE_MS = 800;
 
-/** Fills the form from a status; the API key is never returned, so it always starts blank. */
+/** Fills the form from a status; the API key is handled server-side, so the form only shows the recipient. */
 const applyStatus = (f: EmailSettingsInput, s: EmailStatus | null): EmailSettingsInput => ({
   recipient: s?.recipient ?? f.recipient,
-  apiKey: "",
   sendDaily: s?.sendDaily ?? f.sendDaily,
   sendWeekly: s?.sendWeekly ?? f.sendWeekly,
   sendMonthly: s?.sendMonthly ?? f.sendMonthly,
@@ -34,8 +33,6 @@ export default function SettingsEmailPage() {
   const [saveError, setSaveError] = useState("");
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<{ ok: boolean; message: string } | null>(null);
-  const [showKey, setShowKey] = useState(false);
-  const [copied, setCopied] = useState(false);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const role = useCurrent()?.role;
   // Like the rest of the business profile, only the owner connects email.
@@ -112,13 +109,6 @@ export default function SettingsEmailPage() {
     }
   }
 
-  async function copyKey() {
-    if (!form.apiKey) return;
-    await navigator.clipboard.writeText(form.apiKey);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  }
-
   const state = loading ? "loading" : loadError ? "error" : status?.connected ? "connected" : "not-connected";
 
   return (
@@ -158,7 +148,7 @@ export default function SettingsEmailPage() {
               {state === "loading" && "Reading the email settings for this business."}
               {state === "error" && loadError}
               {state === "connected" && <>Reports go to <span className="font-medium text-text">{status?.recipient}</span>.</>}
-              {state === "not-connected" && "Add your Resend API key below, then send a test to turn this green."}
+              {state === "not-connected" && "Add your email address below, then send a test to turn this green."}
             </p>
             {state === "connected" && (
               <p className="mt-1 text-xs leading-5 text-muted">
@@ -184,23 +174,6 @@ export default function SettingsEmailPage() {
             <span className="font-medium">Send reports to <span className="ml-0.5 text-xs font-normal text-muted">Required</span></span>
             <input className="field mt-1" type="email" inputMode="email" autoComplete="email" value={form.recipient ?? ""} disabled={!canEdit}
               placeholder="admin@example.com" onChange={(e) => set("recipient", e.target.value)} />
-          </label>
-          <label className="block text-sm sm:col-span-2">
-            <span className="font-medium">Resend API key <span className="ml-0.5 text-xs font-normal text-muted">Required</span></span>
-            <div className="mt-1 flex items-center gap-2">
-              <input className="field font-mono text-[13px] flex-1" type={showKey ? "text" : "password"} autoComplete="off" value={form.apiKey ?? ""} disabled={!canEdit}
-                placeholder={status?.hasApiKey ? "Stored securely — leave blank to keep it" : "From Resend → API Keys"}
-                onChange={(e) => set("apiKey", e.target.value)} />
-              <button type="button" className="rounded-md p-1 hover:bg-tint" disabled={!canEdit} onClick={() => setShowKey((s) => !s)}
-                aria-label={showKey ? "Hide API key" : "Show API key"}>
-                {showKey ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-              <button type="button" className="rounded-md p-1 hover:bg-tint" disabled={!canEdit || !form.apiKey} onClick={copyKey}
-                aria-label={copied ? "Copied!" : "Copy API key"}>
-                {copied ? <Check size={16} /> : <Copy size={16} />}
-              </button>
-            </div>
-            <span className="mt-1 block text-xs text-muted">Kept on the server only; this page never shows it again.</span>
           </label>
         </div>
 
@@ -242,13 +215,13 @@ export default function SettingsEmailPage() {
       </section>
 
       <details className="card mt-4 p-4">
-        <summary className="cursor-pointer text-sm font-semibold">How to connect Resend (about 2 minutes)</summary>
+        <summary className="cursor-pointer text-sm font-semibold">How to connect email reports (about 1 minute)</summary>
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-muted">
-          <li>Create a free account at <span className="font-mono text-[13px] text-text">resend.com</span> (no credit card).</li>
-          <li>In <span className="text-text">API Keys</span>, create a key and copy it.</li>
-          <li>Paste the key above — it saves automatically — then <span className="text-text">Send test email</span>. The card above turns green when it works.</li>
+          <li>Enter your email address above — it saves automatically.</li>
+          <li>Turn on the report schedules you want (daily, weekly, monthly).</li>
+          <li>Click <span className="text-text">Send test email</span>. The card above turns green when it works.</li>
         </ol>
-        <p className="mt-3 text-xs text-muted">Resend’s free plan allows up to 3,000 emails per month to unverified domains; upgrade to send more.</p>
+        <p className="mt-3 text-xs text-muted">Reports are sent from your stock system using Resend. Resend’s free plan allows up to 3,000 emails per month to unverified domains; upgrade to send more.</p>
       </details>
     </>
   );

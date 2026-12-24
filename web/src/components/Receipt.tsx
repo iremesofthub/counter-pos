@@ -1,9 +1,11 @@
 "use client";
 
 import QRCode from "qrcode";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BUSINESS } from "@/lib/brand";
 import { money } from "@/lib/calc";
+import { hasLineOptions, lineOptionLabels } from "@/lib/options";
+import { trimLogoDataUrl } from "@/lib/photo";
 import { receiptQrText } from "@/lib/printing/ops";
 import type { ReceiptTemplate } from "@/lib/receipt-templates";
 import type { Settings } from "@/lib/settings";
@@ -45,7 +47,7 @@ function ClassicReceipt({ order, settings }: { order: Order; settings: Settings 
       {order.lines.map((line, i) => (
         <div key={i}>
           <Row left={`${line.qty} x ${line.name}`} right={money(line.unitPrice * line.qty, "")} />
-          {line.choices.length > 0 && <div style={{ paddingLeft: 12 }}>{line.choices.join(", ")}</div>}
+          {hasLineOptions(line) && <div style={{ paddingLeft: 12 }}>{lineOptionLabels(line, ", ")}</div>}
         </div>
       ))}
       {rule}
@@ -100,7 +102,26 @@ function ReceiptQr({ text }: { text: string }) {
   );
 }
 
+/**
+ * The Café header shows the logo as large as the paper allows. Logos saved before
+ * uploads were cropped keep their empty sides; trim them here for display and print.
+ * The stored logo is left untouched.
+ */
+function useTrimmedLogo(src: string): string {
+  const [trimmed, setTrimmed] = useState<{ src: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!src) return;
+    let live = true;
+    trimLogoDataUrl(src)
+      .then((url) => { if (live && url !== src) setTrimmed({ src, url }); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [src]);
+  return src && trimmed?.src === src ? trimmed.url : src;
+}
+
 function CafeReceipt({ order, settings }: { order: Order; settings: Settings }) {
+  const logo = useTrimmedLogo(settings.logo);
   const address = settings.address.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const contact = [settings.branch.trim(), ...address, settings.phone.trim()].filter(Boolean);
   const subtotal = order.total + (order.discount ?? 0);
@@ -109,10 +130,10 @@ function CafeReceipt({ order, settings }: { order: Order; settings: Settings }) 
   return (
     <div className="cafe-receipt">
       <header className="cafe-header">
-        {settings.logo && (
+        {logo
           // eslint-disable-next-line @next/next/no-img-element -- a data URL, and printing needs a plain image
-          <img className="cafe-logo" src={settings.logo} alt="" />
-        )}
+          ? <img className="cafe-logo" src={logo} alt={`${settings.name} logo`} />
+          : <div className="cafe-brand-script">{settings.name}</div>}
         {contact.length > 0 && (
           <div className="cafe-contact">
             {contact.map((line, i) => <div key={i}>{line}</div>)}
@@ -122,8 +143,8 @@ function CafeReceipt({ order, settings }: { order: Order; settings: Settings }) 
       </header>
 
       <div className="cafe-meta">
-        <div>Cashier: {order.cashier}</div>
-        <div>Received By: {receivedBy}</div>
+        <div>Cashier: {order.cashier.toLocaleUpperCase()}</div>
+        <div>Received By: {receivedBy.toLocaleUpperCase()}</div>
       </div>
       <div className="cafe-rule" role="presentation" />
 
@@ -135,7 +156,7 @@ function CafeReceipt({ order, settings }: { order: Order; settings: Settings }) 
           <div className="cafe-item" key={i}>
             <div className="cafe-item-name">
               {line.name}
-              {line.choices.length > 0 && <div className="cafe-item-choices">{line.choices.join(", ")}</div>}
+              {hasLineOptions(line) && <div className="cafe-item-choices">{lineOptionLabels(line, ", ")}</div>}
             </div>
             <span className="num">{line.qty}</span>
             <span className="num">{cafePrice(line.unitPrice)}</span>

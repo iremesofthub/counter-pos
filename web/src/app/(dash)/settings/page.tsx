@@ -8,6 +8,7 @@ import { ImageDropzone } from "@/components/ImageDropzone";
 import { FieldFrame } from "@/components/Field";
 import { PageHeader } from "@/components/PageHeader";
 import { Receipt } from "@/components/Receipt";
+import { toLogo } from "@/lib/photo";
 import { loadPrinter, savePrinter } from "@/lib/printing/config";
 import { DEFAULT_RECEIPT_TEMPLATE, RECEIPT_TEMPLATES, type ReceiptTemplate } from "@/lib/receipt-templates";
 import { composePhone, findPhoneCountry, formatNationalDigits, isPhoneComplete, parsePhone, PHONE_COUNTRIES, typedNational } from "./phone";
@@ -204,7 +205,7 @@ export default function SettingsPage() {
               {businessField("address", "Address", MapPinned, { autoComplete: "street-address", placeholder: "Street, area, city" })}
             </div>
             <ImageDropzone label="Logo" noun="logo" target="Business profile" value={form.logo}
-              disabled={!ownsProfile} changed={logoChanged} statusLabel="Logo added"
+              transform={toLogo} disabled={!ownsProfile} changed={logoChanged} statusLabel="Logo added"
               changedText="Preview updated. Press Save to apply it on all your devices."
               description="Looks good in the sidebar, reception screen and receipts. Drop a new image to replace it."
               releaseText="Release to upload it to your business profile"

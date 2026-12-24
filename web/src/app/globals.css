@@ -41,7 +41,12 @@
 
 /* Set by the inline script in the root layout when window.electronAPI exists. */
 html[data-desktop="electron"] {
-  --titlebar-height: 38px;
+  --titlebar-height: 54px;
+}
+
+/* Maximized: the auto-hiding title bar overlays content, so pages reclaim its height. */
+html[data-desktop="electron"][data-titlebar-collapsed="true"] {
+  --titlebar-height: 0px;
 }
 
 @theme inline {
@@ -101,7 +106,17 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 }
 .cafe-receipt * { box-sizing: border-box; }
 .cafe-header { text-align: center; }
-.cafe-logo { display: block; max-width: 74%; max-height: 74px; margin: 0 auto 4px; object-fit: contain; }
+.cafe-logo { display: block; max-width: 74%; max-height: 84px; margin: 0 auto 4px; object-fit: contain; }
+.cafe-brand-script {
+  margin: 0 auto 4px;
+  color: #4a2511;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 28px;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
 .cafe-contact { font-family: "Arial Narrow", Arial, Helvetica, sans-serif; font-size: 13px; font-weight: 500; line-height: 1.24; }
 .cafe-copy { margin-top: 4px; font-family: "Courier New", Courier, monospace; font-weight: 700; letter-spacing: 0.06em; }
 .cafe-meta {
@@ -110,7 +125,6 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   font-size: 12px;
   font-weight: 500;
   line-height: 1.45;
-  text-transform: uppercase;
 }
 .cafe-rule { height: 0; margin: 6px 0; border-top: 1px dashed #111; }
 .cafe-table { font-size: 12px; line-height: 1.3; }
@@ -137,7 +151,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .cafe-summary { margin-top: 2px; }
 .cafe-summary-row {
   display: grid;
-  grid-template-columns: 34% minmax(0, 1fr) auto;
+  grid-template-columns: 22% minmax(0, 1fr) auto;
   align-items: baseline;
   column-gap: 4px;
   font-size: 12.5px;
@@ -145,7 +159,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .cafe-summary-label { grid-column: 2; letter-spacing: 0.012em; }
 .cafe-summary-value { grid-column: 3; justify-self: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cafe-total-row {
-  grid-template-columns: 24% minmax(0, 1fr) auto;
+  grid-template-columns: 22% minmax(0, 1fr) auto;
   margin-top: 2px;
   font-size: 22px;
   font-weight: 800;
@@ -178,6 +192,12 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 /* Electron frameless window: drag the title bar, click its controls. */
 .titlebar-drag { -webkit-app-region: drag; }
 .titlebar-no-drag { -webkit-app-region: no-drag; }
+
+/* Top-edge reveal strip for the auto-hidden maximized title bar. */
+.titlebar-reveal-zone { height: 12px; }
+@media (pointer: coarse) {
+  .titlebar-reveal-zone { height: 24px; }
+}
 
 /* Update modal entrance and progress shimmer. */
 @keyframes update-overlay-in {

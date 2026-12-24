@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addLine, cartTotal, formatReceiptNo, onHand, reverseMovements, snapshotLines, stockUsage, usageCosts } from "./calc";
+import { addLine, cartTotal, cartStockCheck, choiceNeed, formatReceiptNo, lineRecipe, onHand, reverseMovements, snapshotLines, stockUsage, usageCosts } from "./calc";
 import type { CartLine, Product, StockItem, StockMovement } from "./types";
 
 const latte: CartLine = { productId: "latte", name: "Latte", unitPrice: 2500, qty: 1, choices: ["Large"] };
@@ -14,6 +14,19 @@ describe("sale calculations", () => {
     expect(merged).toHaveLength(1);
     expect(cartTotal(merged)).toBe(5000);
     expect(addLine(merged, { ...latte, choices: ["Small"] })).toHaveLength(2);
+  });
+
+  it("keeps lines with different picked options and amounts apart", () => {
+    const first: CartLine = {
+      ...latte, choices: ["1KG"], selected: [{ group: "Weight", name: "1KG", amount: 15000 }],
+    };
+    const second: CartLine = {
+      ...latte, choices: ["2KG"], selected: [{ group: "Weight", name: "2KG", amount: 28000 }],
+    };
+    const merged = addLine(addLine([], first), first);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].qty).toBe(2);
+    expect(addLine(merged, second)).toHaveLength(2);
   });
 
   it("multiplies recipes by quantity", () => {
@@ -89,5 +102,66 @@ describe("sale cost snapshots", () => {
     expect(costs.get("milk")).toBe(1.5);
     expect(costs.has("zero")).toBe(false);
     expect(costs.has("unknown")).toBe(false);
+  });
+});
+
+describe("choice recipes and stock checks", () => {
+  const bottle: StockItem = { id: "jameson", name: "Jameson", unit: "shot", reorderLevel: 5, packName: "bottle", packSize: 25, cost: 400 };
+  const jameson: Product = {
+    id: "jameson", name: "Jameson", category: "Beverages", price: 500, available: true, prepared: false,
+    options: [{
+      name: "Serve", required: true, pricing: "full",
+      choices: [
+        { name: "Shot", price: 500, amount: 500, recipe: [{ stockId: "jameson", qty: 1 }] },
+        { name: "Bottle", price: 10000, amount: 10000, recipe: [{ stockId: "jameson", qty: 25 }] },
+      ],
+    }],
+    recipe: [{ stockId: "jameson", qty: 1 }],
+  };
+
+  const lineShot: CartLine = {
+    productId: "jameson", name: "Jameson", unitPrice: 500, qty: 3, choices: ["Shot"],
+    selected: [{ group: "Serve", name: "Shot", amount: 500 }],
+  };
+  const lineBottle: CartLine = {
+    productId: "jameson", name: "Jameson", unitPrice: 10000, qty: 1, choices: ["Bottle"],
+    selected: [{ group: "Serve", name: "Bottle", amount: 10000 }],
+  };
+
+  it("lineRecipe uses the chosen choice's recipe", () => {
+    expect(lineRecipe(lineShot, [jameson])).toEqual([{ stockId: "jameson", qty: 1 }]);
+    expect(lineRecipe(lineBottle, [jameson])).toEqual([{ stockId: "jameson", qty: 25 }]);
+  });
+
+  it("stockUsage multiplies choice recipes by line qty", () => {
+    const usage = stockUsage([lineShot, lineBottle], [jameson]);
+    expect(usage.get("jameson")).toBe(3 * 1 + 1 * 25);
+  });
+
+  it("choiceNeed returns the recipe a single choice needs", () => {
+    expect(choiceNeed(jameson, "Serve", "Shot")).toEqual([{ stockId: "jameson", qty: 1 }]);
+    expect(choiceNeed(jameson, "Serve", "Bottle")).toEqual([{ stockId: "jameson", qty: 25 }]);
+  });
+
+  it("cartStockCheck passes when stock covers total demand", () => {
+    const onHand = new Map([["jameson", 30]]);
+    expect(cartStockCheck([lineShot, lineBottle], [jameson], [bottle], onHand)).toEqual({ ok: true });
+  });
+
+  it("cartStockCheck reports the first shortage across all cart lines", () => {
+    const onHand = new Map([["jameson", 10]]);
+    const result = cartStockCheck([lineShot, lineBottle], [jameson], [bottle], onHand);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.shortage.stockId).toBe("jameson");
+      expect(result.shortage.have).toBe(10);
+      expect(result.shortage.need).toBe(3 * 1 + 1 * 25);
+    }
+  });
+
+  it("cartStockCheck blocks Bottle but allows Shot with 10 shots left", () => {
+    const onHand = new Map([["jameson", 10]]);
+    expect(cartStockCheck([lineShot], [jameson], [bottle], onHand)).toEqual({ ok: true });
+    expect(cartStockCheck([lineBottle], [jameson], [bottle], onHand).ok).toBe(false);
   });
 });

@@ -22,7 +22,7 @@ export function ChangeDialog({ kind, item, onClose, location = "shop" }: { kind:
   return (
     <Dialog title={`${CHANGES[kind].title}: ${item.name}`} onClose={onClose}
       onSave={(f) => recordChange(item.id, kind,
-        kind === "purchase" && item.packSize
+        (kind === "purchase" || kind === "count") && item.packSize
           ? packTotal(Number(f.get("packs")), Number(f.get("qty")), item.packSize)
           : Number(f.get("qty")),
         String(f.get("note")),
@@ -31,12 +31,12 @@ export function ChangeDialog({ kind, item, onClose, location = "shop" }: { kind:
           cost: kind === "purchase" ? purchaseCost(f.get("cost") as string | null) : undefined,
           location,
         })}>
-      {kind === "purchase" && item.packSize ? (
+      {((kind === "purchase" || kind === "count") && item.packSize) ? (
         <>
-          <Field label={`${item.packName} received`} hint={`${item.packSize} ${item.unit} each`}>
+          <Field label={`${item.packName} ${kind === "count" ? "counted" : "received"}`} hint={`${item.packSize} ${item.unit} each`}>
             <NumberField name="packs" step="any" min="0" defaultValue={0} autoFocus suffix={item.packName} icon={Boxes} />
           </Field>
-          <Field label="Loose received">
+          <Field label={`Loose ${kind === "count" ? "counted" : "received"}`}>
             <NumberField name="qty" step="any" min="0" defaultValue={0} suffix={item.unit} />
           </Field>
         </>

@@ -70,16 +70,14 @@ describe("cafe receipt", () => {
   it("renders the sample layout from live order and settings", () => {
     const ops = receiptOps(CARD_ORDER, SETTINGS, { ...OPTS, template: "cafe", receiptQr: QR });
     const out = text(ops);
-    expect(out).not.toContain("Retreat Cafe");
+    expect(out).toContain("Retreat Cafe");
     expect(out).toContain("4720 Willow Creek Blvd");
     expect(out).toContain("Riverton, TX 78662");
     expect(out).toContain("(830) 955-0187");
     expect(out).toContain("Cashier: ALEX");
     expect(out).toContain("Received By: JANE DOE");
-    expect(out).toContain("ITEM");
-    expect(out).toContain("QTY");
-    expect(out).toContain("PRICE");
-    expect(out).toContain("TOTAL");
+    expect(out).toMatch(/^ITEM\s+QTY\s+PRICE\s+TOTAL$/m);
+    expect(out).toMatch(/\s2 1,500 3,000$/m);
     expect(out).toContain("SUBTOTAL");
     expect(out).toContain("RWF 3,000");
     expect(out).toContain("DEBIT CARD");
@@ -92,15 +90,15 @@ describe("cafe receipt", () => {
     expect(ops.at(-1)).toEqual({ t: "cut" });
   });
 
-  it("prints the business logo as the header and never writes the business name", () => {
+  it("prints the logo as the header, and the business name when there is no logo", () => {
     const LOGO = { ...QR, px: Uint8Array.from([0, 0, 0, 0, 0, 0, 0, 0]) };
     const withLogo = receiptOps(CARD_ORDER, SETTINGS, { ...OPTS, template: "cafe", logo: LOGO });
     expect(withLogo[0]).toEqual(LOGO);
     expect(text(withLogo)).not.toContain("Retreat Cafe");
 
     const withoutLogo = receiptOps(CARD_ORDER, SETTINGS, { ...OPTS, template: "cafe" });
-    expect(withoutLogo[0].t).toBe("text");
-    expect(text(withoutLogo)).not.toContain("Retreat Cafe");
+    expect(withoutLogo[0]).toEqual({ t: "text", s: "Retreat Cafe", bold: true, big: true, align: "center" });
+    expect(text(withoutLogo)).toContain("Retreat Cafe");
   });
 
   it("shows card details only when the order was paid by card", () => {

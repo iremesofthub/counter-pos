@@ -23,6 +23,7 @@ export function ImageDropzone({
   target,
   value,
   onChange,
+  transform = toPhoto,
   disabled = false,
   changed,
   changedText = "Preview updated. Press Save to apply it.",
@@ -37,6 +38,8 @@ export function ImageDropzone({
   target?: string;
   value: string;
   onChange: (value: string) => void;
+  /** Turns the picked file into the stored data URL; the logo crops its empty sides. */
+  transform?: (file: File) => Promise<string>;
   disabled?: boolean;
   /** Pass true/false to show the Saved/Unsaved badge; leave unset in modals that only save on submit. */
   changed?: boolean;
@@ -66,7 +69,7 @@ export function ImageDropzone({
     }
     setBusy(true);
     try {
-      onChange(await toPhoto(file));
+      onChange(await transform(file));
     } catch {
       setError("That picture could not be read. Try a PNG, JPG or WebP under 10 MB.");
     } finally {

@@ -1,11 +1,11 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { db } from "@/lib/db";
 import { printOrder } from "@/lib/printing";
-import { DEFAULT_PRINTER, loadPrinter } from "@/lib/printing/config";
+import { defaultPrinter, isDesktopApp, loadPrinter } from "@/lib/printing/config";
 import { FRESH_MS, printNewTickets } from "@/lib/printing/watch";
 import { useSettings } from "@/lib/settings";
 import type { Order } from "@/lib/types";
@@ -14,64 +14,136 @@ import { Receipt } from "./Receipt";
 const PrintContext = createContext<(order: Order) => void>(() => {});
 export const usePrintReceipt = () => useContext(PrintContext);
 
+const PRINT_DELAY_MS = 50;
+
+type Failure = { order: Order; message: string };
+
+function errorText(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  const text = String(error ?? "").trim();
+  return text || "The receipt could not be printed.";
+}
+
+async function recordPrinted(orderId: string): Promise<void> {
+  // Queue the new print count for upload in the same transaction, so a pull from the
+  // server cannot put the old count back before this device has sent the new one.
+  await db.transaction("rw", [db.orders, db.outbox], async () => {
+    const changed = await db.orders.where("id").equals(orderId).modify((o) => { o.printCount += 1; });
+    if (changed) await db.outbox.add({ id: crypto.randomUUID(), table: "orders", recordId: orderId, at: Date.now() });
+  });
+}
+
 /**
  * Browser printing: the receipt is rendered outside the app and the print dialog opened.
  * The browser does not report whether paper came out, so printCount counts print requests.
+ *
+ * Desktop printing: a configured Windows printer receives ESC/POS directly and never opens
+ * the browser dialog. A failed direct print leaves the sale saved, shows a Retry message,
+ * and only increases printCount after a successful send.
  */
 export function PrintProvider({ children }: { children: React.ReactNode }) {
-  const [order, setOrder] = useState<Order | null>(null);
+  const [dialogOrder, setDialogOrder] = useState<Order | null>(null);
+  const [job, setJob] = useState<{ order: Order; n: number } | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const retryingRef = useRef(false);
 
   const settings = useSettings();
+  const desktop = isDesktopApp();
   // The receipt template is a per-device setting, so the browser print dialog needs it too.
-  const printer = useLiveQuery(() => loadPrinter("receipt"), []) ?? DEFAULT_PRINTER;
+  const printer = useLiveQuery(() => loadPrinter("receipt"), []) ?? defaultPrinter("receipt", desktop);
   // Read when the job runs, so a settings change cannot start a second print.
   const latest = useRef(settings);
   useEffect(() => { latest.current = settings; });
 
+  const attempt = useCallback(async (order: Order) => {
+    const config = await loadPrinter("receipt");
+
+    // Explicit "Browser print" choice, and the normal web version's default.
+    if (config.kind === "browser") {
+      window.print();
+      await db.meta.delete("printerError").catch(() => {});
+      await recordPrinted(order.id).catch((error) => { console.error("Could not record receipt print count", error); });
+      setFailure((current) => (current?.order.id === order.id ? null : current));
+      setDialogOrder((current) => (current?.id === order.id ? null : current));
+      return;
+    }
+
+    try {
+      await printOrder(config, order, latest.current);
+    } catch (error) {
+      const message = errorText(error);
+      await db.meta.put({ key: "printerError", value: message }).catch(() => {});
+      if (isDesktopApp()) {
+        // Never fall back to window.print() for desktop receipts. Keep the sale saved and
+        // show the cashier what happened, with a Retry button.
+        setFailure({ order, message });
+        setDialogOrder((current) => (current?.id === order.id ? null : current));
+        return;
+      }
+      // Normal browser version: keep the dialog fallback so the customer still gets a receipt.
+      window.print();
+      await recordPrinted(order.id).catch((recordError) => { console.error("Could not record receipt print count", recordError); });
+      setDialogOrder((current) => (current?.id === order.id ? null : current));
+      return;
+    }
+
+    // Only a successful send increases printCount and clears the last printer error.
+    await db.meta.delete("printerError").catch(() => {});
+    await recordPrinted(order.id).catch((error) => { console.error("Could not record receipt print count", error); });
+    setFailure((current) => (current?.order.id === order.id ? null : current));
+    setDialogOrder((current) => (current?.id === order.id ? null : current));
+  }, []);
+
   function print(next: Order) {
-    flushSync(() => setOrder(next));
+    setDialogOrder(next);
+    setJob((current) => ({ order: next, n: (current?.n ?? 0) + 1 }));
   }
 
-  // Kitchen tickets come out by themselves: the kitchen never has to touch a printer.
-  // Does nothing unless this device has a kitchen printer set up.
+  useEffect(() => {
+    if (!job) return;
+    const timer = setTimeout(() => { void attempt(job.order); }, PRINT_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [job, attempt]);
+
+  async function retry() {
+    if (!failure || retryingRef.current) return;
+    retryingRef.current = true;
+    setRetrying(true);
+    const order = failure.order;
+    setDialogOrder(order);
+    try {
+      await attempt(order);
+    } finally {
+      retryingRef.current = false;
+      setRetrying(false);
+    }
+  }
+
+  // Kitchen tickets stay off by default; this only runs when a kitchen printer is explicitly set up.
   const fresh = useLiveQuery(() => db.orders.where("createdAt").above(Date.now() - FRESH_MS).toArray());
   useEffect(() => {
     if (!fresh?.length) return;
     printNewTickets(fresh).catch(() => {});
   }, [fresh]);
 
-  useEffect(() => {
-    if (!order) return;
-    const timer = setTimeout(async () => {
-      // A printer set up for this device gets the receipt directly; if it cannot be reached
-      // the browser's print dialog opens instead, so a sale is never left without a receipt.
-      const config = await loadPrinter("receipt");
-      let sent = false;
-      if (config.kind !== "browser") {
-        try {
-          await printOrder(config, order, latest.current);
-          sent = true;
-          await db.meta.delete("printerError");
-        } catch (e) {
-          await db.meta.put({ key: "printerError", value: (e as Error).message });
-        }
-      }
-      if (!sent) window.print();
-      // Queue the new print count for upload in the same transaction, so a pull from the
-      // server cannot put the old count back before this device has sent the new one.
-      await db.transaction("rw", [db.orders, db.outbox], async () => {
-        const changed = await db.orders.where("id").equals(order.id).modify((o) => { o.printCount += 1; });
-        if (changed) await db.outbox.add({ id: crypto.randomUUID(), table: "orders", recordId: order.id, at: Date.now() });
-      });
-      setOrder(null);
-    }, 50);
-    return () => clearTimeout(timer);
-  }, [order]);
-
   return (
     <PrintContext.Provider value={print}>
       {children}
-      {order && createPortal(<div id="print-root"><Receipt order={order} settings={settings} template={printer.template} /></div>, document.body)}
+      {dialogOrder && createPortal(<div id="print-root"><Receipt order={dialogOrder} settings={settings} template={printer.template} /></div>, document.body)}
+      {failure && createPortal(
+        <div role="alert" className="fixed inset-x-4 bottom-4 z-[9999] mx-auto flex max-w-2xl flex-wrap items-center gap-3 rounded-xl border-2 border-bad bg-surface p-4 text-text shadow-2xl">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-bad">Receipt did not print</p>
+            <p className="text-sm break-words">{failure.message}</p>
+            <p className="text-sm text-muted">The sale is saved. Check the printer and try again.</p>
+          </div>
+          <button type="button" className="btn btn-primary min-h-12" disabled={retrying} onClick={() => { void retry(); }}>
+            {retrying ? "Retrying…" : "Retry"}
+          </button>
+        </div>,
+        document.body,
+      )}
     </PrintContext.Provider>
   );
 }

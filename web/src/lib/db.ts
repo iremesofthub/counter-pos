@@ -74,6 +74,7 @@ db.on("populate", (tx) => {
   tx.table("products").bulkAdd(PRODUCTS);
   tx.table("stock").bulkAdd(STOCK.map((s) => ({
     id: s.id, name: s.name, unit: s.unit, reorderLevel: s.reorderLevel, cost: s.cost, expiryDate: s.expiryDate,
+    packName: s.packName, packSize: s.packSize,
   })));
   tx.table("movements").bulkAdd(
     STOCK.map((s) => ({ id: `opening-${s.id}`, stockId: s.id, qty: s.opening, reason: "opening", ref: "seed", at: Date.now() })),

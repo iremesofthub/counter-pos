@@ -9,6 +9,7 @@ import { useAccount, useCurrent } from "@/components/useMe";
 import { signOut } from "@/lib/account";
 import { money } from "@/lib/calc";
 import { chime } from "@/lib/chime";
+import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { FloorTable } from "@/lib/floor";
 import { canOpen } from "@/lib/roles";
 import { lock } from "@/lib/staff";
@@ -53,7 +54,7 @@ function Lines({ lines }: { lines: CartLine[] }) {
       {lines.map((l, i) => (
         <li key={i}>
           <span className="font-semibold">{l.qty}× {l.name}</span>
-          {l.choices.length > 0 && <span className="block text-sm text-muted">{l.choices.join(" · ")}</span>}
+          {hasLineOptions(l) && <span className="block text-sm text-muted">{lineOptionLabels(l, " · ")}</span>}
         </li>
       ))}
     </ul>

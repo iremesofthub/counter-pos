@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { useCurrent } from "@/components/useMe";
 import { db } from "@/lib/db";
 import { printKitchenTicket, usesDirectPrinter } from "@/lib/printing";
+import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import { lock } from "@/lib/staff";
 import type { PrepStatus } from "@/lib/types";
 import { inStates, place, preparedLines, waitLevel } from "./tickets";
@@ -84,7 +85,7 @@ export default function KitchenBoard() {
                       <ProductImage src={data?.products.find((p) => p.id === l.productId)?.image} size={48} className="size-12 shrink-0" />
                       <div className="min-w-0">
                         <span className="font-semibold">{l.qty}× {l.name}</span>
-                        {l.choices.length > 0 && <div className="text-sm text-muted">{l.choices.join(" · ")}</div>}
+                        {hasLineOptions(l) && <div className="text-sm text-muted">{lineOptionLabels(l, " · ")}</div>}
                       </div>
                     </li>
                   ))}

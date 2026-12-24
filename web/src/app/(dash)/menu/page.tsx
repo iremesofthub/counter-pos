@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import type { Product } from "@/lib/types";
 import { categoriesOf, sortProducts } from "../../pos/menu";
 import { setAvailable } from "./actions";
+import { optionSummary } from "./logic";
 import { ProductForm } from "./ProductForm";
 
 const ALL = "All Items";
@@ -53,7 +54,7 @@ export default function MenuPage() {
 
         <div className={`mt-3 grid ${list ? "grid-cols-1 gap-2" : "grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3"}`}>
           {shown.map((p) => {
-            const options = p.options.map((g) => g.name).join(", ");
+            const options = optionSummary(p);
             const recipe = p.recipe.map((i) => `${i.qty} ${stockName.get(i.stockId)?.unit ?? ""} ${stockName.get(i.stockId)?.name ?? i.stockId}`).join(", ");
             return (
               <article id={p.id} key={p.id} className={`card flex p-2 ${list ? "flex-wrap items-center gap-3" : "flex-col"}`}>

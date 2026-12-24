@@ -10,7 +10,8 @@ function subscribe(channel, callback) {
 }
 
 contextBridge.exposeInMainWorld("counterDesktop", {
-  printEscPos: (bytes) => ipcRenderer.invoke("receipt:print", bytes),
+  printEscPos: (printerName, bytes) => ipcRenderer.invoke("receipt:print", { printerName, bytes }),
+  listPrinters: () => ipcRenderer.invoke("printers:list"),
 });
 
 // Typed on the Next.js side in src/lib/electron.ts.
@@ -22,4 +23,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onUpdateError: (callback) => subscribe("update:error", callback),
   startUpdate: () => ipcRenderer.invoke("update:start"),
   installUpdate: () => ipcRenderer.invoke("update:install"),
+  minimizeWindow: () => ipcRenderer.invoke("window:minimize"),
+  toggleMaximize: () => ipcRenderer.invoke("window:toggle-maximize"),
+  closeWindow: () => ipcRenderer.invoke("window:close"),
+  isWindowMaximized: () => ipcRenderer.invoke("window:is-maximized"),
+  onMaximizedChange: (callback) => subscribe("window:maximized", callback),
+  setWindowBackground: (color) => ipcRenderer.invoke("window:set-background", color),
 });

@@ -1,16 +1,17 @@
 "use client";
 
-import { useLiveQuery } from "dexie-react-hooks";
 import { useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { usePrintReceipt } from "@/components/Print";
 import { Shell } from "@/components/Shell";
-import { addLine, cartTotal } from "@/lib/calc";
+import { addLine, cartTotal, onHand } from "@/lib/calc";
+import { cartStockCheck } from "@/lib/calc";
 import { useConfig } from "@/lib/config";
 import { DEFAULT_CONFIG, has } from "@/lib/features";
 import { db } from "@/lib/db";
 import { loadDrafts, removeDraft, saveDraft, type Draft } from "@/lib/drafts";
 import { completeSale } from "@/lib/sales";
-import type { CartLine, Order, Product } from "@/lib/types";
+import type { CartLine, Order, Product, StockItem, StockMovement } from "@/lib/types";
 import { ALL, filterProducts, sortProducts } from "./menu";
 import { MenuPanel } from "./MenuPanel";
 import { OptionsDialog } from "./OptionsDialog";
@@ -26,15 +27,25 @@ export default function Pos() {
   const data = useLiveQuery(async () => {
     const today = new Date().setHours(0, 0, 0, 0);
     const yesterday = new Date(today - 1).setHours(0, 0, 0, 0);
+    const [products, stock, movements] = await Promise.all([
+      db.products.toArray(),
+      db.stock.toArray(),
+      db.movements.toArray(),
+    ]);
     const orders = await db.orders.where("createdAt").aboveOrEqual(yesterday).toArray();
     return {
-      products: sortProducts(await db.products.toArray()),
+      products: sortProducts(products),
+      stock,
+      movements,
       today: orders.filter((o) => o.createdAt >= today),
       yesterday: orders.filter((o) => o.createdAt < today),
     };
   });
   const drafts = useLiveQuery(loadDrafts) ?? [];
   const products = data?.products ?? [];
+  const stock = data?.stock ?? [];
+  const movements = data?.movements ?? [];
+  const onHandByStock = onHand(movements.filter((m: { location?: string }) => (m.location ?? "shop") === "shop"));
 
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<Cart>(EMPTY_CART);
@@ -51,6 +62,14 @@ export default function Pos() {
   const current: Cart = tables || cart.type !== "dine-in" ? cart : { ...cart, type: "counter" };
   const subtotal = cartTotal(cart.lines);
   const discount = Math.min(cart.discount, subtotal);
+
+  // Stock availability for the whole cart, checked against current on-hand.
+  const shortage = cart.lines.length
+    ? (() => {
+        const result = cartStockCheck(cart.lines, products, stock, onHandByStock);
+        return result.ok ? null : result.shortage;
+      })()
+    : null;
 
   function change(next: Partial<Cart>) {
     setCart((c) => ({ ...c, ...next }));
@@ -80,6 +99,12 @@ export default function Pos() {
     setBusy(true);
     setError("");
     try {
+      // A last-moment guard: re-check stock right before deducting.
+      const guard = cartStockCheck(cart.lines, products, stock, onHandByStock);
+      if (!guard.ok) {
+        setError(`${guard.shortage.name} is sold out (only ${guard.shortage.have} shot${guard.shortage.have === 1 ? "" : "s"} left, ${guard.shortage.need} needed).`);
+        return;
+      }
       // A dine-in order without a table is treated as a counter order so
       // payment can proceed without forcing a table number.
       const saleType = current.type === "dine-in" && !current.table?.trim() ? "counter" : current.type;
@@ -144,8 +169,13 @@ export default function Pos() {
         </div>
       </div>
 
+      {shortage && (
+        <p role="alert" className="text-bad text-sm">
+          {shortage.name} is sold out — only {shortage.have} shot{shortage.have === 1 ? "" : "s"} left, {shortage.need} needed across the cart.
+        </p>
+      )}
       {paying && <PayDialog total={subtotal - discount} busy={busy} error={error} onPay={pay} onClose={() => { setPaying(false); setError(""); }} />}
-      {configuring && <OptionsDialog product={configuring} onClose={() => setConfiguring(null)} onAdd={(line) => { add(line); setConfiguring(null); }} />}
+      {configuring && <OptionsDialog product={configuring} stock={stock} onHand={onHandByStock} onClose={() => setConfiguring(null)} onAdd={(line) => { add(line); setConfiguring(null); }} />}
     </Shell>
   );
 }

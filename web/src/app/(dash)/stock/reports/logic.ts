@@ -1,3 +1,4 @@
+import { lineOptionLabels } from "@/lib/options";
 import type { Ingredient, Order, Product, StockItem, StockMovement } from "@/lib/types";
 
 // All periods are [from, to) on the device's own calendar, like the existing /reports page.
@@ -151,6 +152,50 @@ export type SalesProfitRow = {
   cost?: number;
   grossProfit?: number;
 };
+
+export type MenuSaleRow = { productId: string; name: string; options?: string; sold: number; price: number; total: number };
+
+/**
+ * What each menu item sold: paid orders in the period, with discounts shared across lines in
+ * proportion to line value. Price is the average charged per unit; total is the money taken.
+ * Different option choices keep their labels and amounts in their own rows.
+ */
+export function menuSalesReport(orders: Order[], period: Period): {
+  rows: MenuSaleRow[];
+  totals: { sold: number; total: number };
+} {
+  const inPeriod = (at: number) => at >= period.from && at < period.to;
+  const paid = orders
+    .filter((o) => o.status === "paid" && inPeriod(o.createdAt))
+    .sort((a, b) => a.createdAt - b.createdAt);
+  const byVariant = new Map<string, { productId: string; name: string; options?: string; sold: number; total: number }>();
+
+  for (const order of paid) {
+    const subtotal = order.lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
+    const net = Math.max(0, order.total);
+    const share = subtotal > 0 ? net / subtotal : 0;
+    for (const line of order.lines) {
+      const options = lineOptionLabels(line, ", ");
+      const key = `${line.productId}|${options}`;
+      const row = byVariant.get(key) ?? { productId: line.productId, name: line.name, ...(options && { options }), sold: 0, total: 0 };
+      row.name = line.name;
+      row.sold += line.qty;
+      row.total += line.unitPrice * line.qty * share;
+      byVariant.set(key, row);
+    }
+  }
+
+  const rows = [...byVariant.values()]
+    .map((row) => ({ ...row, price: row.sold > 0 ? row.total / row.sold : 0 }))
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name) || (a.options ?? "").localeCompare(b.options ?? ""));
+  return {
+    rows,
+    totals: {
+      sold: rows.reduce((sum, row) => sum + row.sold, 0),
+      total: rows.reduce((sum, row) => sum + row.total, 0),
+    },
+  };
+}
 
 export type SalesProfitTotals = {
   sold: number;

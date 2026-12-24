@@ -2,13 +2,10 @@
 
 import { supabase } from "./supabase";
 
-/** What the Settings page shows; the Resend API key never crosses the wire. */
+/** What the Settings page shows; the Resend API key is server-side only. */
 export type EmailStatus = {
   connected: boolean;
   recipient: string;
-  /** Not a secret: the client may read it, so the form can pre-fill it. */
-  apiKey: string;
-  hasApiKey: boolean;
   sendDaily: boolean;
   sendWeekly: boolean;
   sendMonthly: boolean;
@@ -18,22 +15,19 @@ export type EmailStatus = {
 };
 
 export type EmailSettingsInput = {
-  recipient: string; apiKey: string;
+  recipient: string;
   sendDaily: boolean; sendWeekly: boolean; sendMonthly: boolean;
 };
 
 type StatusJson = Partial<EmailStatus> | null;
 
-/** A blank API key means "keep the stored one", so it is left out of the payload. */
 export function savePayload(input: EmailSettingsInput): Record<string, unknown> {
-  const payload: Record<string, unknown> = {
+  return {
     recipient: input.recipient.trim(),
     sendDaily: input.sendDaily,
     sendWeekly: input.sendWeekly,
     sendMonthly: input.sendMonthly,
   };
-  if (input.apiKey.trim()) payload.apiKey = input.apiKey.trim();
-  return payload;
 }
 
 export function statusFromJson(json: StatusJson): EmailStatus | null {
@@ -41,8 +35,6 @@ export function statusFromJson(json: StatusJson): EmailStatus | null {
   return {
     connected: !!json.connected,
     recipient: json.recipient ?? "",
-    apiKey: json.apiKey ?? "",
-    hasApiKey: !!json.hasApiKey,
     sendDaily: !!json.sendDaily,
     sendWeekly: !!json.sendWeekly,
     sendMonthly: !!json.sendMonthly,

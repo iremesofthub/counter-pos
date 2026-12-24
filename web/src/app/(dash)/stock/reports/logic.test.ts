@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CartLine, Order, Product, StockItem, StockMovement } from "@/lib/types";
 import {
-  activity, dayKey, monthKey, movementSummary, profitChange, profitHint, profitReport, rangeFor, salesProfitCsv,
+  activity, dayKey, menuSalesReport, monthKey, movementSummary, profitChange, profitHint, profitReport, rangeFor, salesProfitCsv,
   salesProfitReport, spend, takenText, toCsv, wasteByTag, weekStart,
 } from "./logic";
 
@@ -290,6 +290,76 @@ describe("salesProfitReport", () => {
       "Water,Water 1 pc,2,Cost not set,1000,2000,Cost not set,Cost not set",
       "Total,,3,,,4500,516,1984",
     ]);
+  });
+});
+
+describe("menuSalesReport", () => {
+  const line = (productId: string, name: string, unitPrice: number, qty: number): CartLine => ({
+    productId, name, unitPrice, qty, choices: [],
+  });
+  const order = (id: string, when: number, lines: CartLine[], extra: Partial<Order> = {}): Order => {
+    const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
+    const discount = extra.discount ?? 0;
+    return {
+      id, receiptNo: id, orderNo: 1, type: "counter", lines, total: subtotal - discount, tax: 0,
+      ...(discount && { discount }), method: "cash", tendered: subtotal - discount, cashier: "C",
+      status: "paid", prepStatus: "served", createdAt: when, printCount: 0, ...extra,
+    };
+  };
+
+  it("lists menu items sold with price, quantity and total money", () => {
+    const report = menuSalesReport([
+      order("o1", at(2026, 12, 21, 9), [line("shot", "Whisky shot", 5000, 3), line("water", "Water", 1000, 1)]),
+      order("o2", at(2026, 12, 22, 9), [line("shot", "Whisky shot", 20000, 1)]),
+    ], rangeFor("week", "2026-12-23"));
+    expect(report.rows).toEqual([
+      { productId: "shot", name: "Whisky shot", sold: 4, price: 8750, total: 35000 },
+      { productId: "water", name: "Water", sold: 1, price: 1000, total: 1000 },
+    ]);
+    expect(report.totals).toEqual({ sold: 5, total: 36000 });
+  });
+
+  it("shares discounts and ignores void, open and out-of-period orders", () => {
+    const report = menuSalesReport([
+      order("paid", at(2026, 12, 20, 9), [line("latte", "Latte", 2000, 1), line("water", "Water", 1000, 1)], { discount: 300 }),
+      order("void", at(2026, 12, 20, 10), [line("latte", "Latte", 2000, 5)], { status: "void" }),
+      order("open", at(2026, 12, 20, 11), [line("latte", "Latte", 2000, 2)], { status: "open" }),
+      order("old", at(2026, 12, 19, 9), [line("latte", "Latte", 2000, 4)]),
+    ], day);
+    expect(report.rows).toEqual([
+      { productId: "latte", name: "Latte", sold: 1, price: 1800, total: 1800 },
+      { productId: "water", name: "Water", sold: 1, price: 900, total: 900 },
+    ]);
+    expect(report.totals).toEqual({ sold: 2, total: 2700 });
+  });
+
+  it("keeps each option choice and amount in its own row", () => {
+    const picked = (unitPrice: number, selected: CartLine["selected"]): CartLine => ({
+      ...line("akabenzi", "Akabenzi", unitPrice, 1),
+      choices: selected?.map((s) => s.name) ?? [],
+      selected,
+    });
+    const report = menuSalesReport([
+      order("o1", at(2026, 12, 20, 9), [
+        picked(15000, [{ group: "Weight", name: "1KG", amount: 15000 }]),
+        picked(43000, [
+          { group: "Weight", name: "1KG", amount: 15000 },
+          { group: "Weight", name: "2KG", amount: 28000 },
+        ]),
+      ]),
+      order("o2", at(2026, 12, 20, 10), [picked(15000, [{ group: "Weight", name: "1KG", amount: 15000 }])]),
+    ], day);
+    expect(report.rows).toEqual([
+      {
+        productId: "akabenzi", name: "Akabenzi", options: "1KG · RWF 15,000, 2KG · RWF 28,000",
+        sold: 1, price: 43000, total: 43000,
+      },
+      {
+        productId: "akabenzi", name: "Akabenzi", options: "1KG · RWF 15,000",
+        sold: 2, price: 15000, total: 30000,
+      },
+    ]);
+    expect(report.totals).toEqual({ sold: 3, total: 73000 });
   });
 });
 

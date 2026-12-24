@@ -6,12 +6,14 @@ import { ImpersonationBar } from "./ImpersonationBar";
 import { PrintProvider } from "./Print";
 import { RoleGate } from "./RoleGate";
 import { Sync } from "./Sync";
+import { ThemeSync } from "./ThemeSync";
 
 /** Staff screens need a signed-in account. The customer menu has none, and no data of the till. */
 export function Gates({ children }: { children: React.ReactNode }) {
   if (usePathname() === "/m") return children;
   return (
     <AuthGate>
+      <ThemeSync />
       <PrintProvider>
         <RoleGate>{children}</RoleGate>
         <ImpersonationBar />

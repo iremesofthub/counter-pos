@@ -6,6 +6,7 @@ import { OptionsDialog } from "@/app/pos/OptionsDialog";
 import { ProductImage } from "@/components/ProductImage";
 import { SearchField } from "@/components/ui";
 import { addLine, cartTotal, lineKey, money } from "@/lib/calc";
+import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { CartLine } from "@/lib/types";
 import { usePoll } from "@/lib/usePoll";
 import { newId, Refused, rpc, type CallKind, type GuestMenu, type GuestMessage, type GuestStatus, type MenuProduct } from "./api";
@@ -134,7 +135,10 @@ function TableMenu({ code }: { code: string }) {
     try {
       await rpc("guest_order", {
         table_code: code, request, order_note: saved.note,
-        cart: cart.map((l) => ({ productId: l.productId, qty: l.qty, choices: l.choices })),
+        cart: cart.map((l) => ({
+          productId: l.productId, qty: l.qty, choices: l.choices,
+          ...(l.selected?.length && { selected: l.selected.map(({ group, name }) => ({ group, name })) }),
+        })),
       });
       keep((s) => ({ ...s, cart: [], note: "", request: "", orders: [request, ...s.orders].slice(0, 20) }));
       await loadStatus();
@@ -271,7 +275,7 @@ function TableMenu({ code }: { code: string }) {
         </div>
       </footer>
 
-      {picking && <OptionsDialog product={{ ...picking, image: undefined, recipe: [], prepared: true }} onAdd={add} onClose={() => setPicking(undefined)} />}
+      {picking && <OptionsDialog product={{ ...picking, image: undefined, recipe: [], prepared: true }} stock={[]} onHand={new Map<string, number>()} onAdd={add} onClose={() => setPicking(undefined)} />}
 
       {sheet === "cart" && (
         <Sheet title="Your order" onClose={() => setSheet("")}>
@@ -282,7 +286,7 @@ function TableMenu({ code }: { code: string }) {
                   <li key={lineKey(l)} className="flex items-center gap-2">
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{l.name}</span>
-                      {l.choices.length > 0 && <span className="block text-xs text-muted">{l.choices.join(", ")}</span>}
+                      {hasLineOptions(l) && <span className="block text-xs text-muted">{lineOptionLabels(l, ", ")}</span>}
                       <span className="text-muted">{money(l.unitPrice * l.qty)}</span>
                     </span>
                     <button type="button" className="btn size-10" aria-label={`One less ${l.name}`} onClick={() => step(lineKey(l), -1)}><Minus size={16} /></button>

@@ -10,6 +10,7 @@ import { ProductImage } from "@/components/ProductImage";
 import { Change, SearchField, StatCard, StatRow, Tabs } from "@/components/ui";
 import { areaOf, ordersInArea, type Area } from "@/lib/areas";
 import { money, onHand } from "@/lib/calc";
+import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import { useConfig } from "@/lib/config";
 import { TYPE_LABEL } from "@/lib/features";
 import { db } from "@/lib/db";
@@ -115,7 +116,7 @@ export default function Overview() {
                           {new Date(o.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} · <span className="font-mono">{o.receiptNo}</span>
                         </div>
                       </td>
-                      <td>{o.lines.map((l) => `${l.qty}× ${l.name}`).join(", ")}</td>
+                      <td>{o.lines.map((l) => `${l.qty}× ${l.name}${hasLineOptions(l) ? ` (${lineOptionLabels(l, ", ")})` : ""}`).join(", ")}</td>
                       <td className="capitalize">{o.status === "open" ? <span className="rounded-md bg-warn/10 px-2 py-1 text-xs font-medium text-warn">Not paid</span> : o.method === "momo" ? "Mobile money" : o.method}</td>
                       <td className={`whitespace-nowrap font-semibold ${o.status === "void" ? "text-muted line-through" : ""}`}>{money(o.total)}</td>
                       <td>

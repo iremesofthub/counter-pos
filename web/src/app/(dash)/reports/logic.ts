@@ -1,3 +1,4 @@
+import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { Order, PaymentMethod } from "@/lib/types";
 
 /** The local calendar day, as YYYY-MM-DD. */
@@ -50,7 +51,7 @@ export function toCsv(orders: Order[]): string {
     o.orderNo,
     o.type,
     o.table ?? "",
-    o.lines.map((l) => `${l.qty}x ${l.name}`).join("; "),
+    o.lines.map((l) => `${l.qty}x ${l.name}${hasLineOptions(l) ? ` (${lineOptionLabels(l, ", ")})` : ""}`).join("; "),
     o.method,
     o.total,
     o.status,

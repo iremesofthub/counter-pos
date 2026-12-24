@@ -21,6 +21,12 @@ export type ElectronAPI = {
   onUpdateError: (callback: (message: string) => void) => () => void;
   startUpdate: () => Promise<void>;
   installUpdate: () => Promise<void>;
+  minimizeWindow: () => Promise<void>;
+  toggleMaximize: () => Promise<boolean>;
+  closeWindow: () => Promise<void>;
+  isWindowMaximized: () => Promise<boolean>;
+  onMaximizedChange: (callback: (maximized: boolean) => void) => () => void;
+  setWindowBackground: (color: string) => Promise<void>;
 };
 
 declare global {

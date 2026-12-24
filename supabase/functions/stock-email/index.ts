@@ -7,9 +7,9 @@
 // The function does its own authentication, so it is deployed with verify_jwt off:
 // the cron job has no Supabase JWT, and every other action checks one here.
 //
-// Email reports use Resend. Per-business credentials live in `business_email.api_key`;
-// the API key is write-only (the client can never select it) and is never returned
-// by this function.
+// Email reports use Resend. The platform key lives in server env (`RESEND_API_KEY`),
+// never per-business and never returned to the client. Each business only stores its
+// recipient address and report schedule.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -17,6 +17,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const RESEND_URL = "https://api.resend.com/emails";
 const RESEND_FROM = "onboarding@resend.dev";
+const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const KIGALI_OFFSET_MS = 2 * 60 * 60 * 1000; // UTC+2, no DST.
 const DAY_MS = 86_400_000;
 
@@ -36,14 +37,16 @@ const json = (body: unknown, status = 200) =>
 // ---------------------------------------------------------------- Resend
 
 async function sendEmail(p: {
-  apiKey: string;
   to: string; subject: string; bodyHtml: string;
 }): Promise<{ ok: boolean; detail: string }> {
+  if (!RESEND_API_KEY) {
+    return { ok: false, detail: "Resend is not configured on the server." };
+  }
   const res = await fetch(RESEND_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "Authorization": `Bearer ${p.apiKey}`,
+      "Authorization": `Bearer ${RESEND_API_KEY}`,
     },
     body: JSON.stringify({
       from: RESEND_FROM,
@@ -79,13 +82,13 @@ async function status(businessId: string) {
   if (!data) return { ok: true, status: null };
   const row = data as Row;
   const has = (k: string) => str(row[k]).length > 0;
+  const resendConfigured = !!RESEND_API_KEY;
   return {
     ok: true,
     status: {
-      connected: has("recipient") && has("api_key"),
+      connected: has("recipient") && resendConfigured,
+      resendConfigured,
       recipient: str(row.recipient),
-      apiKey: "",
-      hasApiKey: has("api_key"),
       sendDaily: bool(row.send_daily),
       sendWeekly: bool(row.send_weekly),
       sendMonthly: bool(row.send_monthly),
@@ -105,22 +108,20 @@ async function save(businessId: string, body: Row) {
     send_monthly: bool(body.sendMonthly),
     updated_at: new Date().toISOString(),
   };
-  // A blank API key means "keep the stored one", so it is left out of the upsert.
-  if (str(body.apiKey)) row.api_key = str(body.apiKey);
   const { error } = await admin.from("business_email").upsert(row, { onConflict: "business_id" });
   return error ? { ok: false, message: error.message } : { ok: true, message: "Saved." };
 }
 
 async function test(businessId: string) {
+  if (!RESEND_API_KEY) return { ok: false, message: "Resend is not configured on the server. Ask your administrator to set RESEND_API_KEY." };
   const { data } = await admin.from("business_email").select("*").eq("business_id", businessId).maybeSingle();
-  if (!data) return { ok: false, message: "Save your Resend details first." };
+  if (!data) return { ok: false, message: "Save your email address first." };
   const row = data as Row;
-  const missing = ["recipient", "api_key"].filter((k) => !str(row[k]));
+  const missing = ["recipient"].filter((k) => !str(row[k]));
   if (missing.length) return { ok: false, message: `Missing: ${missing.join(", ")}.` };
   const { data: biz } = await admin.from("businesses").select("name").eq("id", businessId).single();
   const name = biz ? String(biz.name) : "Your business";
   const result = await sendEmail({
-    apiKey: str(row.api_key),
     to: str(row.recipient),
     subject: `Email reports are connected — ${name}`,
     bodyHtml: `<p>This is a test from your stock system. Email reports are connected for <strong>${escapeHtml(name)}</strong>.</p><p>Daily, weekly and monthly reports will arrive at this address when their switches are on.</p>`,
@@ -326,12 +327,11 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
 async function runDigest(kind: Kind) {
   const { data } = await admin.from("business_email").select("*");
   const targets = ((data ?? []) as Row[]).filter((r) =>
-    r[`send_${kind}`] === true && str(r.recipient) && str(r.api_key));
+    r[`send_${kind}`] === true && str(r.recipient));
   const results: { business: string; ok: boolean; detail: string }[] = [];
   for (const row of targets) {
     const report = await buildReport(kind, String(row.business_id));
     const result = await sendEmail({
-      apiKey: str(row.api_key),
       to: str(row.recipient), subject: report.subject, bodyHtml: report.html,
     });
     await admin.from("email_log").insert({

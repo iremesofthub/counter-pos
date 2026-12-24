@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Search, SlidersHorizontal } from "lucide-react";
+import { Mail, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ViewToggle, useView } from "@/components/ViewToggle";
 import { money } from "@/lib/calc";
@@ -41,6 +41,24 @@ export function MenuPanel({ products, search, onSearch, onPick, onEnter }: {
     onSearch("");
   }
 
+  /** Notify the admin that an item is out of stock and needs restocking. */
+  function notifyAdmin(productName: string) {
+    // Store a local admin notification so it shows in the Notification Bell.
+    const notice = {
+      id: `admin-stock:${productName}:${Date.now()}`,
+      kind: "stock" as const,
+      subject: productName,
+      text: "is out of stock — restock requested",
+      source: "Admin",
+      detail: "Tap Restock on the Stock page to replenish.",
+      at: Date.now(),
+    };
+    const existing = JSON.parse(localStorage.getItem("adminStockNotices") ?? "[]");
+    existing.push(notice);
+    localStorage.setItem("adminStockNotices", JSON.stringify(existing.slice(-50)));
+    alert(`${productName} — admin has been notified.`);
+  }
+
   return (
     <section className="card min-w-0 p-3" aria-label="Menu">
       <div className="flex items-start gap-2">
@@ -75,19 +93,36 @@ export function MenuPanel({ products, search, onSearch, onPick, onEnter }: {
       </div>
 
       <div className={`mt-3 grid ${list ? "grid-cols-1 gap-2" : "grid-cols-2 gap-2.5 md:grid-cols-3 md:group-data-[sidebar=collapsed]/shell:grid-cols-4"}`}>
-        {matches.slice(0, limit).map((p) => (
-          <button key={p.id} type="button" disabled={!p.available} onClick={() => onPick(p)} className={`card flex p-2 text-left hover:border-accent ${list ? "items-center gap-3" : "flex-col"}`}>
-            <ProductImage src={p.image} size={160} className={list ? "size-12 shrink-0" : "aspect-square h-auto w-full"} />
-            <span className={`font-medium leading-tight ${list ? "min-w-0 flex-1" : "mt-2"}`}>
-              {p.name}
-              {list && <span className="block text-xs font-normal text-muted">{p.category}</span>}
-            </span>
-            <span className={`flex items-center ${list ? "shrink-0 gap-3" : "mt-auto w-full justify-between gap-1 pt-1"}`}>
-              <span className="text-[13px] font-semibold text-link">{p.available ? money(p.price) : <span className="text-bad">Sold out</span>}</span>
-              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/10 text-link"><Plus size={14} /></span>
-            </span>
-          </button>
-        ))}
+        {matches.slice(0, limit).map((p) => {
+          const soldOut = !p.available;
+          return (
+            <section
+              key={p.id}
+              role="button"
+              tabIndex={soldOut ? -1 : 0}
+              aria-disabled={soldOut}
+              onClick={() => { if (!soldOut) onPick(p); }}
+              onKeyDown={(e) => { if (!soldOut && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onPick(p); } }}
+              className={`card flex p-2 text-left ${soldOut ? "opacity-50 bg-tint/50" : "hover:border-accent"} ${list ? "items-center gap-3" : "flex-col"} ${soldOut ? "" : "cursor-pointer"}`}
+            >
+              <ProductImage src={p.image} size={160} className={list ? "size-12 shrink-0" : "aspect-square h-auto w-full"} />
+              <span className={`font-medium leading-tight ${list ? "min-w-0 flex-1" : "mt-2"}`}>
+                {p.name}
+                {list && <span className="block text-xs font-normal text-muted">{p.category}</span>}
+              </span>
+              <span className={`flex items-center ${list ? "shrink-0 gap-3" : "mt-auto w-full justify-between gap-1 pt-1"}`}>
+                <span className="text-[13px] font-semibold">{soldOut ? <span className="text-bad">Sold out</span> : money(p.price)}</span>
+                {soldOut ? (
+                  <button type="button" className="btn btn-outline text-[11px] px-2 py-1" onClick={(e) => { e.stopPropagation(); notifyAdmin(p.name); }} aria-label={`Notify admin about ${p.name}`}>
+                    <Mail size={12} className="mr-1" />Admin
+                  </button>
+                ) : (
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/10 text-link"><Plus size={14} /></span>
+                )}
+              </span>
+            </section>
+          );
+        })}
       </div>
       {matches.length === 0 && <p className="p-8 text-center text-muted">No products found.</p>}
       {hasMore && <div ref={sentinel} aria-hidden className="h-1" />}

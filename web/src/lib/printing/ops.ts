@@ -1,5 +1,6 @@
 import { BUSINESS } from "../brand";
 import { money } from "../calc";
+import { hasLineOptions, lineOptionLabels } from "../options";
 import type { ReceiptTemplate } from "../receipt-templates";
 import type { Settings } from "../settings";
 import type { Order } from "../types";
@@ -97,7 +98,7 @@ function classicOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
   line(rule);
   for (const l of order.lines) {
     line(row(`${l.qty} x ${l.name}`, money(l.unitPrice * l.qty, ""), columns));
-    if (l.choices.length) wrap(l.choices.join(", "), columns - 2).forEach((c) => line(`  ${c}`));
+    if (hasLineOptions(l)) wrap(lineOptionLabels(l, ", "), columns - 2).forEach((c) => line(`  ${c}`));
   }
   line(rule);
   if (order.discount) {
@@ -133,7 +134,8 @@ function tableWidths(order: Order, columns: number) {
   const qty = Math.max(3, ...order.lines.map((l) => String(l.qty).length));
   const price = Math.max(5, ...order.lines.map((l) => money(l.unitPrice, "").trim().length));
   const total = Math.max(5, ...order.lines.map((l) => money(l.unitPrice * l.qty, "").trim().length));
-  return { item: Math.max(1, columns - qty - price - total), qty, price, total };
+  // Leave one blank column between ITEM, QTY, PRICE and TOTAL so amounts never run together.
+  return { item: Math.max(1, columns - qty - price - total - 3), qty, price, total };
 }
 
 /** TOTAL is printed double size, so it has half the columns of a normal line. */
@@ -159,6 +161,7 @@ function cafeOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
     wrap(s, extra.big ? Math.floor(columns / 2) : columns).forEach((s2) => line(s2, { align: "center", ...extra }));
 
   if (o.logo) ops.push(o.logo);
+  else if (settings.name.trim()) centered(settings.name.trim(), { bold: true, big: true });
   if (settings.branch) centered(settings.branch);
   if (settings.address) settings.address.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).forEach((s) => centered(s));
   if (settings.phone) centered(settings.phone);
@@ -169,7 +172,8 @@ function cafeOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
   line(rule);
 
   const w = tableWidths(order, columns);
-  line(cell("ITEM", w.item) + cell("QTY", w.qty, "right") + cell("PRICE", w.price, "right") + cell("TOTAL", w.total, "right"), { bold: true });
+  const gap = " ";
+  line(cell("ITEM", w.item) + gap + cell("QTY", w.qty, "right") + gap + cell("PRICE", w.price, "right") + gap + cell("TOTAL", w.total, "right"), { bold: true });
   for (const l of order.lines) {
     const price = money(l.unitPrice, "").trim();
     const total = money(l.unitPrice * l.qty, "").trim();
@@ -178,12 +182,12 @@ function cafeOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
     names.forEach((part, index) => {
       const item = cell(part, w.item);
       if (index === 0) {
-        line(item + cell(String(l.qty), w.qty, "right") + cell(price, w.price, "right") + cell(total, w.total, "right"));
+        line(item + gap + cell(String(l.qty), w.qty, "right") + gap + cell(price, w.price, "right") + gap + cell(total, w.total, "right"));
       } else {
-        line(item + " ".repeat(w.qty + w.price + w.total));
+        line(item + gap + " ".repeat(w.qty + w.price + w.total + 2));
       }
     });
-    if (l.choices.length) wrap(l.choices.join(", "), columns - 2).forEach((c) => line(`  ${c}`));
+    if (hasLineOptions(l)) wrap(lineOptionLabels(l, ", "), columns - 2).forEach((c) => line(`  ${c}`));
   }
   if (order.note) wrap(`Note: ${order.note}`, columns).forEach((n) => line(n));
   line(rule);
@@ -237,7 +241,7 @@ export function kitchenOps(order: Order, lines: Order["lines"], o: Pick<PrintOpt
   text("-".repeat(columns));
   for (const l of lines) {
     wrap(`${l.qty} x ${l.name}`, bigColumns).forEach((s) => text(s, { bold: true, big: true }));
-    if (l.choices.length) wrap(l.choices.join(", "), columns - 2).forEach((c) => text(`  ${c}`));
+    if (hasLineOptions(l)) wrap(lineOptionLabels(l, ", "), columns - 2).forEach((c) => text(`  ${c}`));
   }
   if (order.note) {
     text("-".repeat(columns));

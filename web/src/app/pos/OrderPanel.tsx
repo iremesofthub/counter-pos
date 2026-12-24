@@ -4,6 +4,7 @@ import { ArrowRight, Bookmark, EllipsisVertical, Minus, Plus, Printer, Trash2 } 
 import { useState } from "react";
 import { BUSINESS } from "@/lib/brand";
 import { cartTotal, lineKey, money } from "@/lib/calc";
+import { lineOptionLabels } from "@/lib/options";
 import type { Draft } from "@/lib/drafts";
 import type { Order, OrderType, Product } from "@/lib/types";
 import { ProductImage } from "@/components/ProductImage";
@@ -77,7 +78,7 @@ export function OrderPanel({ tables, cart, products, done, drafts, error, onChan
               <ProductImage src={products.find((p) => p.id === l.productId)?.image} size={44} className="size-11 shrink-0" />
               <div className="min-w-0 flex-1">
                 <div className="font-medium leading-tight">{l.name}</div>
-                <div className="text-xs text-muted">{[...l.choices, money(l.unitPrice)].join(" · ")}</div>
+                <div className="text-xs text-muted">{[lineOptionLabels(l, " · "), money(l.unitPrice)].filter(Boolean).join(" · ")}</div>
               </div>
               <div className="flex shrink-0 items-center rounded-lg border border-line">
                 <button type="button" className="grid size-8 place-items-center" onClick={() => setQty(key, l.qty - 1)} aria-label={`Less ${l.name}`}><Minus size={13} /></button>

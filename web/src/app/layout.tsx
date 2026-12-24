@@ -14,9 +14,9 @@ export const metadata: Metadata = {
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
-const themeScript = `try{var t=localStorage.theme;if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
+const themeScript = `try{var t=localStorage.theme;if(t==="dark"||((!t||t==="system")&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
 // Runs before first paint so the Electron title bar never causes a layout shift.
-const desktopScript = `try{if(window.electronAPI)document.documentElement.dataset.desktop="electron"}catch(e){}`;
+const desktopScript = `try{if(window.electronAPI){document.documentElement.dataset.desktop="electron";window.electronAPI.setWindowBackground(document.documentElement.classList.contains("dark")?"#0f0f0f":"#fbfbfb")}}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

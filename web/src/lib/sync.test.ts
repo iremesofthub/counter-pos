@@ -1,6 +1,69 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { describe, expect, it, vi } from "vitest";
-import { retryFailedRecords, type FailedRecordStore } from "./sync";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const fake = vi.hoisted(() => {
+  type Row = Record<string, unknown>;
+  const data: Record<string, Record<string, Row>> = { stock: {}, stock_levels: {}, products: {}, orders: {}, movements: {} };
+  const outbox: { id: string; table: string; recordId: string; at: number }[] = [];
+  const failed = new Map<string, Row>();
+  const meta = new Map<string, Row>();
+  let outboxReads = 0;
+  const table = (name: string) => ({
+    async bulkGet(ids: string[]) { return ids.map((id) => data[name]?.[id]); },
+    async get(id: string) { return data[name]?.[id]; },
+  });
+  const db = {
+    meta: { async get(key: string) { return meta.get(key); } },
+    outbox: {
+      orderBy() {
+        return {
+          filter(fn: (row: (typeof outbox)[number]) => boolean) {
+            return {
+              limit(n: number) {
+                return {
+                  async toArray() {
+                    outboxReads += 1;
+                    if (outboxReads > 50) throw new Error("outbox did not drain");
+                    return [...outbox].sort((a, b) => a.at - b.at).filter(fn).slice(0, n);
+                  },
+                };
+              },
+            };
+          },
+        };
+      },
+      async bulkDelete(ids: string[]) {
+        for (const id of ids) {
+          const i = outbox.findIndex((row) => row.id === id);
+          if (i >= 0) outbox.splice(i, 1);
+        }
+      },
+    },
+    failedOutbox: {
+      async get(id: string) { return failed.get(id); },
+      async put(row: Row) { failed.set(String(row.id), row); },
+    },
+    stock: table("stock"),
+    stock_levels: table("stock_levels"),
+    products: table("products"),
+    orders: table("orders"),
+    movements: table("movements"),
+    async transaction(_mode: string, _tables: unknown, fn: () => Promise<unknown>) { return fn(); },
+  };
+  return {
+    db, data, outbox, failed, meta,
+    reset() {
+      for (const table of Object.values(data)) for (const id of Object.keys(table)) delete table[id];
+      outbox.length = 0;
+      failed.clear();
+      meta.clear();
+      outboxReads = 0;
+    },
+  };
+});
+vi.mock("./db", () => ({ db: fake.db }));
+
+import { push, retryFailedRecords, type FailedRecordStore } from "./sync";
 import type { FailedOutboxRow, OutboxRow, Product, StockMovement, Order, StockItem } from "./types";
 
 const product = (id: string): Product => ({
@@ -35,8 +98,8 @@ const movement = (id: string, ref: string): StockMovement => ({
   id,
   ref,
   stockId: "coffee",
-  location: "main",
-  delta: -1,
+  location: "shop",
+  qty: -1,
   reason: "sale",
   at: Date.now(),
 });
@@ -322,7 +385,7 @@ describe("retrying failed uploads", () => {
     serverOrders[0].cashier = "Server User";
     
     const serverMovements = [movement("m1", "o1")];
-    serverMovements[0].delta = -5;
+    serverMovements[0].qty = -5;
     
     // fresh() function from pull()
     const fresh = <T extends { id: string }>(table: string, rows: T[]) =>
@@ -340,5 +403,89 @@ describe("retrying failed uploads", () => {
     const otherOrder = order("o2");
     const freshOther = fresh("orders", [otherOrder]);
     expect(freshOther.length).toBe(1); // Not protected, would be updated
+  });
+});
+
+describe("push outbox draining", () => {
+  beforeEach(() => fake.reset());
+
+  it("clears stock, product and movement rows after a successful upload", async () => {
+    fake.data.stock.s1 = { id: "s1", name: "Water", unit: "pc", reorderLevel: 1 };
+    fake.data.stock_levels["s1:shop"] = { id: "s1:shop", businessId: "b", stockId: "s1", location: "shop", reorderLevel: 1 };
+    fake.data.products.p1 = product("p1");
+    fake.data.movements.m1 = movement("m1", "");
+    fake.outbox.push(
+      { id: "o1", table: "stock", recordId: "s1", at: 1 },
+      { id: "o2", table: "stockLevels", recordId: "s1:shop", at: 2 },
+      { id: "o3", table: "products", recordId: "p1", at: 3 },
+      { id: "o4", table: "movements", recordId: "m1", at: 4 },
+      { id: "o5", table: "stock", recordId: "missing", at: 5 },
+    );
+    const uploaded: { table: string; rows: Record<string, unknown>[] }[] = [];
+    const client = {
+      from: (table: string) => ({
+        upsert: async (rows: Record<string, unknown>[]) => {
+          uploaded.push({ table, rows });
+          return { error: null };
+        },
+        update: async () => ({ error: null }),
+      }),
+    } as unknown as SupabaseClient;
+
+    await push(client, "business-1");
+
+    expect(fake.outbox).toHaveLength(0);
+    expect(uploaded.map((u) => u.table).sort()).toEqual(["products", "stock_items", "stock_levels", "stock_movements"]);
+    expect(uploaded.find((u) => u.table === "stock_movements")?.rows[0].location).toBe("shop");
+  });
+
+  it("moves only the failing table to failedOutbox and still uploads the others", async () => {
+    fake.data.stock.s1 = { id: "s1", name: "Water", unit: "pc", reorderLevel: 1 };
+    fake.data.products.p1 = product("p1");
+    fake.data.movements.m1 = movement("m1", "");
+    fake.outbox.push(
+      { id: "o1", table: "stock", recordId: "s1", at: 1 },
+      { id: "o2", table: "products", recordId: "p1", at: 2 },
+      { id: "o3", table: "movements", recordId: "m1", at: 3 },
+    );
+    const uploaded: string[] = [];
+    const client = {
+      from: (table: string) => ({
+        upsert: async () => {
+          if (table === "stock_items") return { error: { message: "bad stock" } };
+          uploaded.push(table);
+          return { error: null };
+        },
+        update: async () => ({ error: null }),
+      }),
+    } as unknown as SupabaseClient;
+
+    await push(client, "business-1");
+
+    expect(fake.outbox).toHaveLength(0);
+    expect(uploaded.sort()).toEqual(["products", "stock_movements"]);
+    expect([...fake.failed.values()]).toEqual([
+      expect.objectContaining({ table: "stock", recordId: "s1", error: "bad stock", attempts: 1 }),
+    ]);
+  });
+
+  it("keeps an order and its movement together when the order update fails", async () => {
+    fake.data.orders.o1 = order("o1");
+    fake.data.movements.m1 = movement("m1", "o1");
+    fake.outbox.push(
+      { id: "o1", table: "orders", recordId: "o1", at: 1 },
+      { id: "m1", table: "movements", recordId: "m1", at: 2 },
+    );
+    const client = {
+      from: (table: string) => ({
+        upsert: async () => ({ error: null }),
+        update: async () => table === "orders" ? { error: { message: "update failed" } } : { error: null },
+      }),
+    } as unknown as SupabaseClient;
+
+    await push(client, "business-1");
+
+    expect(fake.outbox).toHaveLength(0);
+    expect([...fake.failed.values()].map((row) => row.table).sort()).toEqual(["movements", "orders"]);
   });
 });

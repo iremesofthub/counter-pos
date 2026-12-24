@@ -29,4 +29,10 @@ describe("database rows", () => {
     const row = movementToRow("b", { id: "m", stockId: "milk", qty: -1.5, reason: "sale", ref: "o1", at: 0, location: "shop" });
     expect(rowToMovement({ ...row, qty: "-1.5" }).qty).toBe(-1.5);
   });
+
+  it("keeps the movement's location on upload", () => {
+    const row = movementToRow("b", { id: "m", stockId: "milk", qty: -1, reason: "sale", ref: "o1", at: 0, location: "kitchen" });
+    expect(row.location).toBe("kitchen");
+    expect(rowToMovement(row).location).toBe("kitchen");
+  });
 });

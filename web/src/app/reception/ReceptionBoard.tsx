@@ -4,6 +4,7 @@ import { useSettings } from "@/lib/settings";
 import { Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { chime } from "@/lib/chime";
+import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { Order } from "@/lib/types";
 import { inStates, place } from "../kitchen/tickets";
 import { useBoard } from "../kitchen/useBoard";
@@ -24,7 +25,7 @@ function Ticket({ order, edge, number }: { order: Order; edge: string; number: s
         {order.lines.slice(0, SHOWN).map((l, i) => (
           <li key={i} className="py-0.5">
             <span className="font-semibold tabular-nums">{l.qty} ×</span> {l.name}
-            {l.choices.length > 0 && <span className="block text-sm text-muted">{l.choices.join(", ")}</span>}
+            {hasLineOptions(l) && <span className="block text-sm text-muted">{lineOptionLabels(l, ", ")}</span>}
           </li>
         ))}
         {more > 0 && <li className="py-0.5 text-muted">+ {more} more</li>}

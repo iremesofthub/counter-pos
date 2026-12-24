@@ -9,8 +9,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { money } from "@/lib/calc";
 import { db } from "@/lib/db";
 import {
-  dayKey, monthKey, previous, profitChange, profitHint, rangeFor, salesProfitCsv, salesProfitReport, takenText, weekStart,
-  type PeriodKind,
+  dayKey, menuSalesReport, monthKey, previous, profitChange, profitHint, rangeFor, salesProfitCsv, salesProfitReport,
+  takenText, weekStart, type PeriodKind,
 } from "./logic";
 
 // The period defaults are only known in the browser: the page is prerendered ahead of time.
@@ -82,6 +82,7 @@ export default function StockReportsPage() {
 
   const report = data && salesProfitReport(data.orders, data.products, data.stock, period);
   const prevReport = data && salesProfitReport(data.orders, data.products, data.stock, prev);
+  const menuSales = data && menuSalesReport(data.orders, period);
   const hasRows = (report?.rows.length ?? 0) > 0;
   const totals = report?.totals;
   const profitKnown = (report?.costedSold ?? 0) > 0;
@@ -147,6 +148,48 @@ export default function StockReportsPage() {
           ))}
         </div>
       )}
+
+      <div className="card mt-3 overflow-x-auto">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
+          <span className="text-[15px] font-semibold">Menu items sold</span>
+          <span className="text-xs text-muted">paid orders only · price is the average charged after discounts</span>
+        </div>
+        {!menuSales || menuSales.rows.length === 0 ? (
+          <div className="p-8 text-center text-muted">No menu items sold in this period.</div>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Menu Item</th>
+                <th className="text-right">Price (RWF)</th>
+                <th className="text-right">How Many Sold?</th>
+                <th className="text-right">Total Money</th>
+              </tr>
+            </thead>
+            <tbody>
+              {menuSales.rows.map((row) => (
+                <tr key={`${row.productId}|${row.options ?? ""}`} className="hover:bg-tint">
+                  <td>
+                    <div className="font-medium">{row.name}</div>
+                    {row.options && <div className="text-xs text-muted">{row.options}</div>}
+                  </td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{money(row.price)}</td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{row.sold.toLocaleString("en-US")}</td>
+                  <td className="whitespace-nowrap text-right font-semibold tabular-nums">{money(row.total)}</td>
+                </tr>
+              ))}
+              <tr className="border-t border-line font-semibold">
+                <td colSpan={2}>Total</td>
+                <td className="whitespace-nowrap text-right tabular-nums">{menuSales.totals.sold.toLocaleString("en-US")}</td>
+                <td className="whitespace-nowrap text-right tabular-nums">{money(menuSales.totals.total)}</td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+        <p className="border-t border-line px-4 py-2 text-xs text-muted">
+          Every paid menu sale is counted here, including items sold without a stock recipe. Open and voided orders are left out.
+        </p>
+      </div>
 
       <div className="card mt-3 overflow-x-auto">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">

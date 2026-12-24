@@ -35,6 +35,7 @@ export const rowToOrder = (r: Row): Order => ({
 
 export const movementToRow = (business: string, m: StockMovement): Row => ({
   business_id: business, id: m.id, stock_id: m.stockId, qty: m.qty, reason: m.reason, ref: m.ref, at: iso(m.at),
+  location: m.location ?? "shop",
   cost: m.cost ?? null, tag: m.tag ?? null, by: m.by ?? null,
 });
 

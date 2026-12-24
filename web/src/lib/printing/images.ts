@@ -1,4 +1,5 @@
 import QRCode from "qrcode";
+import { trimBounds } from "../image-bounds";
 import type { Settings } from "../settings";
 import type { ImageOp } from "./ops";
 
@@ -46,11 +47,24 @@ export async function logoImage(dataUrl: string, columns: 42 | 32): Promise<Imag
   const img = new Image();
   img.src = dataUrl;
   await img.decode();
+  const source = document.createElement("canvas");
+  source.width = img.naturalWidth;
+  source.height = img.naturalHeight;
+  const sourceCtx = source.getContext("2d");
+  if (!sourceCtx) throw new Error("No canvas");
+  sourceCtx.drawImage(img, 0, 0);
+  // Crop the empty sides first: a logo saved with wide margins still prints as large as the paper allows.
+  const ink = trimBounds(sourceCtx.getImageData(0, 0, source.width, source.height).data, source.width, source.height);
+  const pad = ink ? Math.round(Math.max(ink.w, ink.h) * 0.03) : 0;
+  const sx = ink ? Math.max(0, ink.x - pad) : 0;
+  const sy = ink ? Math.max(0, ink.y - pad) : 0;
+  const sw = ink ? Math.min(source.width - sx, ink.w + pad * 2) : source.width;
+  const sh = ink ? Math.min(source.height - sy, ink.h + pad * 2) : source.height;
   const maxW = Math.floor((DOTS[columns] * 0.6) / 8) * 8;
   const maxH = 160;
-  const k = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight, 1);
-  const w = Math.max(8, Math.ceil((img.naturalWidth * k) / 8) * 8);
-  const h = Math.max(1, Math.round(img.naturalHeight * k));
+  const k = Math.min(maxW / sw, maxH / sh, 1);
+  const w = Math.max(8, Math.ceil((sw * k) / 8) * 8);
+  const h = Math.max(1, Math.round(sh * k));
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -58,7 +72,8 @@ export async function logoImage(dataUrl: string, columns: 42 | 32): Promise<Imag
   if (!ctx) throw new Error("No canvas");
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, w, h);
-  ctx.drawImage(img, Math.floor((w - img.naturalWidth * k) / 2), 0, img.naturalWidth * k, h);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, sx, sy, sw, sh, Math.floor((w - sw * k) / 2), Math.floor((h - sh * k) / 2), sw * k, sh * k);
   return toMono(ctx.getImageData(0, 0, w, h).data, w, h);
 }
 

@@ -28,6 +28,7 @@ export const STOCK: (StockItem & { opening: number })[] = [
   { id: "cake", name: "Chocolate cake slices", unit: "pc", reorderLevel: 4, opening: 16, cost: 1200, expiryDate: inDays(3) },
   { id: "icecream", name: "Ice cream", unit: "g", reorderLevel: 1000, opening: 4000, cost: 5, expiryDate: inDays(30) },
   { id: "butter", name: "Butter", unit: "g", reorderLevel: 300, opening: 1500, cost: 8, expiryDate: inDays(14) },
+  { id: "jameson", name: "Jameson", unit: "shot", reorderLevel: 5, opening: 25, cost: 400, packName: "bottle", packSize: 25 },
 ];
 
 function product(id: string, name: string, category: string, price: number, rest: Partial<Product> = {}): Product {
@@ -60,6 +61,18 @@ const MENU: Product[] = [
   product("sandwich", "Chicken sandwich", "Main Course", 4000, { recipe: [{ stockId: "bread", qty: 2 }] }),
   product("croissant", "Croissant", "Starters", 2000, { prepared: false, recipe: [{ stockId: "croissant", qty: 1 }] }),
   product("water", "Water 500ml", "Beverages", 800, { prepared: false, recipe: [{ stockId: "water", qty: 1 }] }),
+  product("jameson", "Jameson", "Beverages", 500, {
+    options: [{
+      name: "Serve",
+      required: true,
+      pricing: "full",
+      choices: [
+        { name: "Shot", price: 500, amount: 500, recipe: [{ stockId: "jameson", qty: 1 }] },
+        { name: "Bottle", price: 10000, amount: 10000, recipe: [{ stockId: "jameson", qty: 25 }] },
+      ],
+    }],
+    recipe: [{ stockId: "jameson", qty: 1 }],
+  }),
 ];
 
 export const PRODUCTS: Product[] = MENU.map((p, sort) => ({ ...p, sort, image: `/products/${p.id}.webp` }));

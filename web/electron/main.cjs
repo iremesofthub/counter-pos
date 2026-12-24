@@ -1,13 +1,18 @@
-/* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-unused-vars */
-const { app, BrowserWindow, ipcMain, dialog, Menu } = require("electron");
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { app, BrowserWindow, ipcMain, dialog, Menu, nativeTheme } = require("electron");
 const { autoUpdater } = require("electron-updater");
+const { printRawWindows } = require("./raw-print.cjs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
 
 const FIXED_PORT = 34417;
-// Keep these in sync with the Next.js CustomTitleBar (h-[38px], bg-zinc-950/90).
-const TITLE_BAR = { height: 38, color: "#09090b", symbolColor: "#ffffff" };
+// Matches the CustomTitleBar surfaces (#0f0f0f dark, ~bg in light). Its 54px
+// height lives in globals.css as --titlebar-height; the window itself is
+// frameless so the Next.js title bar can own the drag region and draw its own
+// window controls. The renderer keeps the surface in sync with the app theme.
+const LIGHT_BACKGROUND = "#fbfbfb";
+const DARK_BACKGROUND = "#0f0f0f";
 const UPDATE_FIRST_CHECK_DELAY_MS = 4_000;
 const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
@@ -135,32 +140,68 @@ async function createWindow() {
     title: "Counter Cashier",
     width: 1440,
     height: 900,
-    backgroundColor: TITLE_BAR.color,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? DARK_BACKGROUND : LIGHT_BACKGROUND,
     icon: path.join(__dirname, "..", "assets", "counter-chef.ico"),
-    // Frameless look: the Next.js CustomTitleBar draws the header and the native
-    // Windows minimize/maximize/close buttons blend into it via Window Controls Overlay.
-    titleBarStyle: "hidden",
-    titleBarOverlay: {
-      color: TITLE_BAR.color,
-      symbolColor: TITLE_BAR.symbolColor,
-      height: TITLE_BAR.height,
-    },
+    // Frameless: the Next.js CustomTitleBar draws the header and its own
+    // minimize / maximize / close buttons (see the window:* IPC handlers).
+    // thickFrame stays on (the default) so edges still resize and cast a shadow.
+    frame: false,
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false },
   });
   mainWindow.setMenu(null);
+  mainWindow.on("maximize", () => sendToRenderer("window:maximized", true));
+  mainWindow.on("unmaximize", () => sendToRenderer("window:maximized", false));
   await mainWindow.loadURL(url);
 }
 
 function registerIpcHandlers() {
-  // Electron prints through the installed Windows queue. It intentionally never exposes Node to the web UI.
-  ipcMain.handle("receipt:print", async (_event, _bytes) => {
+  // Electron prints through an explicitly chosen installed Windows queue. It intentionally
+  // never exposes Node to the web UI, and never guesses from the default printer or status.
+  ipcMain.handle("printers:list", async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return [];
     const printers = await mainWindow.webContents.getPrintersAsync();
-    const printer = printers.find((p) => !p.isDefault && p.status === 0) || printers.find((p) => p.isDefault);
-    if (!printer) throw new Error("No Windows receipt-printer queue is available. Install the CH-POS80 driver first.");
-    throw new Error(`Raw ESC/POS printing requires a CH-POS80 Windows queue. Found: ${printer.name}`);
+    const names = printers
+      .map((printer) => printer.name)
+      .filter((name) => typeof name === "string" && name.trim().length > 0);
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b));
   });
 
-  ipcMain.handle("app:get-version", () => app.getVersion());
+  ipcMain.handle("receipt:print", async (_event, payload) => {
+    const printerName = payload && typeof payload.printerName === "string" ? payload.printerName.trim() : "";
+    if (!printerName) throw new Error("Choose a Windows printer in Settings before printing receipts.");
+    if (!payload || (!Array.isArray(payload.bytes) && !(payload.bytes instanceof Uint8Array))) {
+      throw new Error("The receipt has no printable data.");
+    }
+    await printRawWindows(printerName, payload.bytes);
+  });
+
+  ipcMain.handle("window:minimize", () => mainWindow?.minimize());
+
+  ipcMain.handle("window:toggle-maximize", () => {
+    if (!mainWindow) return false;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+    return mainWindow.isMaximized();
+  });
+
+  ipcMain.handle("window:close", () => mainWindow?.close());
+
+  ipcMain.handle("window:is-maximized", () => Boolean(mainWindow?.isMaximized()));
+
+  ipcMain.handle("window:set-background", (_event, color) => {
+    if (color !== LIGHT_BACKGROUND && color !== DARK_BACKGROUND) return;
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(color);
+  });
+
+  ipcMain.handle("app:get-version", () => {
+    if (app.isPackaged) return app.getVersion();
+    // Dev runs `electron electron/main.cjs`, where app.getVersion() reports Electron's version.
+    try {
+      return require("../package.json").version;
+    } catch {
+      return app.getVersion();
+    }
+  });
 
   ipcMain.handle("update:start", async () => {
     if (isDev) return;

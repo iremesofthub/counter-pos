@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import { money } from "@/lib/calc";
+import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { GuestOrder, OrderState } from "./api";
 
 const STEPS = [["sent", "Sent"], ["received", "Received"], ["preparing", "Preparing"], ["ready", "Ready"], ["served", "Served"]] as const;
@@ -42,7 +43,7 @@ export function Orders({ orders, payFirst }: { orders: GuestOrder[]; payFirst: b
               </ol>
             )}
             <ul className="text-muted">
-              {o.lines.map((l, i) => <li key={i}>{l.qty}× {l.name}{l.choices.length > 0 && ` (${l.choices.join(", ")})`}</li>)}
+              {o.lines.map((l, i) => <li key={i}>{l.qty}× {l.name}{hasLineOptions(l) && ` (${lineOptionLabels(l, ", ")})`}</li>)}
               {o.note && <li>Note: {o.note}</li>}
             </ul>
             <div className="flex justify-between font-semibold">

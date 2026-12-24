@@ -1,7 +1,7 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowDownUp, ArrowDown, ArrowUp, Building, ChevronLeft, ChevronRight, Coins, Download, Package, PackageX, Plus, TriangleAlert } from "lucide-react";
+import { ArrowDownUp, ArrowDown, ArrowUp, Building, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Coins, Download, Package, PackageX, Plus, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -20,7 +20,7 @@ import { ItemDialog } from "./ItemDialog";
 import { ItemMenu } from "./ItemMenu";
 import { ProductForm } from "../menu/ProductForm";
 import { TransferDialog } from "./TransferDialog";
-import { beforeQty, daysUntil, expiryLevel, level, movementReference, qtyText, round, sortRows, stockCsv, usageCutoff, usedInWindow, type ChangeKind, type Row, type SortKey } from "./logic";
+import { amountText, beforeQty, daysUntil, expiryLevel, level, movementReference, qtyText, round, sortRows, stockCsv, usageCutoff, usedInWindow, type ChangeKind, type Row, type SortKey } from "./logic";
 
 const FILTERS = [["all", "All items"], ["attention", "Needs attention"], ["ok", "In stock"], ["out", "Out of stock"], ["low", "Low stock"], ["expiring", "Expiring"], ["expired", "Expired"]] as const;
 const COLUMNS: [SortKey, string][] = [["name", "Product"], ["unit", "Unit"], ["before", "Before"], ["used", "Used/Sold"], ["left", "Left"], ["reorderLevel", "Reorder point"], ["state", "Status"]];
@@ -87,6 +87,7 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
   const [page, setPage] = useState(0);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [statistics, setStatistics] = useState(true);
+  const [showHistory, setShowHistory] = useState(true);
   const [error, setError] = useState("");
   const [view, setView] = useView("stock", "list");
 
@@ -372,7 +373,7 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
                       <td className="whitespace-nowrap">{r.unit}</td>
                       <td className="whitespace-nowrap tabular-nums">{qtyText(r.before)}</td>
                       <td className="whitespace-nowrap tabular-nums">{qtyText(r.used)}</td>
-                      <td className="whitespace-nowrap font-semibold tabular-nums">{qtyText(r.left)}</td>
+                      <td className="whitespace-nowrap font-semibold tabular-nums">{r.item.packSize ? amountText(r.left, r.item) : qtyText(r.left)}</td>
                       <td className="whitespace-nowrap tabular-nums">{qtyText(r.reorderLevel)}</td>
                       <td><Badge state={r.state} /></td>
                       <td className="text-right" onClick={(e) => e.stopPropagation()}><ItemMenu name={r.name} actions={actions(r.item)} /></td>
@@ -393,7 +394,7 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
                     <Link href={`/stock/${r.id}`} className="hover:underline">{r.name}</Link>
                     <ExpiryBadge state={expState(r)} days={daysUntil(r.expiry, now)} />
                   </div>
-                  <div className="text-lg font-semibold tabular-nums">{qtyText(r.left)} <span className="text-sm font-medium text-muted">{r.unit}</span></div>
+                  <div className="text-lg font-semibold tabular-nums">{r.item.packSize ? amountText(r.left, r.item) : qtyText(r.left)}</div>
                   <div className="mb-2 text-xs text-muted">Before {qtyText(r.before)} · Used/Sold {qtyText(r.used)} · Reorder point {qtyText(r.reorderLevel)}</div>
                   <Badge state={r.state} />
                 </article>
@@ -413,22 +414,30 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
           </div>
         </div>
 
-        <div className="card mt-4 overflow-x-auto">
-          <div className="border-b border-line px-4 py-3 text-[15px] font-semibold">Recent Changes</div>
-          <table className="table">
-            <thead><tr>{["Date & time", "Stock item", "Qty changed", "Reason", "Reference / note"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-            <tbody>
-              {history.map((m) => (
-                <tr key={m.id}>
-                  <td className="whitespace-nowrap">{new Date(m.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</td>
-                  <td>{byId.get(m.stockId)?.name ?? m.stockId}</td>
-                  <td className={`whitespace-nowrap font-semibold ${m.qty > 0 ? "text-ok" : "text-bad"}`}>{m.qty > 0 && "+"}{m.qty.toLocaleString("en-US")} {byId.get(m.stockId)?.unit}</td>
-                  <td className="capitalize">{m.reason}</td>
-                  <td>{movementReference(m, ordersById)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="card mt-4">
+          <button type="button" className="flex w-full items-center justify-between rounded-t-lg px-4 py-3 text-left text-[15px] font-semibold hover:bg-tint"
+            aria-expanded={showHistory} aria-controls="stock-recent-changes" onClick={() => setShowHistory((visible) => !visible)}>
+            Recent Changes
+            {showHistory ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+          </button>
+          {showHistory && (
+            <div id="stock-recent-changes" className="overflow-x-auto border-t border-line">
+              <table className="table">
+                <thead><tr>{["Date & time", "Stock item", "Qty changed", "Reason", "Reference / note"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+                <tbody>
+                  {history.map((m) => (
+                    <tr key={m.id}>
+                      <td className="whitespace-nowrap">{new Date(m.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</td>
+                      <td>{byId.get(m.stockId)?.name ?? m.stockId}</td>
+                      <td className={`whitespace-nowrap font-semibold ${m.qty > 0 ? "text-ok" : "text-bad"}`}>{m.qty > 0 && "+"}{m.qty.toLocaleString("en-US")} {byId.get(m.stockId)?.unit}</td>
+                      <td className="capitalize">{m.reason}</td>
+                      <td>{movementReference(m, ordersById)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {open?.type === "change" && open.item && <ChangeDialog kind={open.kind} item={open.item} location={location} onClose={close} />}

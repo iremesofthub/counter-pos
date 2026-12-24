@@ -1,11 +1,14 @@
-import type { CartLine, Product, StockItem, StockMovement } from "./types";
+import type { CartLine, Choice, Ingredient, Product, StockItem, StockMovement } from "./types";
 
 export function cartTotal(lines: CartLine[]): number {
   return lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
 }
 
-export function lineKey(line: Pick<CartLine, "productId" | "choices">): string {
-  return `${line.productId}|${line.choices.join(",")}`;
+export function lineKey(line: Pick<CartLine, "productId" | "choices" | "selected">): string {
+  const pick = line.selected?.length
+    ? line.selected.map((choice) => `${choice.group}:${choice.name}:${choice.amount}`).join(",")
+    : line.choices.join(",");
+  return `${line.productId}|${pick}`;
 }
 
 export function addLine(lines: CartLine[], line: CartLine): CartLine[] {
@@ -14,16 +17,75 @@ export function addLine(lines: CartLine[], line: CartLine): CartLine[] {
   return lines.map((l) => (lineKey(l) === key ? { ...l, qty: l.qty + line.qty } : l));
 }
 
+/** The recipe one sale of a line uses: a selected choice's own recipe replaces the product recipe.
+ * When several chosen choices each carry a recipe, their ingredients are merged by stock item. */
+export function lineRecipe(line: Pick<CartLine, "productId" | "selected">, products: Product[]): Ingredient[] {
+  const product = products.find((p) => p.id === line.productId);
+  if (!product) return [];
+
+  const choiceRecipes: Ingredient[] = [];
+  let anyChoiceRecipe = false;
+  for (const sel of line.selected ?? []) {
+    const group = product.options.find((g) => g.name === sel.group);
+    const choice = group?.choices.find((c) => c.name === sel.name) as Choice | undefined;
+    if (choice?.recipe?.length) {
+      anyChoiceRecipe = true;
+      choiceRecipes.push(...choice.recipe);
+    }
+  }
+
+  if (anyChoiceRecipe) {
+    const merged = new Map<string, number>();
+    for (const ing of choiceRecipes) {
+      merged.set(ing.stockId, (merged.get(ing.stockId) ?? 0) + ing.qty);
+    }
+    return [...merged.entries()].map(([stockId, qty]) => ({ stockId, qty }));
+  }
+
+  return product.recipe;
+}
+
 /** Total stock used by a cart, one entry per stock item. */
 export function stockUsage(lines: CartLine[], products: Product[]): Map<string, number> {
   const usage = new Map<string, number>();
   for (const line of lines) {
-    const product = products.find((p) => p.id === line.productId);
-    for (const ing of product?.recipe ?? []) {
+    for (const ing of lineRecipe(line, products)) {
       usage.set(ing.stockId, (usage.get(ing.stockId) ?? 0) + ing.qty * line.qty);
     }
   }
   return usage;
+}
+
+/** What one unit of a single choice needs, for availability checks. */
+export function choiceNeed(product: Product, groupName: string, choiceName: string): Ingredient[] | null {
+  const group = product.options.find((g) => g.name === groupName);
+  const choice = group?.choices.find((c) => c.name === choiceName) as Choice | undefined;
+  if (choice?.recipe?.length) return choice.recipe;
+  return product.recipe.length ? product.recipe : null;
+}
+
+/** Checks the whole cart at once: returns the first stock item that cannot cover total demand.
+ * `onHand` is the current quantity on hand per stock item (e.g. from `onHand(movements)`). */
+export type StockShortage = { stockId: string; name: string; need: number; have: number };
+
+export function cartStockCheck(
+  lines: CartLine[],
+  products: Product[],
+  stock: StockItem[],
+  onHand: Map<string, number>,
+): { ok: true } | { ok: false; shortage: StockShortage } {
+  const usage = stockUsage(lines, products);
+  const byId = new Map(stock.map((s) => [s.id, s]));
+  for (const [stockId, need] of usage) {
+    const have = onHand.get(stockId) ?? 0;
+    if (have < need) {
+      return {
+        ok: false,
+        shortage: { stockId, name: byId.get(stockId)?.name ?? stockId, need, have },
+      };
+    }
+  }
+  return { ok: true };
 }
 
 export function onHand(movements: StockMovement[]): Map<string, number> {

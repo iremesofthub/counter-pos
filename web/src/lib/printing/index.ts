@@ -4,7 +4,7 @@ import type { Order } from "../types";
 import { ERROR_KEY, loadPrinter, type PrinterConfig, type Slot } from "./config";
 import { receiptImages } from "./images";
 import { eposXml, escpos, starXml } from "./encoders";
-import { desktopPrint } from "./desktop";
+import { desktopPrint, hasDesktopBridge, resolveWindowsPrinterName } from "./desktop";
 import { normalizeReceiptTemplate } from "../receipt-templates";
 import { receiptOps, receiptQrText, testOps, type Op } from "./ops";
 import { kitchenOps } from "./ops";
@@ -14,9 +14,13 @@ export { PrintError } from "./transports";
 
 /** Sends operations to the printer the device is set up with. Throws a PrintError the owner can read. */
 export async function sendOps(config: PrinterConfig, ops: Op[]): Promise<void> {
-  // The packaged cashier delegates to Electron first. This avoids WebUSB's driver lock on Windows.
   const nativeBytes = escpos(ops) as Uint8Array<ArrayBuffer>;
-  if (await desktopPrint(nativeBytes)) return;
+  if (config.kind === "windows") {
+    if (!hasDesktopBridge()) throw new Error("Windows printer printing is only available in the Counter Cashier desktop app.");
+    const printerName = await resolveWindowsPrinterName(config.printerName);
+    await desktopPrint(printerName, nativeBytes);
+    return;
+  }
   switch (config.kind) {
     case "epson": return sendEpson(config.address, eposXml(ops));
     case "star": return sendStar(config.address, starXml(ops));

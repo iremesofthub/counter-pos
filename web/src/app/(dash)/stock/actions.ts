@@ -4,7 +4,7 @@ import { servedBy } from "@/lib/staff";
 import type { StockItem, StockMovement, WastageTag } from "@/lib/types";
 import { stockLevelId } from "@/lib/types";
 import { deletedStockKey } from "@/lib/tombstones";
-import { linkedProduct, stockMenuProduct, uniqueProduct } from "../menu/logic";
+import { linkedProduct, stockMenuDraft, stockMenuProduct, uniqueProduct, updateStockMenuProduct, type StockMenuInput } from "../menu/logic";
 import { movementQty, round, type ChangeKind } from "./logic";
 
 /** Who is acting on this device right now — the same name the receipt prints. */
@@ -75,38 +75,42 @@ export async function recordChange(
   });
 }
 
-export type SellOnMenu = { sellingPrice: number; category: string };
+export type SellOnMenu = StockMenuInput;
 
-/** Creates or renames a stock item. A new item may start with an opening quantity and a menu product.
- * `location` defaults to 'shop'. A level row is created for the item at that location. */
+/** Creates or edits a stock item. A new item may start with an opening quantity and a menu product.
+ * For an existing item, `opening` is the quantity it should have at `location`; a difference is
+ * recorded as a correction so the ledger stays accurate. `location` defaults to 'shop'. */
 export function saveItem(
   input: Omit<StockItem, "id"> & { id?: string },
-  opening = 0, menu?: SellOnMenu, location: "shop" | "kitchen" = "shop",
+  opening?: number, menu?: SellOnMenu, location: "shop" | "kitchen" = "shop",
 ) {
   const name = input.name.trim();
   const unit = input.unit.trim();
   if (!name || !unit) throw new Error("Product and unit are required.");
-  if (![input.reorderLevel, opening].every((n) => Number.isFinite(n) && n >= 0)) throw new Error("Quantities must be 0 or more.");
+  if (!Number.isFinite(input.reorderLevel) || input.reorderLevel < 0) throw new Error("Quantities must be 0 or more.");
+  if (opening !== undefined && !Number.isFinite(opening)) throw new Error("Quantities must be numbers.");
+  if (!input.id && (opening ?? 0) < 0) throw new Error("Opening stock must be 0 or more.");
   if (input.cost !== undefined && (!Number.isFinite(input.cost) || input.cost < 0)) throw new Error("Cost must be 0 or more.");
-  if (menu) {
-    if (!Number.isInteger(menu.sellingPrice) || menu.sellingPrice <= 0) throw new Error("Selling price must be a whole number above 0.");
-    if (!menu.category.trim()) throw new Error("Choose a menu category.");
-  }
 
   return db.transaction("rw", [db.stock, db.stock_levels, db.movements, db.outbox, db.products, db.meta], async () => {
-    const twin = (await db.stock.toArray()).find((s) => s.id !== input.id && s.name.toLowerCase() === name.toLowerCase());
+    const all = await db.stock.toArray();
+    const twin = all.find((s) => s.id !== input.id && s.name.toLowerCase() === name.toLowerCase());
     if (twin) throw new Error(`“${twin.name}” already exists.`);
+    const prior = input.id ? all.find((s) => s.id === input.id) : undefined;
     const id = input.id ?? crypto.randomUUID();
     const packSize = input.packSize && input.packSize > 0 ? round(input.packSize) : undefined;
     const saved: StockItem = {
-      id, name, unit, reorderLevel: input.reorderLevel, image: input.image,
+      id, name, unit,
+      // A location has its own reorder point; keep the shop's legacy fallback when editing the kitchen.
+      reorderLevel: location === "shop" ? input.reorderLevel : prior?.reorderLevel ?? input.reorderLevel,
+      image: input.image,
       packSize, packName: packSize ? input.packName?.trim() || "Pack" : undefined,
       ...(input.cost !== undefined && { cost: round(input.cost) }),
       ...(input.expiryDate?.trim() && { expiryDate: input.expiryDate.trim() }),
     };
     await db.stock.put(saved);
     await db.outbox.add({ id: crypto.randomUUID(), table: "stock", recordId: id, at: Date.now() });
-    // One level row per item per location; the new item belongs to the selected location.
+    // One level row per item per location; its reorder point belongs to the location being edited.
     const levelId = stockLevelId(id, location);
     const existingLevel = await db.stock_levels.get(levelId);
     if (!existingLevel) {
@@ -115,17 +119,44 @@ export function saveItem(
         stockId: id, location, reorderLevel: input.reorderLevel,
       });
       await db.outbox.add({ id: crypto.randomUUID(), table: "stockLevels", recordId: levelId, at: Date.now() });
+    } else if (existingLevel.reorderLevel !== input.reorderLevel) {
+      await db.stock_levels.put({ ...existingLevel, reorderLevel: input.reorderLevel });
+      await db.outbox.add({ id: crypto.randomUUID(), table: "stockLevels", recordId: levelId, at: Date.now() });
     }
     if (menu) {
       const existing = await db.products.toArray();
       const linked = linkedProduct(id, existing);
-      if (linked) throw new Error(`This item is already on the menu as “${linked.name}”.`);
-      const product = stockMenuProduct(saved, menu.sellingPrice, menu.category);
+      let product;
+      if (linked) {
+        if (!stockMenuDraft(linked).editable) {
+          throw new Error(`“${linked.name}” has several option groups. Edit it from the Menu page.`);
+        }
+        product = updateStockMenuProduct(linked, saved, menu);
+      } else {
+        product = stockMenuProduct(saved, menu);
+      }
       uniqueProduct(product, existing);
       await db.products.put(product);
       await db.outbox.add({ id: crypto.randomUUID(), table: "products", recordId: product.id, at: Date.now() });
+    } else {
+      // A locked linked product is not updated here, but a missing menu photo can still be filled from stock.
+      const linked = linkedProduct(id, await db.products.toArray());
+      if (linked && !linked.image && saved.image) {
+        await db.products.put({ ...linked, image: saved.image });
+        await db.outbox.add({ id: crypto.randomUUID(), table: "products", recordId: linked.id, at: Date.now() });
+      }
     }
-    if (!input.id && opening > 0) await addMovement(id, round(opening), "opening", "", { by: await actorName(), location });
+    const by = await actorName();
+    if (!input.id) {
+      if ((opening ?? 0) > 0) await addMovement(id, round(opening ?? 0), "opening", "", { by, location });
+    } else if (opening !== undefined) {
+      const movements = await db.movements.where("stockId").equals(id).toArray();
+      const current = round(movements
+        .filter((m) => (m.location ?? "shop") === location)
+        .reduce((sum, m) => sum + m.qty, 0));
+      const delta = round(opening - current);
+      if (delta !== 0) await addMovement(id, delta, "correction", "Stock edit", { by, location });
+    }
   });
 }
 

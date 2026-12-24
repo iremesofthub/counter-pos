@@ -1,7 +1,23 @@
 import type { BusinessType } from "./features";
 
-export type Choice = { name: string; price: number };
-export type OptionGroup = { name: string; required: boolean; choices: Choice[] };
+export type Choice = {
+  name: string;
+  /** Extra added to the product price, or the difference from the group's lowest amount. */
+  price: number;
+  /** Full amount charged when this choice is picked from a full-price group. */
+  amount?: number;
+  /** Recipe for this choice, replacing the product recipe when this choice is sold. */
+  recipe?: Ingredient[];
+};
+export type OptionGroup = {
+  name: string;
+  required: boolean;
+  choices: Choice[];
+  /** "full": selected choices charge their own amount; absent or "extra": choices add price to the product. */
+  pricing?: "full" | "extra";
+};
+/** The label and amount of one option chosen for a sale. */
+export type SelectedChoice = { group: string; name: string; amount: number };
 /** How much of a stock item one sale of a product uses. */
 export type Ingredient = { stockId: string; qty: number };
 
@@ -64,6 +80,8 @@ export type CartLine = {
   unitPrice: number;
   qty: number;
   choices: string[];
+  /** The chosen option labels and amounts, kept on the sale for tickets and reports. */
+  selected?: SelectedChoice[];
   /** Cost per unit recorded when the sale was made; absent when any ingredient cost was missing. */
   unitCost?: number;
   /** Recipe quantities per unit recorded when the sale was made. */

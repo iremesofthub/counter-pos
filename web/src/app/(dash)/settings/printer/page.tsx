@@ -4,13 +4,13 @@ import { ChefHat, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { db } from "@/lib/db";
-import { cleanAddress, DEFAULT_PRINTER, ERROR_KEY, KIND_LABEL, loadPrinter, savePrinter, type PrinterConfig, type PrinterKind, type Slot } from "@/lib/printing/config";
+import { cleanAddress, ERROR_KEY, KIND_LABEL, loadPrinter, preselectPrinterName, savePrinter, type PrinterConfig, type PrinterKind, type Slot, defaultPrinter, isDesktopApp } from "@/lib/printing/config";
+import { listDesktopPrinters } from "@/lib/printing/desktop";
 import { pair, printTest } from "@/lib/printing";
 import { RECEIPT_TEMPLATES, type ReceiptTemplate } from "@/lib/receipt-templates";
 import { supports } from "@/lib/printing/transports";
 import { loadSettings } from "@/lib/settings";
 
-const KINDS = Object.keys(KIND_LABEL) as PrinterKind[];
 const DIRECT = ["usb", "serial", "bluetooth"] as const;
 
 const COPY = {
@@ -20,15 +20,49 @@ const COPY = {
 
 function PrinterForm({ slot }: { slot: Slot }) {
   const copy = COPY[slot];
-  const [form, setForm] = useState<PrinterConfig>(DEFAULT_PRINTER);
+  const [form, setForm] = useState<PrinterConfig>(() => defaultPrinter(slot, false));
+  const [desktop, setDesktop] = useState(false);
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string }>();
   const [lastError, setLastError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [windowsPrinters, setWindowsPrinters] = useState<string[]>([]);
+  const [printersError, setPrintersError] = useState("");
+
+  // The Windows queue kind is offered for receipts in the desktop app only.
+  // It is detected after mounting so server and client render the same options.
+  const kinds = (Object.keys(KIND_LABEL) as PrinterKind[]).filter((kind) => kind !== "windows" || (desktop && slot === "receipt"));
 
   useEffect(() => {
-    loadPrinter(slot).then((p) => { setForm(p); setReady(true); });
-    db.meta.get(ERROR_KEY[slot]).then((r) => setLastError(r ? String(r.value) : ""));
+    let alive = true;
+    (async () => {
+      const inDesktop = isDesktopApp();
+      let next = await loadPrinter(slot);
+      if (!alive) return;
+      setDesktop(inDesktop);
+      if (inDesktop && slot === "receipt") {
+        try {
+          const names = await listDesktopPrinters();
+          if (!alive) return;
+          setWindowsPrinters(names);
+          if (next.kind === "windows") {
+            next = { ...next, columns: 42, printerName: preselectPrinterName(names, next.printerName) };
+          }
+        } catch (e) {
+          if (alive) setPrintersError(`Could not list installed printers: ${(e as Error).message || e}`);
+        }
+      }
+      if (!alive) return;
+      setForm(next);
+      setReady(true);
+      const row = await db.meta.get(ERROR_KEY[slot]).catch(() => undefined);
+      if (alive) setLastError(row ? String(row.value) : "");
+    })().catch((e) => {
+      if (!alive) return;
+      setMessage({ ok: false, text: (e as Error).message || "Could not load the printer settings." });
+      setReady(true);
+    });
+    return () => { alive = false; };
   }, [slot]);
 
   const set = <K extends keyof PrinterConfig>(key: K, value: PrinterConfig[K]) => {
@@ -41,12 +75,34 @@ function PrinterForm({ slot }: { slot: Slot }) {
   const unsupported = direct && !supports[form.kind as (typeof DIRECT)[number]]();
   const noAddress = "Type the printer's network address, like 192.168.1.50.";
 
+  async function refreshPrinters() {
+    setPrintersError("");
+    try {
+      const names = await listDesktopPrinters();
+      setWindowsPrinters(names);
+      setForm((f) => (f.kind === "windows" && !f.printerName.trim()
+        ? { ...f, columns: 42, printerName: preselectPrinterName(names, "") }
+        : f));
+    } catch (e) {
+      setPrintersError(`Could not list installed printers: ${(e as Error).message || e}`);
+    }
+  }
+
   async function save(next = form) {
     if (network && !cleanAddress(next.address)) {
       setMessage({ ok: false, text: noAddress });
       return false;
     }
-    await savePrinter({ ...next, address: network ? cleanAddress(next.address)! : next.address }, slot);
+    if (next.kind === "windows" && !next.printerName.trim()) {
+      setMessage({ ok: false, text: "Choose an installed Windows printer." });
+      return false;
+    }
+    await savePrinter({
+      ...next,
+      printerName: next.printerName.trim(),
+      columns: next.kind === "windows" ? 42 : next.columns,
+      address: network ? cleanAddress(next.address)! : next.address,
+    }, slot);
     return true;
   }
 
@@ -61,6 +117,11 @@ function PrinterForm({ slot }: { slot: Slot }) {
     setBusy(false);
   }
 
+  const selectedPrinter = form.printerName.trim();
+  const printerOptions = selectedPrinter && !windowsPrinters.includes(selectedPrinter)
+    ? [selectedPrinter, ...windowsPrinters]
+    : windowsPrinters;
+
   return (
     <form className="card space-y-4 p-4" onSubmit={async (e) => { e.preventDefault(); if (await save()) setMessage({ ok: true, text: copy.saved }); }}>
       <h2 className="flex items-center gap-2 text-[15px] font-semibold">
@@ -69,10 +130,45 @@ function PrinterForm({ slot }: { slot: Slot }) {
 
       <label className="block space-y-1">
         <span className="font-medium">Connection</span>
-        <select className="field" value={form.kind} disabled={!ready} onChange={(e) => set("kind", e.target.value as PrinterKind)}>
-          {KINDS.map((k) => <option key={k} value={k}>{k === "browser" ? copy.off : KIND_LABEL[k]}</option>)}
+        <select
+          className="field"
+          value={form.kind}
+          disabled={!ready}
+          onChange={(e) => {
+            const kind = e.target.value as PrinterKind;
+            setForm((f) => ({
+              ...f,
+              kind,
+              ...(kind === "windows" ? { columns: 42 as const, printerName: preselectPrinterName(windowsPrinters, f.printerName) } : {}),
+            }));
+            setMessage(undefined);
+          }}
+        >
+          {kinds.map((k) => <option key={k} value={k}>{k === "browser" ? copy.off : KIND_LABEL[k]}</option>)}
         </select>
       </label>
+
+      {form.kind === "windows" && (
+        <div className="block space-y-1">
+          <label className="block space-y-1">
+            <span className="font-medium">Windows printer</span>
+            <div className="flex flex-wrap gap-2">
+              <select className="field min-w-0 flex-1" value={form.printerName} disabled={!ready} onChange={(e) => set("printerName", e.target.value)}>
+                {!selectedPrinter && <option value="">Choose an installed printer…</option>}
+                {printerOptions.map((name) => (
+                  <option key={name} value={name}>{name}{windowsPrinters.includes(name) ? "" : " (not installed)"}</option>
+                ))}
+              </select>
+              <button type="button" className="btn" disabled={!ready || busy} onClick={() => { void refreshPrinters(); }}>Refresh</button>
+            </div>
+          </label>
+          {printersError && <span role="alert" className="block text-sm text-bad">{printersError}</span>}
+          {!printersError && ready && windowsPrinters.length === 0 && (
+            <span role="alert" className="block text-sm text-bad">No Windows printers are installed. Install the printer driver, then press Refresh.</span>
+          )}
+          <span className="block text-sm text-muted">Sends raw ESC/POS straight to this installed Windows queue without a print dialog. Uses 80 mm paper (42 columns).</span>
+        </div>
+      )}
 
       {slot === "receipt" && (
         <label className="block space-y-1">
@@ -113,9 +209,9 @@ function PrinterForm({ slot }: { slot: Slot }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1">
             <span className="font-medium">Paper</span>
-            <select className="field" value={form.columns} onChange={(e) => set("columns", Number(e.target.value) as 42 | 32)}>
-              <option value={42}>80 mm</option>
-              <option value={32}>58 mm</option>
+            <select className="field" value={form.columns} disabled={form.kind === "windows"} onChange={(e) => set("columns", Number(e.target.value) as 42 | 32)}>
+              <option value={42}>80 mm (42 columns)</option>
+              <option value={32}>58 mm (32 columns)</option>
             </select>
           </label>
           <div className="space-y-2 pt-6">
@@ -135,7 +231,7 @@ function PrinterForm({ slot }: { slot: Slot }) {
         {form.kind !== "browser" && (
           <button type="button" className="btn" disabled={busy || unsupported} onClick={() => run(async () => {
             if (!(await save())) throw new Error(noAddress);
-            await printTest({ ...form, address: cleanAddress(form.address) ?? form.address }, (await loadSettings()).name);
+            await printTest({ ...form, printerName: form.printerName.trim(), columns: form.kind === "windows" ? 42 : form.columns, address: cleanAddress(form.address) ?? form.address }, (await loadSettings()).name);
             await db.meta.delete(ERROR_KEY[slot]);
             setLastError("");
             return "Sent. A test page should be coming out of the printer.";
@@ -157,11 +253,12 @@ export default function PrinterPage() {
         </div>
         <aside className="card space-y-2 p-4 text-sm">
           <h2 className="text-[15px] font-semibold">Good to know</h2>
+          <p><strong>Desktop receipts:</strong> choose <strong>Windows printer</strong> and the installed queue (for example POS-80-Series). Receipts print silently on this device. If the printer cannot be reached, the cashier sees a <strong>Retry</strong> message and the sale stays saved.</p>
+          <p><strong>Browser print</strong> is for the web version or when you explicitly want the browser print dialog. A4 table QR pages always use the browser print dialog.</p>
           <p><strong>Epson ePOS and Star WebPRNT</strong> printers need to be on the same network as this device, with their network service switched on in the printer&apos;s own settings page.</p>
           <p><strong>USB:</strong> on Windows the printer&apos;s own driver blocks direct USB. If Connect fails to print, choose the COM port option.</p>
           <p><strong>Bluetooth:</strong> pair again here if the printer stops answering after the page is reloaded.</p>
-          <p><strong>Kitchen printer:</strong> set it up on the device that sits by the kitchen printer (the till or a tablet, kept open on the app). Every new order it sees, from a till sale or a table order the waiter accepted, prints by itself: items large, no prices. Nobody in the kitchen touches anything. Any ticket can be printed again from the Kitchen screen.</p>
-          <p>If the receipt printer cannot be reached, the normal browser print window opens instead, so the customer is never left without a receipt.</p>
+          <p><strong>Kitchen printer:</strong> off by default. Only the client&apos;s receipt prints unless a kitchen printer is explicitly set up on the device by the kitchen printer. Every new order it sees, from a till sale or a table order the waiter accepted, prints by itself: items large, no prices. Any ticket can be printed again from the Kitchen screen.</p>
         </aside>
       </div>
     </>

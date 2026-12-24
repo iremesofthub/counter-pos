@@ -2,49 +2,30 @@
 
 import { ChevronDown, ChevronUp, CreditCard, LogOut, Moon, Settings, SlidersHorizontal, Sun, User, Users, ArrowLeftRight, Zap } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/lib/account";
+import { useTheme } from "@/lib/theme";
 import { usePlan } from "@/lib/config";
 import { canOpen, ROLE_LABEL } from "@/lib/roles";
 import { useSettings } from "@/lib/settings";
 import { lock } from "@/lib/staff";
-import { useAccount, useCurrent } from "./useMe";
+import { useCurrent } from "./useMe";
 
-const THEMES = [
+const THEME_OPTIONS = [
   { value: "light", label: "Light theme", icon: Sun },
   { value: "dark", label: "Dark theme", icon: Moon },
   { value: "system", label: "Same as this device", icon: SlidersHorizontal },
 ] as const;
-
-type Theme = (typeof THEMES)[number]["value"];
-
-/** The root element's class changes whenever the theme does, also from another theme button. */
-function watchTheme(notify: () => void) {
-  const observer = new MutationObserver(notify);
-  observer.observe(document.documentElement, { attributeFilter: ["class"] });
-  return () => observer.disconnect();
-}
-
-function chooseTheme(theme: Theme) {
-  if (theme === "system") localStorage.removeItem("theme");
-  else localStorage.theme = theme;
-  const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.classList.toggle("dark", dark);
-}
 
 const row = "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-medium hover:bg-tint";
 
 /** The signed-in person in the top bar, and the menu under their picture. */
 export function ProfileMenu() {
   const me = useCurrent();
-  const account = useAccount();
   const plan = usePlan();
   const { branch } = useSettings();
   const [open, setOpen] = useState(false);
-  // "system" picked while the device already matches leaves the class alone, so the choice is also kept here.
-  const [, setPicked] = useState<Theme>();
-  const stored = useSyncExternalStore(watchTheme, () => localStorage.getItem("theme"), () => null);
-  const theme: Theme = stored === "light" || stored === "dark" ? stored : "system";
+  const [theme, chooseTheme] = useTheme(me?.userId ?? "");
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -98,20 +79,19 @@ export function ProfileMenu() {
           <div className="my-1 flex items-center justify-between border-y border-line px-3 py-2.5 font-medium">
             Theme
             <div className="flex gap-0.5 rounded-lg bg-tint p-0.5">
-              {THEMES.map(({ value, label, icon: Icon }) => (
+              {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
                 <button key={value} type="button" aria-label={label} title={label} aria-pressed={theme === value}
                   className={`rounded-md p-1.5 ${theme === value ? "bg-surface shadow-sm" : "text-muted"}`}
-                  onClick={() => { chooseTheme(value); setPicked(value); }}>
+                  onClick={() => chooseTheme(value)}>
                   <Icon size={16} />
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Someone who only borrowed the till with a PIN cannot sign it out. */}
-          {me && me.userId === account?.userId && (
-            <button type="button" className={`${row} text-bad`} onClick={signOut}><LogOut size={18} />Sign out</button>
-          )}
+          <button type="button" className={`${row} text-bad`} onClick={() => { close(); void signOut(); }}>
+            <LogOut size={18} />Sign out
+          </button>
         </div>
       )}
     </div>
