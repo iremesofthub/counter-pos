@@ -141,6 +141,78 @@ export default function Pos() {
     }
   }
 
+  /** Tells the table their order is being prepared (best effort; never blocks the order). */
+  async function notifyClient(order: Order): Promise<void> {
+    if (!supabase || !business || !me) return;
+    try {
+      const { data: tables } = await supabase
+        .from("dining_tables")
+        .select("id")
+        .eq("business_id", business)
+        .eq("name", order.table)
+        .maybeSingle();
+      const tableId = tables?.id;
+      if (!tableId) return;
+      await supabase.from("table_messages").insert({
+        id: crypto.randomUUID(),
+        chat: `table-${order.table}`,
+        table_id: tableId,
+        from_staff: true,
+        sender: me.name,
+        body: `Your order #${order.orderNo} is being prepared.`,
+        business_id: business,
+        created_at: new Date(order.createdAt).toISOString(),
+      });
+    } catch {
+      // Notification is best effort: the order is saved and printed regardless.
+    }
+  }
+
+  async function sendToKitchen() {
+    if (!cart.table?.trim()) {
+      setError("Enter the table number.");
+      return;
+    }
+    setSending(true);
+    setError("");
+    setNotice("");
+    try {
+      const order = await takeOrder({
+        lines: cart.lines,
+        table: cart.table.trim(),
+        receivedBy: me?.name ?? "",
+        note: cart.note.trim() || undefined,
+        discount,
+      });
+      let printed = false;
+      try {
+        printed = await printKitchenTicket(order, false);
+      } catch {
+        // The order is saved even if the kitchen printer is not set up or fails.
+      }
+      // Notify the waiter at the till.
+      try {
+        const audio = new AudioContext();
+        chime(audio);
+      } catch {
+        // Audio may not start until a gesture; non-fatal.
+      }
+      setNotice(`Order #${order.orderNo} sent to the kitchen — Table ${order.table}.${printed ? " Ticket printed." : ""}`);
+      setCart(EMPTY_CART);
+      setDone(null);
+      setSales((n) => n + 1);
+      window.scrollTo({ top: 0 });
+      // Notify the client at the table.
+      await notifyClient(order);
+      // Dismiss the notice after a few seconds.
+      setTimeout(() => setNotice(""), 5000);
+    } catch (e) {
+      setError(message(e, "The order was not sent to the kitchen."));
+    } finally {
+      setSending(false);
+    }
+  }
+
   async function setAside() {
     try {
       await saveDraft(cart);
@@ -170,13 +242,19 @@ export default function Pos() {
         <Stats today={data?.today ?? []} yesterday={data?.yesterday ?? []} />
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
           <MenuPanel products={products} search={search} onSearch={setSearch} onPick={pick} onEnter={pickFirst} />
-          <OrderPanel key={sales} tables={tables} cart={current} products={products} done={done} drafts={drafts} error={paying ? "" : error}
+          <OrderPanel key={sales} tables={tables} cart={current} products={products} done={done} drafts={drafts} error={(paying || sending) ? "" : error}
             onChange={change} onCharge={() => { setError(""); setPaying(true); }} onSaveDraft={setAside} onResume={resume}
             onDelete={(id) => removeDraft(id).catch(() => setError("The draft was not deleted."))}
-            onReprint={async () => done && print((await db.orders.get(done.id)) ?? done)} />
+            onReprint={async () => done && print((await db.orders.get(done.id)) ?? done)}
+            onSendToKitchen={sendToKitchen} />
         </div>
       </div>
 
+      {notice && (
+        <p role="status" className="px-4 pt-3 font-medium text-ok">
+          {notice}
+        </p>
+      )}
       {shortage && (
         <p role="alert" className="text-bad text-sm">
           {shortage.name} is sold out — only {shortage.have} shot{shortage.have === 1 ? "" : "s"} left, {shortage.need} needed across the cart.
