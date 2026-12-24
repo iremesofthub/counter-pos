@@ -6,7 +6,7 @@ import { createBusiness, googleEnabled, signOut } from "@/lib/account";
 import { BRAND } from "@/lib/brand";
 import { BUSINESS_TYPES, TYPE_LABEL, type BusinessType } from "@/lib/features";
 import { pinPassword, validPin } from "@/lib/pin";
-import { TEST_PASSWORD, TEST_ACCOUNTS, canImpersonate } from "@/lib/impersonate";
+import { TEST_PASSWORD, TEST_ACCOUNTS } from "@/lib/impersonate";
 import { supabase } from "@/lib/supabase";
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -258,7 +258,7 @@ export function SignIn({ invited }: { invited?: boolean }) {
           </form>
 
           {/* One-click banners: sign in as any TEST account with a click. */}
-          {mode === "signin" && canImpersonate && TEST_ACCOUNTS.length > 0 && (
+          {mode === "signin" && TEST_ACCOUNTS.length > 0 && (
             <section className="space-y-2">
               <p className="text-xs text-muted font-semibold">Try a TEST account — one click, no typing:</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
