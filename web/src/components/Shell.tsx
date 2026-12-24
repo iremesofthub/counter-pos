@@ -100,13 +100,15 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
           <button className="btn max-md:hidden" onClick={() => setCollapsed(!collapsed)} aria-label="Collapse sidebar"><PanelLeft size={16} /></button>
           {header ?? (
             <>
-              <div className="flex items-center gap-2">
-                {settings.logo
-                  ? <img src={settings.logo} alt="" className="size-8 shrink-0 rounded-md bg-white object-contain" />
-                  : <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent font-bold text-accent-contrast">{business[0]}</span>}
-                <span className="truncate font-semibold max-md:hidden">{business}</span>
-              </div>
-              <span className="text-xs text-muted max-md:hidden">{settings.branch}</span>
+              {desktop && (
+                <div className="flex items-center gap-2">
+                  {settings.logo
+                    ? <img src={settings.logo} alt="" className="size-8 shrink-0 rounded-md bg-white object-contain" />
+                    : <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent font-bold text-accent-contrast">{business[0]}</span>}
+                  <span className="truncate font-semibold max-md:hidden">{business}</span>
+                </div>
+              )}
+              {!desktop && <span className="truncate font-medium">{business} · {settings.branch}</span>}
               <HeaderTools />
             </>
           )}
