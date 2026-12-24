@@ -69,7 +69,7 @@ export default function ReceptionBoard() {
 
   // Realtime: when the till or kitchen changes an order, pull it in so the
   // customer-facing screen updates without a manual refresh.
-  useBusinessRealtime(business, true, () => {
+  useBusinessRealtime(business ?? null, true, () => {
     void syncNow().catch(() => {});
   });
 

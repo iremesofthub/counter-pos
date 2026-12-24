@@ -41,7 +41,7 @@ export function subscribeToBusiness(business: string, onChange: () => void): {
  *  Dexie, which then re-renders the live-query boards).
  */
 export function useBusinessRealtime(
-  business: string | null,
+  business: string | null | undefined,
   enabled: boolean,
   onChange: () => void,
 ): void {

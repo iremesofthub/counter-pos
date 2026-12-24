@@ -45,7 +45,7 @@ export default function KitchenBoard() {
 
   // Realtime: when another till or the waiter sends an order, pull it in so
   // this screen shows it without waiting for the next sync.
-  useBusinessRealtime(business, true, () => {
+  useBusinessRealtime(business ?? null, true, () => {
     void syncNow().catch(() => {});
   });
 
