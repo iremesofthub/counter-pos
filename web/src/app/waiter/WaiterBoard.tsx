@@ -8,7 +8,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAccount, useCurrent } from "@/components/useMe";
 import { signOut } from "@/lib/account";
 import { money } from "@/lib/calc";
-import { chime } from "@/lib/chime";
+import { chime, ring } from "@/lib/chime";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { FloorTable } from "@/lib/floor";
 import { canOpen } from "@/lib/roles";
@@ -108,6 +108,10 @@ export default function WaiterBoard() {
   const [sound, setSound] = useState(false);
   const audio = useRef<AudioContext | null>(null);
   const seen = useRef<Set<string> | null>(null);
+  /** Calls that are still ringing (status "new", not yet picked up by any waiter). */
+  const ringing = useRef<Set<string>>(new Set());
+  const ringAudio = useRef<AudioContext | null>(null);
+  const ringTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(async () => {
     if (!supabase || !business) return;

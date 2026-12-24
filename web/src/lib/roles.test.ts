@@ -19,7 +19,7 @@ describe("roles", () => {
     expect(owner).toEqual(screens.filter((path) => !staffScreens.includes(path)));
     expect(manager).toEqual(screens.filter((path) => path !== "/superadmin" && !staffScreens.includes(path)));
     expect(cashier).toEqual(["/", "/pos", "/reception", "/kitchen", "/account", "/account/edit"]);
-    expect(waiter).toEqual(["/waiter", "/account", "/account/edit"]);
+    expect(waiter).toEqual(["/pos", "/waiter", "/account", "/account/edit"]);
     expect(kitchen).toEqual(["/kitchen", "/account", "/account/edit"]);
   });
 

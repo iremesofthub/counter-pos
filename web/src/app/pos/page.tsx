@@ -12,6 +12,7 @@ import { DEFAULT_CONFIG, has } from "@/lib/features";
 import { db } from "@/lib/db";
 import { loadDrafts, removeDraft, saveDraft, type Draft } from "@/lib/drafts";
 import { completeSale, takeOrder } from "@/lib/sales";
+import { syncNow } from "@/lib/sync";
 import { chime } from "@/lib/chime";
 import { supabase } from "@/lib/supabase";
 import { printKitchenTicket } from "@/lib/printing";
@@ -134,6 +135,8 @@ export default function Pos() {
       // The change to give back is at the top of the order panel.
       window.scrollTo({ top: 0 });
       print(order);
+      // Push the sale to the server right away instead of waiting for the next sync cycle.
+      syncNow().catch(() => {});
     } catch (e) {
       setError(message(e, "The sale was not saved."));
     } finally {
@@ -204,6 +207,8 @@ export default function Pos() {
       window.scrollTo({ top: 0 });
       // Notify the client at the table.
       await notifyClient(order);
+      // Push the order to the server right away instead of waiting for the next sync cycle.
+      syncNow().catch(() => {});
       // Dismiss the notice after a few seconds.
       setTimeout(() => setNotice(""), 5000);
     } catch (e) {

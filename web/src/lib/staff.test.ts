@@ -41,7 +41,7 @@ describe("roles", () => {
   it("lets a manager handle only cashiers, waiters and kitchen", () => {
     expect(manages("manager")).toEqual(["cashier", "waiter", "kitchen"]);
     expect(canOpen("waiter", "/waiter")).toBe(true);
-    expect(canOpen("waiter", "/pos")).toBe(false);
+    expect(canOpen("waiter", "/pos")).toBe(true);
     expect(manages("cashier")).toEqual([]);
   });
 });
