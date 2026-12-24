@@ -3,15 +3,6 @@
 import { pinPassword } from "./pin";
 import { supabase } from "./supabase";
 
-/** TEST people, removed with the rest of the test data. Only offered while building. */
-export const TEST_ACCOUNTS = [
-  { name: "TEST Manager", role: "Manager", email: "test.manager@example.test", pin: "1111" },
-  { name: "TEST Cashier", role: "Cashier", email: "test.cashier@example.test", pin: "2222" },
-  { name: "TEST Kitchen", role: "Kitchen", email: "test.kitchen@example.test", pin: "3333" },
-  { name: "TEST Waiter", role: "Waiter", email: "test.waiter@example.test", pin: "4444" },
-  { name: "TEST Owner", role: "Supermarket", email: "test.supermarket@example.test", pin: "5555" },
-] as const;
-
 /** Impersonation is a building tool, never part of a production build. */
 export const canImpersonate = process.env.NODE_ENV !== "production";
 

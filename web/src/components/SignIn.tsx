@@ -6,24 +6,9 @@ import { createBusiness, googleEnabled, signOut } from "@/lib/account";
 import { BRAND } from "@/lib/brand";
 import { BUSINESS_TYPES, TYPE_LABEL, type BusinessType } from "@/lib/features";
 import { pinPassword, validPin } from "@/lib/pin";
-import { canImpersonate, TEST_ACCOUNTS } from "@/lib/impersonate";
 import { supabase } from "@/lib/supabase";
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** What each TEST role lands on — matches the role matrix in lib/roles.ts. */
-const PAGES: Record<string, string> = {
-  Cashier: "Overview, Point of sale, Kitchen (view-only), Reception",
-  Kitchen: "Kitchen display only",
-  Waiter: "Waiter only",
-  Manager: "Business screens (Stock, Menu, Reports, Settings) — no staff screens",
-  Supermarket: "Everything — owner of all businesses",
-};
-
-/** Signs straight in as a TEST account, email + PIN hash, no typing. */
-async function signInAs(email: string, pin: string) {
-  return supabase!.auth.signInWithPassword({ email, password: pinPassword(pin) });
-}
 
 /** Shared card frame for auth screens (register, join, etc.) */
 export function Frame({
@@ -82,10 +67,6 @@ export function SignIn({ invited }: { invited?: boolean }) {
     const { error } = await supabase!.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
     return { error };
   });
-
-  /** One-click sign in as a TEST account, no typing. Keeps `busy` while signing in. */
-  const signInAsTest = (email: string, pin: string) =>
-    attempt(async () => signInAs(email, pin));
 
   const handleSubmit = () => {
     if (mode === "signin") signIn();
@@ -262,31 +243,6 @@ export function SignIn({ invited }: { invited?: boolean }) {
               )}
             </button>
           </form>
-
-          {/* One-click banners: sign in as any TEST account with a click. */}
-          {mode === "signin" && canImpersonate && TEST_ACCOUNTS.length > 0 && (
-            <section className="space-y-2">
-              <p className="text-xs text-muted font-semibold">Try a TEST account — one click, no PIN typing:</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {TEST_ACCOUNTS.map((a) => (
-                  <button
-                    key={a.email}
-                    type="button"
-                    className="btn border border-line bg-white flex flex-col items-start gap-1 px-3 py-3 text-left hover:bg-tint transition-colors"
-                    disabled={busy}
-                    onClick={() => signInAsTest(a.email, a.pin)}
-                  >
-                    <div className="flex items-start gap-2">
-                      <span className="font-semibold text-gray-900">{a.name}</span>
-                      <span className="text-xs text-muted uppercase tracking-wider">{a.role}</span>
-                    </div>
-                    <span className="text-xs font-mono text-accent">PIN {a.pin}</span>
-                    <span className="text-[11px] text-muted leading-none">{PAGES[a.role] ?? a.role}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
 
           {notice && (
             <div role="alert" className="rounded-lg border border-bad/30 bg-bad/10 p-4 text-sm">
