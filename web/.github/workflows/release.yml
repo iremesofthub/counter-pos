@@ -36,36 +36,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add web/package.json
-          git commit -m "chore: bump version to ${{ steps.get_version.outputs.version }}"
+          git commit -m "chore: bump version to ${{ steps.get_version.outputs.version }} [skip ci]"
           git push
 
-  purge-data:
-    needs: version
-    if: ${{ env.DATA_PURGED != 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check DATA_PURGED flag
-        run: |
-          if [ "${{ secrets.DATA_PURGED }}" = "true" ]; then
-            echo "DATA_PURGED=true" >> $GITHUB_ENV
-            echo "Purge already performed, skipping."
-            exit 0
-          fi
-
-      - name: Purge Supabase data
-        run: |
-          cd web
-          SUPABASE_URL=https://fozvufrdyloehsqaglkg.supabase.co \
-          SUPABASE_SERVICE_ROLE_KEY="${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
-          bash scripts/purge_supabase.sh
-
-      - name: Set DATA_PURGED flag
-        run: |
-          echo "DATA_PURGED=true" >> $GITHUB_ENV
-          echo "DATA_PURGED has been set for future runs."
-
   build-installer:
-    needs: [version, purge-data]
+    needs: [version]
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -111,6 +86,7 @@ jobs:
       - name: Upload to Vercel Blob
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_BLOB_TOKEN }}
+        continue-on-error: true
         run: |
           npm install -g vercel@latest
           vercel blob push "web/release-counter-cashier-v3/CounterCashier-Setup-${{ env.VERSION }}.exe" --token $VERCEL_TOKEN --public

@@ -24,8 +24,8 @@ These files are already in place on `main`:
 | File | Purpose |
 |------|---------|
 | `web/electron-builder.json` | Installer configuration (NSIS, product name, icon, output dir) |
-| `web/scripts/purge_supabase.sql` | One-time Supabase data purge SQL |
-| `web/scripts/purge_supabase.sh` | Shell wrapper to run the purge via Supabase REST API |
+| `web/scripts/purge_supabase.sql` | One-time Supabase data purge SQL (kept for reference, **not used**) |
+| `web/scripts/purge_supabase.sh` | Shell wrapper to run the purge via Supabase REST API (kept for reference, **not used**) |
 | `web/.github/workflows/release.yml` | GitHub Actions workflow that builds + publishes on every push to `main` |
 | `web/package.json` | Version field (currently `0.1.3`), auto-bumped by the workflow |
 
@@ -43,13 +43,13 @@ The workflow publishes to GitHub Releases, which requires a public repo (or a to
 
 ## Step 2: Add Required GitHub Secrets
 
-The workflow needs three secrets. Add them in **Settings → Secrets and variables → Actions**:
+The workflow needs one optional secret. Add it in **Settings → Secrets and variables → Actions**:
 
 | Secret | Value | Notes |
 |--------|-------|-------|
-| `SUPABASE_SERVICE_ROLE_KEY` | Your Supabase service role key | Used for the one-time data purge. Found in Supabase Dashboard → Project Settings → API → `service_role` key. |
-| `VERCEL_BLOB_TOKEN` | Your Vercel token | Used to upload the installer to Vercel Blob. Generate at vercel.com → Account → Tokens. |
-| `DATA_PURGED` | `false` | Guard flag. Set to `true` after the first successful purge to prevent repeat purges. |
+| `VERCEL_BLOB_TOKEN` | Your Vercel token | Optional. Used to upload the installer to Vercel Blob. Generate at vercel.com → Account → Tokens. If not set, GitHub Releases still works. |
+
+> **Your live data is safe.** The Supabase data purge step has been removed from the workflow — no production data will ever be touched by the installer build.
 
 ---
 
@@ -65,16 +65,15 @@ git push origin main
 
 ### What Happens Next
 
-1. **Version job** — Reads the latest git tag (e.g., `v0.1.3`). If no tag exists, defaults to `v0.1.3`. Bumps `package.json` version and commits it back.
-2. **Purge job** — Runs once (guarded by `DATA_PURGED`). Deletes all rows from all Supabase tables and `auth.users`.
-3. **Build job** — Runs on Windows:
+1. **Version job** — Reads the latest git tag (e.g., `v0.1.3`). If no tag exists, defaults to `v0.1.3`. Bumps `package.json` version and commits it back with `[skip ci]` (so it doesn't re-trigger the workflow).
+2. **Build job** — Runs on Windows:
    - Installs Node.js 22 and NSIS
    - Runs `npm ci` and `npm run build` (Next.js production build)
    - Runs `electron-builder --win nsis --config electron-builder.json`
    - Renames output to `CounterCashier-Setup-<version>.exe`
-4. **Publish jobs** — Uploads the `.exe` to:
+3. **Publish jobs** — Uploads the `.exe` to:
    - GitHub Releases (tagged with the version)
-   - Vercel Blob (public URL)
+   - Vercel Blob (optional, public URL)
 
 ---
 
@@ -160,11 +159,11 @@ The workflow detects the tag, builds the installer with that version, and publis
 
 | Problem | Fix |
 |---------|-----|
-| Workflow fails at "Purge Supabase data" | Ensure `SUPABASE_SERVICE_ROLE_KEY` secret is set correctly in GitHub. |
-| Workflow fails at "Upload to Vercel Blob" | Ensure `VERCEL_BLOB_TOKEN` secret is set. GitHub Release still succeeds. |
+| Workflow fails at "Build Next.js" | Check `node_modules` is installed (`npm ci`) and the Next.js build passes locally. |
+| Workflow fails at "Upload to Vercel Blob" | Optional step — GitHub Release still succeeds. Set `VERCEL_BLOB_TOKEN` if you want Blob uploads. |
 | Installer not found in release assets | Check the workflow run logs — the build step may have failed. |
-| Purge runs more than once | Set `DATA_PURGED=true` in GitHub Secrets after the first successful purge. |
-| No tag exists | Workflow defaults to `v0.1.3`. Create a tag to override. |
+| Workflow re-triggers on version bump | The version-bump commit uses `[skip ci]` to prevent infinite loops. |
+| No tag exists | Workflow defaults to `v0.1.3`. Create a tag to override (`git tag v1.0.0 && git push origin v1.0.0`). |
 
 ---
 
