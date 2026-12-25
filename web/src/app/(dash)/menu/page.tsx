@@ -68,9 +68,9 @@ export default function MenuPage() {
                   <span className="text-[13px] font-semibold text-link">{money(p.price)}</span>
                   <span className={`text-xs font-medium ${p.available ? "text-ok" : "text-bad"}`}>{p.available ? "Available" : "Sold out"}</span>
                 </div>
-                <div className={`flex gap-2 ${list ? "w-36" : "mt-2"}`}>
+                <div className={`flex gap-2 ${list ? "w-48" : "mt-2"}`}>
                   <button className="btn flex-1 whitespace-nowrap" aria-label={`${p.available ? "Mark sold out" : "Mark available"}: ${p.name}`}
-                    onClick={() => setAvailable(p.id, !p.available)}>{p.available ? "Sold out" : "Available"}</button>
+                    onClick={() => setAvailable(p.id, !p.available)}>{p.available ? "Mark sold out" : "Mark available"}</button>
                   <button className="btn" aria-label={`Edit: ${p.name}`} onClick={() => setEditing(p)}><Pencil size={14} /></button>
                 </div>
               </article>
