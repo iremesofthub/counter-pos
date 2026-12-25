@@ -11,7 +11,7 @@ export const pesapalReady = () =>
 async function call<T>(path: string, body?: unknown, token?: string): Promise<T> {
   const response = await fetch(`${base()}${path}`, {
     method: body ? "POST" : "GET",
-    headers: { Accept: "application/json", "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
+    headers: { Accept: "application/json", "User-Agent": "CounterPOS/1.0","Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
     signal: AbortSignal.timeout(20_000),
