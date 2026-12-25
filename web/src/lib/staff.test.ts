@@ -25,7 +25,7 @@ describe("roles", () => {
   it("limits screens", () => {
     expect(canOpen("cashier", "/pos")).toBe(true);
     expect(canOpen("cashier", "/waiter")).toBe(false);
-    expect(canOpen("cashier", "/kitchen")).toBe(true);
+    expect(canOpen("cashier", "/kitchen")).toBe(false);
     expect(canOpen("cashier", "/stock")).toBe(false);
     expect(canOpen("kitchen", "/pos")).toBe(false);
     expect(canOpen("manager", "/settings/features")).toBe(true);

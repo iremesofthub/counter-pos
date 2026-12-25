@@ -20,7 +20,7 @@ type Overview = {
 };
 
 const SCREENS = [
-  ["/pos", "Point of sale"], ["/kitchen", "Kitchen display"], ["/reception", "Reception display"], ["/waiter", "Waiter"],
+  ["/pos", "Point of sale"], ["/pickup", "Reception"], ["/kitchen", "Kitchen display"], ["/reception", "Reception display"], ["/waiter", "Waiter"],
   ["/stock", "Stock"], ["/menu", "Menu"], ["/reports", "Reports"], ["/settings", "Settings"],
 ] as const;
 

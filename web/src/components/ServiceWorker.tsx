@@ -20,7 +20,7 @@ export function ServiceWorker() {
     navigator.serviceWorker.ready.then((reg) => {
       // Files fetched before the worker took control are not cached yet, so hand them over.
       const assets = performance.getEntriesByType("resource").map((e) => e.name);
-      reg.active?.postMessage({ cache: ["/", "/pos", "/stock", "/stock/reports", "/kitchen", "/reception", "/settings", "/settings/features", "/settings/staff", "/account", "/account/edit", "/superadmin", "/menu", "/reports", "/waiter", "/settings/tables", "/settings/printer", "/settings/email", "/settings/devices", ...assets] });
+      reg.active?.postMessage({ cache: ["/", "/pos", "/stock", "/stock/reports", "/kitchen", "/reception", "/pickup", "/settings", "/settings/features", "/settings/staff", "/account", "/account/edit", "/superadmin", "/menu", "/reports", "/waiter", "/settings/tables", "/settings/printer", "/settings/email", "/settings/devices", ...assets] });
     });
   }, []);
   return null;

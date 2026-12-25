@@ -4,10 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft, ChefHat, Printer, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { OrderFilter } from "@/components/OrderFilter";
-import { PageHeader } from "@/components/PageHeader";
 import { ProductImage } from "@/components/ProductImage";
-import { Shell } from "@/components/Shell";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useCurrent } from "@/components/useMe";
 import { moveTicket } from "@/lib/kitchen";
@@ -15,7 +12,7 @@ import { printKitchenTicket, usesDirectPrinter } from "@/lib/printing";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import { lock } from "@/lib/staff";
 import type { PrepStatus } from "@/lib/types";
-import { filterTickets, inStates, NO_FILTER, place, preparedLines, waitLevel } from "./tickets";
+import { inStates, place, preparedLines, waitLevel } from "./tickets";
 import { useBoard } from "./useBoard";
 
 // Important, because .card sets its own border outside Tailwind's layers and would win.
@@ -24,21 +21,15 @@ const TEXT = { ok: "text-muted", warn: "text-warn", late: "text-bad" };
 
 export default function KitchenBoard() {
   const me = useCurrent();
-  // A cashier may watch the kitchen, but only kitchen staff move a ticket along.
-  const viewOnly = me?.role === "cashier";
   const { now, data } = useBoard();
   const [error, setError] = useState("");
   // The button shows only where a kitchen printer is set up on this device.
   const kitchenPrinter = useLiveQuery(() => usesDirectPrinter("kitchen"));
-  const [filter, setFilter] = useState(NO_FILTER);
   const all = inStates(data?.orders ?? [], ["new", "preparing", "ready"]);
-  // Only the cashier's view has the filter; the kitchen always sees every ticket.
-  const shown = viewOnly ? filterTickets(all, filter) : all;
-  const open = inStates(shown, ["new", "preparing"]);
-  const ready = inStates(shown, ["ready"]);
+  const open = inStates(all, ["new", "preparing"]);
+  const ready = inStates(all, ["ready"]);
 
   async function set(id: string, status: PrepStatus) {
-    if (viewOnly) return;
     try {
       await moveTicket(id, status);
       setError("");
@@ -56,7 +47,7 @@ export default function KitchenBoard() {
   const failure = error && <p role="alert" className="mb-3 text-bad">{error}</p>;
   const tickets = (
     <>
-      {data && open.length === 0 && <p className="p-12 text-center text-lg text-muted">{shown.length < all.length ? "No orders to prepare match the filter." : "No orders to prepare."}</p>}
+      {data && open.length === 0 && <p className="p-12 text-center text-lg text-muted">No orders to prepare.</p>}
       <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {open.map((o) => {
           const level = now ? waitLevel(o.createdAt, now) : "ok";
@@ -79,13 +70,12 @@ export default function KitchenBoard() {
                 ))}
               </ul>
               {o.note && <p className="px-3 pb-3 font-medium text-warn">Note: {o.note}</p>}
-              {(!viewOnly || kitchenPrinter) && (
-                <div className="flex gap-2 p-3 pt-0">
-                  {!viewOnly && (o.prepStatus === "new" ? (
+              <div className="flex gap-2 p-3 pt-0">
+                  {o.prepStatus === "new" ? (
                     <button className="btn min-h-14 flex-1 text-base" onClick={() => set(o.id, "preparing")}>Start</button>
                   ) : (
                     <button className="btn btn-primary min-h-14 flex-1 text-base" onClick={() => set(o.id, "ready")}>Ready</button>
-                  ))}
+                  )}
                   {kitchenPrinter && (
                     <button className="btn min-h-14 px-4" aria-label={`Print ticket for order ${o.orderNo}`} title="Print ticket"
                       onClick={() => printKitchenTicket(o, false).then(() => setError(""), (e: Error) => setError(`Ticket not printed: ${e.message}`))}>
@@ -93,8 +83,6 @@ export default function KitchenBoard() {
                     </button>
                   )}
                 </div>
-              )}
-              {viewOnly && <p className="px-3 pb-3 font-medium text-muted">{o.prepStatus === "new" ? "Waiting to start" : "Preparing"}</p>}
             </article>
           );
         })}
@@ -108,30 +96,13 @@ export default function KitchenBoard() {
         {ready.map((o) => (
           <div key={o.id} className="card flex items-center gap-2 p-2">
             <span className="px-2 text-xl font-bold text-ok">#{o.orderNo}</span>
-            {viewOnly ? <span className="pr-2 font-medium">{place(o)}</span> : (
-              <>
                 <button className="btn min-h-12" onClick={() => set(o.id, "preparing")} aria-label={`Recall order ${o.orderNo}`}><Undo2 size={16} />Recall</button>
                 <button className="btn min-h-12" onClick={() => set(o.id, "served")} aria-label={`Order ${o.orderNo} served`}>Served</button>
-              </>
-            )}
           </div>
         ))}
       </div>
     </section>
   );
-
-  // The cashier looks on from the till, so the page sits with the other pages, sidebar and header included.
-  if (viewOnly) {
-    return (
-      <Shell>
-        <PageHeader title="Kitchen display" description="What the kitchen is making. Kitchen staff move the tickets." action={counts} />
-        {failure}
-        <div className="mb-4"><OrderFilter orders={all} value={filter} onChange={setFilter} /></div>
-        {tickets}
-        {ready.length > 0 && <div className="mt-6">{pickup}</div>}
-      </Shell>
-    );
-  }
 
   return (
     <div className="flex min-h-[calc(100vh-var(--titlebar-height))] flex-col">

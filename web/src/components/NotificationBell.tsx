@@ -47,7 +47,7 @@ export function NotificationBell({ now }: { now: number }) {
 
   const can = (path: string) => !!me && canOpen(me.role, path);
   const preparing = !!config?.features.includes("kitchen");
-  const serves = can("/reception");
+  const serves = can("/pickup");
   const prefs = useNotificationPrefs(me?.userId ?? "device");
   const quiet = prefs.dnd && now > 0 && inQuietHours(prefs.from, prefs.to, now);
   const list = data && now > 0 && !quiet
@@ -90,7 +90,7 @@ export function NotificationBell({ now }: { now: number }) {
   const shown = list.filter(current.has);
 
   const view = (n: Notice) => () => { markRead([n.id]); setOpen(false); };
-  const target = (n: Notice) => (n.kind === "stock" ? "/stock" : n.kind === "ready" ? "/reception" : "/kitchen");
+  const target = (n: Notice) => (n.kind === "stock" ? "/stock" : n.kind === "ready" ? "/pickup" : "/kitchen");
 
   return (
     <div

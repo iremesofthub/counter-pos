@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, ChefHat, MonitorCheck, LayoutDashboard, Package, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
+import { ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, ChefHat, MonitorCheck, LayoutDashboard, Package, PackageCheck, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -18,7 +18,7 @@ type Item = { href: string; label: string; icon: typeof Package; feature?: Featu
 
 // Shared screens have no feature, so they show once whatever the business types are.
 const NAV: { group: string; items: Item[] }[] = [
-  { group: "Sales", items: [{ href: "/", label: "Overview", icon: LayoutDashboard }, { href: "/pos", label: "Point of sale", icon: ShoppingCart }, { href: "/kitchen", label: "Kitchen display", icon: ChefHat, feature: "kitchen" }, { href: "/reception", label: "Reception display", icon: MonitorCheck, feature: "reception" }, { href: "/waiter", label: "Waiter", icon: BellRing, feature: "digital_menu" }] },
+  { group: "Sales", items: [{ href: "/", label: "Overview", icon: LayoutDashboard }, { href: "/pos", label: "Point of sale", icon: ShoppingCart }, { href: "/pickup", label: "Reception", icon: PackageCheck, feature: "reception" }, { href: "/kitchen", label: "Kitchen display", icon: ChefHat, feature: "kitchen" }, { href: "/reception", label: "Reception display", icon: MonitorCheck, feature: "reception" }, { href: "/waiter", label: "Waiter", icon: BellRing, feature: "digital_menu" }] },
   { group: "Stock", items: [{ href: "/stock", label: "Stock", icon: Package }, { href: "/stock/reports", label: "Stock reports", icon: TrendingUp }] },
   { group: "Menu", items: [{ href: "/menu", label: "Menu", icon: BookOpen }] },
   { group: "Reports", items: [{ href: "/reports", label: "Reports", icon: BarChart3 }] },

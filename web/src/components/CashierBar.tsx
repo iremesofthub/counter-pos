@@ -1,6 +1,6 @@
 "use client";
 
-import { ChefHat, MonitorCheck, ShoppingCart } from "lucide-react";
+import { PackageCheck, ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useConfig } from "@/lib/config";
@@ -8,10 +8,9 @@ import { has, type FeatureKey } from "@/lib/features";
 import { canOpen } from "@/lib/roles";
 import { useCurrent } from "./useMe";
 
-const PAGES: { href: string; label: string; icon: typeof ChefHat; feature?: FeatureKey }[] = [
+const PAGES: { href: string; label: string; icon: typeof ShoppingCart; feature?: FeatureKey }[] = [
   { href: "/pos", label: "Till", icon: ShoppingCart },
-  { href: "/kitchen", label: "Kitchen", icon: ChefHat, feature: "kitchen" },
-  { href: "/reception", label: "Reception", icon: MonitorCheck, feature: "reception" },
+  { href: "/pickup", label: "Reception", icon: PackageCheck, feature: "reception" },
 ];
 
 /** The cashier's screens, one tap apart, pinned to the bottom. Nothing is drawn for other roles. */

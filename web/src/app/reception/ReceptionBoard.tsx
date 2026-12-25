@@ -1,15 +1,14 @@
 "use client";
 
 import { useSettings } from "@/lib/settings";
-import { Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Volume2, VolumeX } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { chime } from "@/lib/chime";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { Order } from "@/lib/types";
-import { CashierBar } from "@/components/CashierBar";
-import { OrderFilter } from "@/components/OrderFilter";
 import { useCurrent } from "@/components/useMe";
-import { filterTickets, inStates, NO_FILTER, place } from "../kitchen/tickets";
+import { inStates, place } from "../kitchen/tickets";
 import { useBoard } from "../kitchen/useBoard";
 
 /** Lines listed on one card, so a big order cannot push the other numbers off the screen. */
@@ -63,13 +62,11 @@ export default function ReceptionBoard() {
   const audio = useRef<AudioContext | null>(null);
   const seen = useRef<Set<string> | null>(null);
   const [sound, setSound] = useState(false);
-  // The cashier may look an order up; the customers' screen never hides one.
+  // This screen has no sidebar, so whoever opened it from the till needs a way back.
   const cashier = useCurrent()?.role === "cashier";
-  const [filter, setFilter] = useState(NO_FILTER);
   const all = inStates(data?.orders ?? [], ["new", "preparing", "ready"]);
-  const shown = cashier ? filterTickets(all, filter) : all;
-  const preparing = inStates(shown, ["new", "preparing"]);
-  const ready = inStates(shown, ["ready"]);
+  const preparing = inStates(all, ["new", "preparing"]);
+  const ready = inStates(all, ["ready"]);
 
   // Chime for orders that become ready while the screen is open, not for those already there.
   const readyKey = data ? inStates(all, ["ready"]).map((o) => o.id).join() : null;
@@ -97,6 +94,7 @@ export default function ReceptionBoard() {
       <div className="flex min-h-[calc(100vh-var(--titlebar-height))] flex-col p-4">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-4">
+            {cashier && <Link href="/pos" className="btn min-h-12" aria-label="Back to the till" title="Back to the till"><ArrowLeft size={18} /></Link>}
             {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from this device */}
             {settings.logo && <img src={settings.logo} alt={`${settings.name} logo`} className="size-20 rounded-lg border border-line bg-white object-contain" />}
             <div>
@@ -111,7 +109,6 @@ export default function ReceptionBoard() {
             </button>
           </div>
         </header>
-        {cashier && <div className="mb-4"><OrderFilter orders={all} value={filter} onChange={setFilter} /></div>}
         {/* Ready comes first and wider: it is what a waiting customer looks for. */}
         <main className="grid flex-1 gap-4 lg:grid-cols-[3fr_2fr]">
           <Column title="Ready" hint="Please collect your order at the counter" empty="No orders are ready yet."
@@ -120,7 +117,6 @@ export default function ReceptionBoard() {
             orders={preparing} head="bg-accent/10 text-link" edge="border-line!" number="text-text" />
         </main>
       </div>
-      <CashierBar />
     </>
   );
 }
