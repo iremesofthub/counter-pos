@@ -8,7 +8,7 @@ import { chime } from "@/lib/chime";
 import { db } from "@/lib/db";
 import { lineOptionLabels, hasLineOptions } from "@/lib/options";
 import { supabase } from "@/lib/supabase";
-import { syncNow } from "@/lib/sync";
+import { pullOrdersNow, syncNow } from "@/lib/sync";
 import type { CartLine } from "@/lib/types";
 import { usePoll } from "@/lib/usePoll";
 
@@ -26,6 +26,7 @@ export function TableOrders({ business }: { business: string }) {
   const [reason, setReason] = useState("");
   const seen = useRef<Set<string> | null>(null);
   const printed = useRef(new Set<string>());
+  const printing = useRef(false);
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
@@ -55,20 +56,28 @@ export function TableOrders({ business }: { business: string }) {
     seen.current = new Set(ids);
   }, [board]);
 
-  // The receipt prints only once the order is paid, one at a time.
+  // The receipt prints only once the order is paid, one at a time. The download can outlast the
+  // next look at the board, so a later look must not cancel it.
   useEffect(() => {
     const next = board?.paid.find((id) => !printed.current.has(id));
-    if (!next) return;
-    let stale = false;
+    if (!next || printing.current) return;
+    printing.current = true;
     (async () => {
-      await syncNow().catch(() => false);
-      const order = await db.orders.get(next);
-      // Not on this device yet: the next look tries again.
-      if (stale || order?.status !== "paid") return;
-      printed.current.add(next);
-      if (order.printCount === 0) print(order);
+      try {
+        let order = await db.orders.get(next);
+        // Fetch just the orders: a full sync can take a minute on a slow line.
+        if (order?.status !== "paid") {
+          await pullOrdersNow().catch(() => {});
+          order = await db.orders.get(next);
+        }
+        // Not on this device yet: the next look tries again.
+        if (order?.status !== "paid") return;
+        printed.current.add(next);
+        if (order.printCount === 0) print(order);
+      } finally {
+        printing.current = false;
+      }
     })();
-    return () => { stale = true; };
   }, [board, print]);
 
   async function act(request: () => PromiseLike<{ error: { message: string } | null }>) {
