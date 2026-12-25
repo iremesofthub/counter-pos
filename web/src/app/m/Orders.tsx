@@ -1,9 +1,10 @@
 "use client";
 
 import { Check } from "lucide-react";
+import { useEffect, useState } from "react";
 import { money } from "@/lib/calc";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
-import type { GuestOrder, OrderState } from "./api";
+import { rpc, type GuestOrder, type OrderState } from "./api";
 
 const STEPS = [["sent", "Sent"], ["received", "Received"], ["preparing", "Preparing"], ["ready", "Ready"], ["served", "Served"]] as const;
 
@@ -17,7 +18,69 @@ const HEADLINE: Record<OrderState, string> = {
   cancelled: "Cancelled. Please ask a waiter",
 };
 
-export function Orders({ orders, payFirst }: { orders: GuestOrder[]; payFirst: boolean }) {
+const METHOD = { cash: "Cash", momo: "Mobile money", card: "Card" };
+
+/** How to pay an accepted order: call the waiter, or pay on the phone. */
+function Pay({ code, order }: { code: string; order: GuestOrder }) {
+  const [phone, setPhone] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  // Back from Pesapal, or still on its way: ask until it is settled.
+  const tracking = order.tracking;
+  useEffect(() => {
+    if (!tracking) return;
+    const check = () => void fetch(`/api/pesapal/check?OrderTrackingId=${encodeURIComponent(tracking)}`).catch(() => {});
+    check();
+    const timer = setInterval(check, 8000);
+    return () => clearInterval(timer);
+  }, [tracking]);
+
+  async function callWaiter() {
+    setBusy(true);
+    try {
+      await rpc("guest_call", { table_code: code, call_kind: "bill" });
+      setNote("A waiter is coming to take your payment.");
+    } catch (e) {
+      setNote((e as Error).message);
+    }
+    setBusy(false);
+  }
+
+  async function payOnPhone() {
+    setBusy(true);
+    setNote("");
+    try {
+      const response = await fetch("/api/pesapal/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, order: order.id, phone }),
+      });
+      const body = await response.json();
+      if (response.ok) {
+        location.assign(body.url);
+        return;
+      }
+      setNote(body.message);
+    } catch {
+      setNote("No internet connection. Check it and try again.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="space-y-2 border-t border-line pt-2">
+      <button type="button" className="btn btn-primary min-h-12 w-full text-base" disabled={busy} onClick={callWaiter}>Call waiter to pay</button>
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); payOnPhone(); }}>
+        <input className="field min-w-0 flex-1 text-base" type="tel" inputMode="tel" required aria-label="Your phone number" placeholder="Phone number" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <button className="btn min-h-12 shrink-0" disabled={busy}>Pay on phone</button>
+      </form>
+      {note && <p role="status" className="text-muted">{note}</p>}
+    </div>
+  );
+}
+
+export function Orders({ orders, payFirst, code }: { orders: GuestOrder[]; payFirst: boolean; code: string }) {
   return (
     <ul className="space-y-3">
       {orders.map((o) => {
@@ -48,8 +111,15 @@ export function Orders({ orders, payFirst }: { orders: GuestOrder[]; payFirst: b
             </ul>
             <div className="flex justify-between font-semibold">
               <span>{money(o.total)}</span>
-              {!over && <span className={o.paid ? "text-ok" : "text-warn"}>{o.paid ? "Paid" : payFirst ? "Pay at the counter now" : "Pay the waiter or counter"}</span>}
+              {!over && <span className={o.paid ? "text-ok" : "text-warn"}>{o.paid ? "Paid" : o.waiting ? "Being confirmed" : "Not paid"}</span>}
             </div>
+            {o.paid && o.receiptNo && (
+              <p className="border-t border-line pt-2 text-muted">
+                Receipt {o.receiptNo}{o.method && ` · ${METHOD[o.method]}`}{o.paidAt && ` · ${new Date(o.paidAt).toLocaleString()}`}
+              </p>
+            )}
+            {!over && !o.paid && o.state !== "sent" && !o.waiting && <Pay code={code} order={o} />}
+            {!over && !o.paid && payFirst && <p className="text-muted">Your order is prepared once it is paid.</p>}
           </li>
         );
       })}

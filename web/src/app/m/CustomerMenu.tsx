@@ -311,7 +311,7 @@ function TableMenu({ code }: { code: string }) {
 
       {sheet === "orders" && (
         <Sheet title="My orders" onClose={() => setSheet("")}>
-          {status.orders.length ? <Orders orders={status.orders} payFirst={menu.payFirst} /> : <p className="text-muted">You have not ordered yet.</p>}
+          {status.orders.length ? <Orders orders={status.orders} payFirst={menu.payFirst} code={code} /> : <p className="text-muted">You have not ordered yet.</p>}
         </Sheet>
       )}
 

@@ -24,6 +24,7 @@ import { EMPTY_CART, OrderPanel, type Cart } from "./OrderPanel";
 import { PayDialog, type PayDetails } from "./PayDialog";
 import { PosHeader } from "./PosHeader";
 import { Stats } from "./Stats";
+import { TableOrders } from "./TableOrders";
 
 const message = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
@@ -252,6 +253,7 @@ export default function Pos() {
     <Shell full header={<PosHeader search={search} onSearch={setSearch} onEnter={pickFirst} />}>
       <div className="space-y-4">
         <Stats today={data?.today ?? []} yesterday={data?.yesterday ?? []} />
+        {tables && business && <TableOrders business={business} />}
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
           <MenuPanel products={products} search={search} onSearch={setSearch} onPick={pick} onEnter={pickFirst} />
           <OrderPanel key={sales} tables={tables} cart={current} products={products} done={done} drafts={drafts} error={(paying || sending) ? "" : error}
