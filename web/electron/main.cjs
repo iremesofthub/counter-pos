@@ -48,6 +48,11 @@ async function cashierUrl() {
     return null;
   }
 
+  // The installer does not ship next.config.ts, so hand Next the config the build saved
+  // (as the standalone server does). Without it, pages fail with DYNAMIC_SERVER_USAGE.
+  const { config } = require(path.join(app.getAppPath(), ".next", "required-server-files.json"));
+  process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(config);
+
   const next = require("next");
   const nextApp = next({ dev: false, dir: app.getAppPath(), hostname: "127.0.0.1" });
   await nextApp.prepare();
@@ -216,7 +221,7 @@ function registerIpcHandlers() {
 
   ipcMain.handle("update:install", () => {
     if (isDev) return;
-    autoUpdater.quitAndInstall();
+    autoUpdater.quitAndInstall(true, true);
   });
 }
 

@@ -59,24 +59,37 @@ jobs:
         working-directory: web
         run: npm version "${{ steps.ver.outputs.version }}" --no-git-tag-version --allow-same-version
 
+      # These are baked into the app at build time. Without them the installed till has no
+      # backend, so stop here rather than release it. Set them as repository variables.
       - name: Build Next.js
         working-directory: web
-        run: npm run build
-
-      # --publish always creates release v<version> and uploads the installer,
-      # the .blockmap and latest.yml (the file installed apps check for updates).
-      - name: Build installer and publish release
-        working-directory: web
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder --win nsis --config electron-builder.json --publish always
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_KEY }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$NEXT_PUBLIC_SUPABASE_KEY" ]; then
+            echo "::error::Set the NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_KEY repository variables."
+            exit 1
+          fi
+          npm run build
 
-      - name: Verify release has the update feed
+      # electron-builder only builds here. Letting it publish made it create the same release
+      # twice at once, which failed and left the release without latest.yml.
+      - name: Build installer
+        working-directory: web
+        run: npx electron-builder --win nsis --config electron-builder.json --publish never
+
+      # gh keeps the release hidden until every file is uploaded, so installed apps never
+      # see a half-finished one. latest.yml is the file they check for updates.
+      - name: Publish release
+        working-directory: web
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          V="v${{ steps.ver.outputs.version }}"
-          ASSETS=$(gh release view "$V" --json assets --jq '.[][].name')
-          echo "$ASSETS"
-          echo "$ASSETS" | grep -qx "latest.yml" || { echo "latest.yml missing from release $V"; exit 1; }
-          echo "$ASSETS" | grep -q "\.exe$" || { echo "installer missing from release $V"; exit 1; }
+          V="${{ steps.ver.outputs.version }}"
+          OUT=$(node -p "require('./electron-builder.json').directories.output")
+          EXE="$OUT/CounterCashier-Setup-$V.exe"
+          # Same installer under a fixed name, for install-counter-cashier.bat.
+          cp "$EXE" "$OUT/CounterCashier-Setup.exe"
+          gh release create "v$V" "$EXE" "$EXE.blockmap" "$OUT/latest.yml" "$OUT/CounterCashier-Setup.exe" \
+            --target "$GITHUB_SHA" --title "Counter Cashier $V" --generate-notes --latest

@@ -9,8 +9,8 @@ echo  Counter Cashier - Installer Downloader
 echo ========================================
 echo.
 
-set "INSTALLER_URL=https://github.com/iremesofthub/counter-pos/releases/download/v0.1.3/CounterCashier-Setup-0.1.3.exe"
-set "INSTALLER_NAME=CounterCashier-Setup-0.1.3.exe"
+set "INSTALLER_URL=https://github.com/iremesofthub/counter-pos/releases/latest/download/CounterCashier-Setup.exe"
+set "INSTALLER_NAME=CounterCashier-Setup.exe"
 set "DOWNLOAD_DIR=%USERPROFILE%\Downloads"
 set "INSTALLER_PATH=%DOWNLOAD_DIR%\%INSTALLER_NAME%"
 set "MIN_FILESIZE=1048576"
