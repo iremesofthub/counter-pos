@@ -29,7 +29,7 @@ async function recordPrinted(orderId: string): Promise<void> {
   // server cannot put the old count back before this device has sent the new one.
   await db.transaction("rw", [db.orders, db.outbox], async () => {
     const changed = await db.orders.where("id").equals(orderId).modify((o) => { o.printCount += 1; });
-    if (changed) await db.outbox.add({ id: crypto.randomUUID(), table: "orders", recordId: orderId, at: Date.now() });
+    if (changed) await db.outbox.add({ id: crypto.randomUUID(), table: "orders", recordId: orderId, at: Date.now(), change: "printCount" });
   });
 }
 

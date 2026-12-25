@@ -97,7 +97,7 @@ export async function completeSale(input: SaleInput): Promise<Order> {
     await db.movements.bulkAdd(movements);
 
     await db.outbox.bulkAdd([
-      { id: crypto.randomUUID(), table: "orders", recordId: order.id, at: now },
+      { id: crypto.randomUUID(), table: "orders", recordId: order.id, at: now, change: "new" },
       ...movements.map((m) => ({ id: crypto.randomUUID(), table: "movements" as const, recordId: m.id, at: now })),
     ]);
     return order;
@@ -149,7 +149,7 @@ export async function takeOrder(input: {
   };
   await db.transaction("rw", [db.orders, db.outbox], async () => {
     await db.orders.add(order);
-    await db.outbox.add({ id: crypto.randomUUID(), table: "orders", recordId: order.id, at: now });
+    await db.outbox.add({ id: crypto.randomUUID(), table: "orders", recordId: order.id, at: now, change: "new" });
   });
   return order;
 }
@@ -169,7 +169,7 @@ export async function voidSale(orderId: string): Promise<void> {
     await db.movements.bulkAdd(returned);
 
     await db.outbox.bulkAdd([
-      { id: crypto.randomUUID(), table: "orders", recordId: orderId, at: now },
+      { id: crypto.randomUUID(), table: "orders", recordId: orderId, at: now, change: "status" },
       ...returned.map((m) => ({ id: crypto.randomUUID(), table: "movements" as const, recordId: m.id, at: now })),
     ]);
   });

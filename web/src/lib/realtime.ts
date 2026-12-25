@@ -16,7 +16,8 @@ export function subscribeToBusiness(business: string, onChange: () => void): {
   if (!supabase) return { unsubscribe: () => {} };
 
   const client = supabase;
-  const channel = client.channel(`realtime:${business}`);
+  // A name of its own: screens and the background sync listen at the same time.
+  const channel = client.channel(`realtime:${business}:${Math.random().toString(36).slice(2)}`);
   const handler = () => onChange();
   for (const table of TABLES) {
     channel.on(

@@ -6,9 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ProductImage } from "@/components/ProductImage";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { useAccount, useCurrent } from "@/components/useMe";
-import { syncNow } from "@/lib/sync";
-import { useBusinessRealtime } from "@/lib/realtime";
+import { useCurrent } from "@/components/useMe";
 import { moveTicket } from "@/lib/kitchen";
 import { printKitchenTicket, usesDirectPrinter } from "@/lib/printing";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
@@ -23,7 +21,6 @@ const TEXT = { ok: "text-muted", warn: "text-warn", late: "text-bad" };
 
 export default function KitchenBoard() {
   const me = useCurrent();
-  const business = useAccount()?.business;
   // A cashier may watch the kitchen, but only kitchen staff move a ticket along.
   const viewOnly = me?.role === "cashier";
   const { now, data } = useBoard();
@@ -32,12 +29,6 @@ export default function KitchenBoard() {
   const kitchenPrinter = useLiveQuery(() => usesDirectPrinter("kitchen"));
   const open = inStates(data?.orders ?? [], ["new", "preparing"]);
   const ready = inStates(data?.orders ?? [], ["ready"]);
-
-  // Realtime: when another till or the waiter sends an order, pull it in so
-  // this screen shows it without waiting for the next sync.
-  useBusinessRealtime(business ?? null, true, () => {
-    void syncNow().catch(() => {});
-  });
 
   async function set(id: string, status: PrepStatus) {
     if (viewOnly) return;

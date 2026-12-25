@@ -7,6 +7,6 @@ export function moveTicket(id: string, prepStatus: PrepStatus) {
     const order = await db.orders.get(id);
     if (!order || order.status === "void" || order.prepStatus === prepStatus) return;
     await db.orders.update(id, { prepStatus });
-    await db.outbox.add({ id: crypto.randomUUID(), table: "orders", recordId: id, at: Date.now() });
+    await db.outbox.add({ id: crypto.randomUUID(), table: "orders", recordId: id, at: Date.now(), change: "prepStatus" });
   });
 }

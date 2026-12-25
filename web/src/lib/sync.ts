@@ -9,7 +9,7 @@ import {
   stockLevelToRow, stockToRow,
 } from "./rows";
 import { supabase } from "./supabase";
-import type { FailedOutboxRow, Order, OutboxRow, Product, StockItem, StockLevel, StockMovement } from "./types";
+import type { FailedOutboxRow, Order, OrderChange, OutboxRow, Product, StockItem, StockLevel, StockMovement } from "./types";
 
 const PAGE = 500;
 /** Rows saved by a slow transaction can carry an earlier time, so fetch a little overlap. */
@@ -62,6 +62,7 @@ async function moveToFailed(batch: OutboxRow[], error: Error): Promise<void> {
         table: r.table,
         recordId: r.recordId,
         at: r.at,
+        ...(r.change && { change: r.change }),
         error: error.message,
         attempts,
         lastAttempt: Date.now(),
@@ -70,10 +71,40 @@ async function moveToFailed(batch: OutboxRow[], error: Error): Promise<void> {
   });
 }
 
-export async function push(client: SupabaseClient, business: string) {
-  // Kitchen and waiter accounts may only move orders along; the kitchen also marks items sold out.
+/** Kitchen and waiter accounts may only move orders along; the kitchen also marks items sold out. */
+async function limitedRole(): Promise<boolean> {
   const role = (await db.meta.get("role"))?.value;
-  const limited = role === "kitchen" || role === "waiter";
+  return role === "kitchen" || role === "waiter";
+}
+
+const PREP = ["new", "preparing", "ready", "served"];
+
+/**
+ * Uploads what this device did to one order. A new order is inserted; otherwise only the changed
+ * columns are sent. Inserting an existing order is refused for kitchen and waiter accounts.
+ * A change queued by an earlier version does not say what it was (undefined): it may only move
+ * the order forward, so it cannot undo what another device did since.
+ */
+async function sendOrder(client: SupabaseClient, business: string, o: Order, changes: Set<OrderChange | undefined>, limited: boolean) {
+  const legacy = changes.has(undefined);
+  if (changes.has("new") || (legacy && !limited)) {
+    await send(client.from("orders").upsert([orderToRow(business, o)], { ignoreDuplicates: true }));
+  }
+  const update = (change: Record<string, unknown>) => client.from("orders").update(change).eq("business_id", business).eq("id", o.id);
+  const change = {
+    ...(changes.has("prepStatus") && { prep_status: o.prepStatus }),
+    ...((changes.has("printCount") || (legacy && !limited)) && { print_count: o.printCount }),
+    ...((changes.has("status") || (legacy && !limited)) && o.status === "void" && { status: o.status }),
+  };
+  if (Object.keys(change).length) await send(update(change));
+  const earlier = PREP.slice(0, PREP.indexOf(o.prepStatus));
+  if (legacy && !changes.has("prepStatus") && earlier.length) {
+    await send(update({ prep_status: o.prepStatus }).in("prep_status", earlier));
+  }
+}
+
+export async function push(client: SupabaseClient, business: string) {
+  const limited = await limitedRole();
   for (;;) {
     const batch = await db.outbox.orderBy("at").limit(PAGE).toArray();
     if (batch.length === 0) break;
@@ -132,15 +163,9 @@ export async function push(client: SupabaseClient, business: string) {
         if (movements.length) {
           await send(client.from("stock_movements").upsert(movements.map((m) => movementToRow(business, m)), { ignoreDuplicates: true }));
         }
-        if (orders.length) {
-          // Waiters now create table orders too, so every role may upsert a new
-          // order. `ignoreDuplicates` keeps this safe for devices that only
-          // move existing tickets along (kitchen).
-          await send(client.from("orders").upsert(orders.map((o) => orderToRow(business, o)), { ignoreDuplicates: true }));
-          for (const o of orders) {
-            const change = { prep_status: o.prepStatus, print_count: o.printCount, ...(o.status === "void" && { status: o.status }) };
-            await send(client.from("orders").update(change).eq("business_id", business).eq("id", o.id));
-          }
+        for (const o of orders) {
+          const changes = new Set(orderRows.filter((r) => r.recordId === o.id).map((r) => r.change));
+          await sendOrder(client, business, o, changes, limited);
         }
         await clearRows([...orderRows, ...movementRows]);
       } catch (e) {
@@ -164,24 +189,55 @@ async function fetchAll(client: SupabaseClient, table: string, business: string,
   }
 }
 
+let ordersLast: Promise<unknown> = Promise.resolve();
+/** Uploads and order downloads take turns, so an older answer from the server never lands on top of a newer one. */
+function withOrders<T>(task: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.locks) return navigator.locks.request("orders", task) as Promise<T>;
+  const next = ordersLast.catch(() => {}).then(task);
+  ordersLast = next;
+  return next;
+}
+
+/** Records still waiting to upload (outbox) or failed permanently (failedOutbox): newer than the server's copy. */
+async function unsent(): Promise<Set<string>> {
+  const rows = [...(await db.outbox.toArray()), ...(await db.failedOutbox.toArray())];
+  return new Set(rows.map((r) => `${r.table}:${r.recordId}`));
+}
+
+/** The server's clock, not the device's, so a wrong device time cannot skip rows. */
+const newest = (cursor: unknown, rows: Record<string, unknown>[]) =>
+  Math.max(Number(cursor ?? 0), ...rows.map((r) => Date.parse(r.synced_at as string)));
+const sinceTime = (cursor: unknown) => (cursor ? new Date(Number(cursor) - OVERLAP_MS).toISOString() : undefined);
+
+/** Downloads only the orders that changed: small enough to run the moment another device changes one. */
+export function pullOrders(client: SupabaseClient, business: string): Promise<void> {
+  return withOrders(async () => {
+    const cursor = (await db.meta.get("ordersPulledAt"))?.value;
+    const orders = await fetchAll(client, "orders", business, sinceTime(cursor));
+    await db.transaction("rw", [db.orders, db.outbox, db.failedOutbox, db.meta], async () => {
+      const pending = await unsent();
+      await db.orders.bulkPut(orders.map(rowToOrder).filter((o) => !pending.has(`orders:${o.id}`)));
+      await db.meta.put({ key: "ordersPulledAt", value: newest(cursor, orders) });
+    });
+  });
+}
+
 async function pull(client: SupabaseClient, business: string) {
+  // Orders first: screens are waiting for them, and the rest can be large.
+  await pullOrders(client, business);
   const cursor = (await db.meta.get("pulledAt"))?.value;
-  const since = cursor ? new Date(Number(cursor) - OVERLAP_MS).toISOString() : undefined;
-  const [stock, products, movements, orders, levels] = await Promise.all([
+  const since = sinceTime(cursor);
+  const [stock, products, movements, levels] = await Promise.all([
     fetchAll(client, "stock_items", business),
     fetchAll(client, "products", business),
     fetchAll(client, "stock_movements", business, since),
-    fetchAll(client, "orders", business, since),
     // stock_levels has no id or synced_at column; fetch the full table each sync.
     fetchAll(client, "stock_levels", business, undefined, ["stock_id", "location"]),
   ]);
 
-  await db.transaction("rw", [db.stock, db.stock_levels, db.products, db.movements, db.orders, db.outbox, db.failedOutbox, db.meta], async () => {
-    // Anything still waiting to upload (outbox) or failed permanently (failedOutbox)
-    // is newer than the server's copy and must not be overwritten.
-    const pendingOutbox = new Set((await db.outbox.toArray()).map((r) => `${r.table}:${r.recordId}`));
-    const pendingFailed = new Set((await db.failedOutbox.toArray()).map((r) => `${r.table}:${r.recordId}`));
-    const pending = new Set([...pendingOutbox, ...pendingFailed]);
+  await db.transaction("rw", [db.stock, db.stock_levels, db.products, db.movements, db.outbox, db.failedOutbox, db.meta], async () => {
+    // Anything not yet uploaded must not be overwritten.
+    const pending = await unsent();
     const fresh = <T extends { id: string }>(table: OutboxRow["table"], rows: T[]) =>
       rows.filter((r) => !pending.has(`${table}:${r.id}`));
     // The server does not hold photos or pack sizes yet, so keep what this device has.
@@ -192,10 +248,7 @@ async function pull(client: SupabaseClient, business: string) {
     await db.stock_levels.bulkPut(fresh("stockLevels", levels.map(rowToStockLevel)));
     await db.products.bulkPut(fresh("products", products.map(rowToProduct)));
     await db.movements.bulkPut(hideDeletedMovements(fresh("movements", movements.map(rowToMovement)), deleted));
-    await db.orders.bulkPut(fresh("orders", orders.map(rowToOrder)));
-    // The server's clock, not the device's, so a wrong device time cannot skip rows.
-    const newest = Math.max(Number(cursor ?? 0), ...[...movements, ...orders].map((r) => Date.parse(r.synced_at as string)));
-    await db.meta.put({ key: "pulledAt", value: newest });
+    await db.meta.put({ key: "pulledAt", value: newest(cursor, movements) });
   });
 }
 
@@ -215,7 +268,7 @@ async function uploadFailedRecord(
   movements: StockMovement[],
 ): Promise<void> {
   if (f.table === "orders") {
-    await send(client.from("orders").upsert([orderToRow(business, record as Order)], { ignoreDuplicates: true }));
+    await sendOrder(client, business, record as Order, new Set([f.change ?? "new"]), await limitedRole());
     // Also retry the related movements.
     if (movements.length) {
       await send(client.from("stock_movements").upsert(movements.map((m) => movementToRow(business, m)), { ignoreDuplicates: true }));
@@ -271,6 +324,22 @@ async function requeueLost(): Promise<void> {
   });
 }
 
+/**
+ * Earlier versions had kitchen and waiter accounts re-insert an order to move it, which the server
+ * refused: the change never arrived and the order stopped updating on that device. Queue those
+ * again, and download all orders once to catch up.
+ */
+async function requeueRefusedOrders(): Promise<void> {
+  if (!(await limitedRole())) return;
+  await db.transaction("rw", [db.outbox, db.failedOutbox, db.meta], async () => {
+    const refused = (await db.failedOutbox.toArray()).filter((f) => f.table === "orders" && !f.change && /row-level security/i.test(f.error));
+    if (!refused.length) return;
+    await db.outbox.bulkPut(refused.map(({ id, table, recordId, at }) => ({ id, table, recordId, at })));
+    await db.failedOutbox.bulkDelete(refused.map((f) => f.id));
+    await db.meta.delete("ordersPulledAt");
+  });
+}
+
 async function retryFailed(): Promise<void> {
   const business = await linkedBusiness();
   if (!business || !supabase) return;
@@ -291,7 +360,9 @@ async function run(): Promise<boolean> {
   await syncConfig(supabase, String(business), data.session.user.id);
   await syncStaff(supabase, String(business));
   await requeueLost();
-  await push(supabase, business);
+  await requeueRefusedOrders();
+  const client = supabase;
+  await withOrders(() => push(client, business));
   await retryFailed();
   await pull(supabase, business);
   await syncProfile(supabase, String(business));
@@ -319,6 +390,26 @@ export function syncNow(): Promise<boolean> {
   if (!navigator.locks) last = next;
   waiting = next;
   return next;
+}
+
+/** Uploads what is queued straight away, without waiting for the next full sync. */
+export async function sendNow(): Promise<void> {
+  const client = supabase;
+  if (!client) return;
+  const { data } = await client.auth.getSession();
+  const business = await linkedBusiness();
+  if (data.session && business) await withOrders(() => push(client, business));
+}
+
+let pullWaiting = false;
+/** Another device changed something: fetch the orders now. Changes arriving together share one download. */
+export async function pullOrdersNow(): Promise<void> {
+  const client = supabase;
+  const business = await linkedBusiness();
+  if (!client || !business || pullWaiting) return;
+  pullWaiting = true;
+  await withOrders(async () => { pullWaiting = false; });
+  await pullOrders(client, business);
 }
 
 /** Retry a specific failed record by its id. */

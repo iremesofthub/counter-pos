@@ -121,9 +121,11 @@ export type Order = {
   printCount: number;
 };
 
-export type OutboxRow = { id: string; table: "orders" | "movements" | "stock" | "stockLevels" | "products"; recordId: string; at: number };
+/** What this device did to an order, so only that is uploaded and another device's progress is not overwritten. */
+export type OrderChange = "new" | "prepStatus" | "printCount" | "status";
+export type OutboxRow = { id: string; table: "orders" | "movements" | "stock" | "stockLevels" | "products"; recordId: string; at: number; change?: OrderChange };
 /** A record that failed permanently; kept for retry and display on Account page. */
-export type FailedOutboxRow = { id: string; table: OutboxRow["table"]; recordId: string; at: number; error: string; attempts: number; lastAttempt: number };
+export type FailedOutboxRow = { id: string; table: OutboxRow["table"]; recordId: string; at: number; error: string; attempts: number; lastAttempt: number; change?: OrderChange };
 export type Meta = { key: string; value: string | number };
 
 /** One reorder point per stock item per location. id is "${stockId}:${location}". */

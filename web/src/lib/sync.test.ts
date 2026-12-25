@@ -520,3 +520,64 @@ describe("losing the connection", () => {
     expect(fake.outbox).toHaveLength(0);
   });
 });
+
+describe("uploading order changes", () => {
+  beforeEach(() => fake.reset());
+
+  /** Records every call, as "insert" or the columns updated and any condition on the old value. */
+  function recording() {
+    const calls: unknown[] = [];
+    const client = {
+      from: () => ({
+        upsert: async () => { calls.push("insert"); return { error: null }; },
+        update: (change: unknown) => {
+          const query = {
+            eq: () => query,
+            in: (_: string, values: string[]) => { calls.push({ only: values }); return query; },
+            then: (done: (r: { error: null }) => unknown) => done({ error: null }),
+          };
+          calls.push(change);
+          return query;
+        },
+      }),
+    } as unknown as SupabaseClient;
+    return { client, calls };
+  }
+  const queue = (change?: OutboxRow["change"]) =>
+    fake.outbox.push({ id: String(fake.outbox.length), table: "orders", recordId: "o1", at: fake.outbox.length, ...(change && { change }) });
+
+  it("moves a ticket without re-inserting the order, which kitchen accounts may not do", async () => {
+    fake.meta.set("role", { key: "role", value: "kitchen" });
+    fake.data.orders.o1 = { ...order("o1"), prepStatus: "ready" };
+    queue("prepStatus");
+    const { client, calls } = recording();
+    await push(client, "business-1");
+    expect(calls).toEqual([{ prep_status: "ready" }]);
+  });
+
+  it("does not send this device's old kitchen status when a receipt is printed", async () => {
+    fake.data.orders.o1 = { ...order("o1"), prepStatus: "new", printCount: 1 };
+    queue("printCount");
+    const { client, calls } = recording();
+    await push(client, "business-1");
+    expect(calls).toEqual([{ print_count: 1 }]);
+  });
+
+  it("inserts a new order", async () => {
+    fake.data.orders.o1 = order("o1");
+    queue("new");
+    const { client, calls } = recording();
+    await push(client, "business-1");
+    expect(calls).toEqual(["insert"]);
+  });
+
+  it("only moves an order forward for a change queued by an earlier version", async () => {
+    fake.meta.set("role", { key: "role", value: "kitchen" });
+    fake.data.orders.o1 = { ...order("o1"), prepStatus: "ready" };
+    queue();
+    const { client, calls } = recording();
+    await push(client, "business-1");
+    expect(calls).toEqual([{ prep_status: "ready" }, { only: ["new", "preparing"] }]);
+  });
+});
+
