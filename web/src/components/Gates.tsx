@@ -7,6 +7,7 @@ import { PrintProvider } from "./Print";
 import { RoleGate } from "./RoleGate";
 import { Sync } from "./Sync";
 import { ThemeSync } from "./ThemeSync";
+import { UpdateWatch } from "./UpdateWatch";
 
 /** Staff screens need a signed-in account. The customer menu has none, and no data of the till. */
 export function Gates({ children }: { children: React.ReactNode }) {
@@ -19,6 +20,7 @@ export function Gates({ children }: { children: React.ReactNode }) {
         <ImpersonationBar />
       </PrintProvider>
       <Sync />
+      <UpdateWatch />
     </AuthGate>
   );
 }
