@@ -26,6 +26,7 @@ const applyStatus = (f: EmailSettingsInput, s: EmailStatus | null): EmailSetting
 export default function SettingsEmailPage() {
   const [status, setStatus] = useState<EmailStatus | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [serverReady, setServerReady] = useState(true);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState<EmailSettingsInput>(EMPTY);
   const [saving, setSaving] = useState(false);
@@ -40,7 +41,8 @@ export default function SettingsEmailPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const s = await loadEmailStatus();
+      const { status: s, serverReady: ready } = await loadEmailStatus();
+      setServerReady(ready);
       setStatus(s);
       setForm((f) => applyStatus(f, s));
       setLoadError("");
@@ -54,7 +56,8 @@ export default function SettingsEmailPage() {
   // The settings-page pattern: state changes live in promise callbacks, never synchronously in the effect.
   useEffect(() => {
     loadEmailStatus()
-      .then((s) => {
+      .then(({ status: s, serverReady: ready }) => {
+        setServerReady(ready);
         setStatus(s);
         setForm((f) => applyStatus(f, s));
         setLoadError("");
@@ -148,7 +151,9 @@ export default function SettingsEmailPage() {
               {state === "loading" && "Reading the email settings for this business."}
               {state === "error" && loadError}
               {state === "connected" && <>Reports go to <span className="font-medium text-text">{status?.recipient}</span>.</>}
-              {state === "not-connected" && "Add your email address below, then send a test to turn this green."}
+              {state === "not-connected" && (serverReady
+                ? "Add your email address below, then send a test to turn this green."
+                : "Email sending is not set up on the server yet. You can still save your address.")}
             </p>
             {state === "connected" && (
               <p className="mt-1 text-xs leading-5 text-muted">
@@ -221,7 +226,7 @@ export default function SettingsEmailPage() {
           <li>Turn on the report schedules you want (daily, weekly, monthly).</li>
           <li>Click <span className="text-text">Send test email</span>. The card above turns green when it works.</li>
         </ol>
-        <p className="mt-3 text-xs text-muted">Reports are sent from your stock system using Resend. Resend’s free plan allows up to 3,000 emails per month to unverified domains; upgrade to send more.</p>
+        <p className="mt-3 text-xs text-muted">Reports are sent from your stock system using Resend. Until a sender domain is verified in Resend, reports only reach the email address that owns the Resend account.</p>
       </details>
     </>
   );

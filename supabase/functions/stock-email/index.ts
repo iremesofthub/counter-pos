@@ -31,8 +31,15 @@ const qty = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 
 const escapeHtml = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
+// The browser calls this from another origin, so every reply needs these, not only the preflight.
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 // ---------------------------------------------------------------- Resend
 
@@ -79,12 +86,13 @@ async function roleOf(businessId: string, userId: string): Promise<string | unde
 
 async function status(businessId: string) {
   const { data } = await admin.from("business_email").select("*").eq("business_id", businessId).maybeSingle();
-  if (!data) return { ok: true, status: null };
+  const resendConfigured = !!RESEND_API_KEY;
+  if (!data) return { ok: true, status: null, resendConfigured };
   const row = data as Row;
   const has = (k: string) => str(row[k]).length > 0;
-  const resendConfigured = !!RESEND_API_KEY;
   return {
     ok: true,
+    resendConfigured,
     status: {
       connected: has("recipient") && resendConfigured,
       resendConfigured,
@@ -140,6 +148,18 @@ async function test(businessId: string) {
 
 // ---------------------------------------------------------------- digest
 
+/** Every row of one business: the API returns at most 1000 a call. */
+async function allRows(table: string, businessId: string): Promise<Row[]> {
+  const rows: Row[] = [];
+  for (;;) {
+    const { data, error } = await admin.from(table).select("*").eq("business_id", businessId)
+      .order("id").range(rows.length, rows.length + 999);
+    if (error) throw new Error(`Could not read ${table}: ${error.message}`);
+    if (!data.length) return rows;
+    rows.push(...(data as Row[]));
+  }
+}
+
 type Kind = "daily" | "weekly" | "monthly";
 
 /** [from, to) in real UTC ms for the period that just ended, plus its Kigali label. */
@@ -171,24 +191,24 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
   const { from, to, label } = windowFor(kind);
   const inPeriod = (at: number) => at >= from && at < to;
 
-  const [movRes, ordersRes, stockRes, productsRes, bizRes] = await Promise.all([
-    admin.from("stock_movements").select("*").eq("business_id", businessId),
-    admin.from("orders").select("*").eq("business_id", businessId),
-    admin.from("stock_items").select("*").eq("business_id", businessId),
-    admin.from("products").select("*").eq("business_id", businessId),
+  const [movRows, orderRows, stockRows, productRows, bizRes] = await Promise.all([
+    allRows("stock_movements", businessId),
+    allRows("orders", businessId),
+    allRows("stock_items", businessId),
+    allRows("products", businessId),
     admin.from("businesses").select("name").eq("id", businessId).single(),
   ]);
   const name = bizRes.data ? String(bizRes.data.name) : "Your business";
 
   const items = new Map<string, Item>();
-  for (const s of (stockRes.data ?? []) as Row[]) {
+  for (const s of stockRows) {
     items.set(String(s.id), {
       id: String(s.id), name: str(s.name), unit: str(s.unit), reorderLevel: Number(s.reorder_level),
       cost: s.cost == null ? null : Number(s.cost),
       expiryDate: s.expiry_date == null ? null : String(s.expiry_date).slice(0, 10),
     });
   }
-  const movements: Movement[] = ((movRes.data ?? []) as Row[]).map((m) => ({
+  const movements: Movement[] = movRows.map((m) => ({
     stockId: String(m.stock_id), qty: Number(m.qty), reason: String(m.reason),
     tag: m.tag == null ? null : String(m.tag), cost: m.cost == null ? null : Number(m.cost),
     at: Date.parse(String(m.at)),
@@ -226,7 +246,7 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
 
   // Sales for the period.
   const products = new Map<string, { name: string; price: number; recipe: { stockId: string; qty: number }[] }>();
-  for (const p of (productsRes.data ?? []) as Row[]) {
+  for (const p of productRows) {
     products.set(String(p.id), {
       name: str(p.name), price: Number(p.price),
       recipe: Array.isArray(p.recipe) ? (p.recipe as Row[]).map((r) => ({ stockId: String(r.stockId), qty: Number(r.qty) })) : [],
@@ -234,7 +254,7 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
   }
   let revenue = 0;
   const sold = new Map<string, { qty: number; revenue: number; cost: number }>();
-  for (const o of (ordersRes.data ?? []) as Row[]) {
+  for (const o of orderRows) {
     if (String(o.status) !== "paid" || !inPeriod(Date.parse(String(o.created_at)))) continue;
     revenue += Number(o.total);
     for (const line of (Array.isArray(o.lines) ? (o.lines as Row[]) : [])) {
@@ -353,13 +373,7 @@ async function runDigest(kind: Kind) {
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", {
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-      },
-    });
+    return new Response("ok", { headers: CORS });
   }
 
   let body: Row = {};

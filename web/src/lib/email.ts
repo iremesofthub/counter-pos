@@ -64,10 +64,10 @@ async function call(action: string, body: Record<string, unknown> = {}): Promise
   return result;
 }
 
-/** Null when this business has no email settings yet; throws when the function cannot be reached. */
-export async function loadEmailStatus(): Promise<EmailStatus | null> {
+/** `status` is null when this business has no email settings yet; throws when the function cannot be reached. */
+export async function loadEmailStatus(): Promise<{ status: EmailStatus | null; serverReady: boolean }> {
   const result = await call("status");
-  return statusFromJson((result.status ?? null) as StatusJson);
+  return { status: statusFromJson((result.status ?? null) as StatusJson), serverReady: result.resendConfigured !== false };
 }
 
 export async function saveEmailSettings(input: EmailSettingsInput): Promise<void> {
