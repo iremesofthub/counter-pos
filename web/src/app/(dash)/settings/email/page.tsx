@@ -35,6 +35,8 @@ export default function SettingsEmailPage() {
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<{ ok: boolean; message: string } | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Only the person's own edits are saved. Loading the form must not count, or each save triggers the next.
+  const edited = useRef(false);
   const role = useCurrent()?.role;
   // Like the rest of the business profile, only the owner connects email.
   const canEdit = useCanConfigure() && (!role || role === "owner");
@@ -44,7 +46,6 @@ export default function SettingsEmailPage() {
       const { status: s, serverReady: ready } = await loadEmailStatus();
       setServerReady(ready);
       setStatus(s);
-      setForm((f) => applyStatus(f, s));
       setLoadError("");
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Could not read the email settings.");
@@ -68,11 +69,13 @@ export default function SettingsEmailPage() {
 
   const set = <K extends keyof EmailSettingsInput>(key: K, value: EmailSettingsInput[K]) => {
     setSaved(false);
+    edited.current = true;
     setForm((f) => ({ ...f, [key]: value }));
   };
 
   async function save() {
     if (debounce.current) clearTimeout(debounce.current);
+    edited.current = false;
     setSaving(true);
     setSaveError("");
     try {
@@ -88,7 +91,7 @@ export default function SettingsEmailPage() {
 
   /** Debounced auto-save: persists changes after the user stops typing. */
   useEffect(() => {
-    if (!canEdit || loading) return;
+    if (!canEdit || loading || !edited.current) return;
     if (debounce.current) clearTimeout(debounce.current);
     debounce.current = setTimeout(() => {
       void save();
