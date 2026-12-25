@@ -3,6 +3,7 @@
   "outputDirectory": ".next",
   "devCommand": "npm run dev",
   "framework": "nextjs",
+  "regions": ["fra1"],
   "rewrites": [],
   "redirects": [],
   "headers": [
