@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CartLine, Order, Product, StockItem, StockMovement } from "@/lib/types";
 import {
-  activity, dayKey, menuSalesReport, monthKey, movementSummary, profitChange, profitHint, profitReport, rangeFor, salesProfitCsv,
+  activity, costedOnly, dayKey, menuSalesReport, monthKey, movementSummary, profitChange, profitHint, profitReport, rangeFor, salesProfitCsv,
   salesProfitReport, spend, takenText, toCsv, wasteByTag, weekStart,
 } from "./logic";
 
@@ -267,6 +267,16 @@ describe("salesProfitReport", () => {
     expect(report.missingCosts).toBe(true);
     expect(report.totals).toMatchObject({ revenue: 4500, cost: 516, excludedRevenue: 2000, grossProfit: 1984 });
     expect(report.totals.revenue - report.totals.cost - report.totals.excludedRevenue).toBe(report.totals.grossProfit);
+  });
+
+  it("can leave out the items without a cost, with totals for what is left", () => {
+    const report = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 2500), waterLine(1, 1000)]),
+    ], products, stock, day);
+    const shown = costedOnly(report);
+    expect(shown.rows.map((r) => r.name)).toEqual(["Latte"]);
+    expect(shown.totals).toEqual({ sold: 1, revenue: 2500, cost: 516, grossProfit: 1984, excludedRevenue: 0 });
+    expect(salesProfitCsv(shown, stock)).not.toContain("Water");
   });
 
   it("weights cost each from the costs recorded at each sale", () => {

@@ -9,7 +9,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAccount, useCurrent } from "@/components/useMe";
 import { syncNow } from "@/lib/sync";
 import { useBusinessRealtime } from "@/lib/realtime";
-import { db } from "@/lib/db";
+import { moveTicket } from "@/lib/kitchen";
 import { printKitchenTicket, usesDirectPrinter } from "@/lib/printing";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import { lock } from "@/lib/staff";
@@ -20,16 +20,6 @@ import { useBoard } from "./useBoard";
 // Important, because .card sets its own border outside Tailwind's layers and would win.
 const TONE = { ok: "", warn: "border-2! border-warn!", late: "border-2! border-bad!" };
 const TEXT = { ok: "text-muted", warn: "text-warn", late: "text-bad" };
-
-/** Changes only the kitchen progress, and queues the order for upload. */
-function move(id: string, prepStatus: PrepStatus) {
-  return db.transaction("rw", [db.orders, db.outbox], async () => {
-    const order = await db.orders.get(id);
-    if (!order || order.status === "void" || order.prepStatus === prepStatus) return;
-    await db.orders.update(id, { prepStatus });
-    await db.outbox.add({ id: crypto.randomUUID(), table: "orders", recordId: id, at: Date.now() });
-  });
-}
 
 export default function KitchenBoard() {
   const me = useCurrent();
@@ -52,7 +42,7 @@ export default function KitchenBoard() {
   async function set(id: string, status: PrepStatus) {
     if (viewOnly) return;
     try {
-      await move(id, status);
+      await moveTicket(id, status);
       setError("");
     } catch {
       setError("The change was not saved. Try again.");

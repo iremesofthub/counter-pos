@@ -323,6 +323,21 @@ export function salesProfitReport(
   };
 }
 
+/** The report without the items that lack a cost: their rows go, and the totals cover what is left. */
+export function costedOnly(report: SalesProfitReport): SalesProfitReport {
+  const { revenue, excludedRevenue } = report.totals;
+  return {
+    ...report,
+    rows: report.rows.filter((row) => row.costSet),
+    totals: {
+      ...report.totals,
+      sold: report.costedSold,
+      revenue: revenue - excludedRevenue,
+      excludedRevenue: 0,
+    },
+  };
+}
+
 /** The profit card's hint, which says how much of the period's sales the figure is based on. */
 export function profitHint(report: SalesProfitReport): string {
   if (report.totals.sold === 0) return "No sales in this period";

@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import { PRODUCTS, STOCK, upgradeProduct } from "./seed";
-import type { FailedOutboxRow, GoodsReceipt, Meta, Order, OutboxRow, Product, PurchaseOrder, StockItem, StockLevel, StockMovement, Supplier } from "./types";
+import type { FailedOutboxRow, Meta, Order, OutboxRow, Product, StockItem, StockLevel, StockMovement } from "./types";
 
 // Each business on this device has its own database, so one business never sees another's data.
 // The first one keeps the original name.
@@ -17,9 +17,6 @@ export const db = new Dexie(dbName) as Dexie & {
   outbox: EntityTable<OutboxRow, "id">;
   failedOutbox: EntityTable<FailedOutboxRow, "id">;
   meta: EntityTable<Meta, "key">;
-  suppliers: EntityTable<Supplier, "id">;
-  purchaseOrders: EntityTable<PurchaseOrder, "id">;
-  receipts: EntityTable<GoodsReceipt, "id">;
 };
 
 db.version(1).stores({
@@ -60,6 +57,13 @@ db.version(9).stores({
 // Version 10: failed outbox records kept for retry/inspection
 db.version(10).stores({
   failedOutbox: "id, at",
+});
+// Version 11: suppliers, purchase orders and receiving were removed, with anything still queued for them.
+db.version(11).stores({ suppliers: null, purchaseOrders: null, receipts: null }).upgrade(async (tx) => {
+  const gone = new Set(["suppliers", "purchaseOrders", "receipts"]);
+  for (const name of ["outbox", "failedOutbox"]) {
+    await tx.table(name).filter((r: { table: string }) => gone.has(r.table)).delete();
+  }
 });
 db.on("versionchange", () => {
   db.close();

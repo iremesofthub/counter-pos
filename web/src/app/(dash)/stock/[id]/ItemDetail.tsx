@@ -22,7 +22,7 @@ type Open = { type: "change"; kind: ChangeKind } | { type: "item" } | { type: "m
 const DAY = 86_400_000;
 const when = (at: number) => new Date(at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
-/** One stock item's whole story: level, value, ledger, purchases, products and supplier. */
+/** One stock item's whole story: level, value, ledger, purchases and products. */
 export function ItemDetail({ id }: { id: string }) {
   const router = useRouter();
   const [open, setOpen] = useState<Open | null>(null);
@@ -30,17 +30,14 @@ export function ItemDetail({ id }: { id: string }) {
   const close = () => setOpen(null);
 
   const data = useLiveQuery(async () => {
-    const [item, movements, products, stock, receipts, purchaseOrders, suppliers, orders] = await Promise.all([
+    const [item, movements, products, stock, orders] = await Promise.all([
       db.stock.get(id),
       db.movements.where("stockId").equals(id).toArray(),
       db.products.toArray(),
       db.stock.toArray(),
-      db.receipts.toArray(),
-      db.purchaseOrders.toArray(),
-      db.suppliers.toArray(),
       db.orders.toArray(),
     ]);
-    return { item, movements, products, stock, receipts, purchaseOrders, suppliers, orders, now: Date.now() };
+    return { item, movements, products, stock, orders, now: Date.now() };
   }, [id]);
 
   if (!data) return null;
@@ -66,16 +63,6 @@ export function ItemDetail({ id }: { id: string }) {
   const purchases = data.movements.filter((m) => m.reason === "purchase").sort((a, b) => b.at - a.at);
   const ledger = [...data.movements].sort((a, b) => b.at - a.at).slice(0, 100);
   const ordersById = new Map(data.orders.map((o) => [o.id, o]));
-  // The most recent delivery that carried this item names its usual supplier.
-  const receipt = data.receipts.filter((r) => r.lines.some((l) => l.stockId === id)).sort((a, b) => b.at - a.at)[0];
-  // Delivered lines for this item that carried a batch number or expiry date.
-  const batches = data.receipts
-    .flatMap((r) => r.lines.filter((l) => l.stockId === id && (l.batch || l.expiry))
-      .map((l) => ({ ...l, at: r.at, ref: r.ref, number: data.purchaseOrders.find((o) => o.id === r.orderId)?.number ?? "" })))
-    .sort((a, b) => b.at - a.at);
-  const supplier = receipt
-    ? data.suppliers.find((s) => s.id === data.purchaseOrders.find((o) => o.id === receipt.orderId)?.supplierId)
-    : undefined;
 
   const remove = async () => {
     if (!window.confirm(`Delete ${item.name} and its stock history? This cannot be undone.`)) return;
@@ -164,14 +151,7 @@ export function ItemDetail({ id }: { id: string }) {
       </div>
 
       <div className="card mt-4 overflow-x-auto">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
-          <span className="text-[15px] font-semibold">Purchases</span>
-          {supplier && (
-            <span className="text-xs text-muted">
-              Usually from <Link href="/stock/suppliers" className="text-link hover:underline">{supplier.name}</Link>
-            </span>
-          )}
-        </div>
+        <div className="border-b border-line px-4 py-3 text-[15px] font-semibold">Purchases</div>
         {purchases.length === 0 ? (
           <div className="p-8 text-center text-muted">No purchases yet — record one from the ⋯ menu above.</div>
         ) : (
@@ -191,26 +171,6 @@ export function ItemDetail({ id }: { id: string }) {
           </table>
         )}
       </div>
-
-      {batches.length > 0 && (
-        <div className="card mt-4 overflow-x-auto">
-          <div className="border-b border-line px-4 py-3 text-[15px] font-semibold">Batches received</div>
-          <table className="table">
-            <thead><tr>{["Received on", "Order no.", "Batch / lot", "Expiry date", "Invoice / reference"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-            <tbody>
-              {batches.map((b, i) => (
-                <tr key={`${b.at}-${i}`} className="hover:bg-tint">
-                  <td className="whitespace-nowrap">{when(b.at)}</td>
-                  <td className="whitespace-nowrap">{b.number}</td>
-                  <td>{b.batch ?? "—"}</td>
-                  <td className="whitespace-nowrap">{b.expiry ?? "—"}</td>
-                  <td>{b.ref}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
 
       <div className="card mt-4 overflow-x-auto">
         <div className="border-b border-line px-4 py-3 text-[15px] font-semibold">Used in</div>

@@ -15,37 +15,20 @@ export function Join({ code, member, onJoined, onDrop }: {
   onJoined: (business: string, role: Role) => Promise<void>;
   onDrop: () => void;
 }) {
-  const [invite, setInvite] = useState<{ business: string; role: Role; email?: string; has_password?: boolean }>();
+  const [invite, setInvite] = useState<{ business: string; role: Role }>();
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
   const [again, setAgain] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [autoLoginAttempted, setAutoLoginAttempted] = useState(false);
 
   useEffect(() => {
     if (member) return;
-    
-    // First, try to get invite credentials for auto-login
-    supabase!.rpc("invite_credentials", { token: code }).then(async ({ data, error }) => {
-      if (error) {
-        setNotice(error.message);
-        return;
-      }
-      
-      const inviteData = data as { business: string; role: Role; email?: string; has_password?: boolean };
-      setInvite(inviteData);
-      
-      // If invite has email and password, attempt auto-login
-      if (inviteData.email && inviteData.has_password && !autoLoginAttempted) {
-        setAutoLoginAttempted(true);
-        // Note: Auto-login would require the password to be passed somehow
-        // For security, this typically happens via a separate mechanism
-        // For now, we'll show a message that they need to sign in first
-        setNotice(`Please sign in with email: ${inviteData.email}`);
-      }
+    supabase!.rpc("invite_info", { token: code }).then(({ data, error }) => {
+      if (error) setNotice(error.message);
+      else setInvite(data as { business: string; role: Role });
     });
-  }, [code, member, autoLoginAttempted]);
+  }, [code, member]);
 
   async function join() {
     const problem = pinProblem(pin, again);
@@ -84,18 +67,6 @@ export function Join({ code, member, onJoined, onDrop }: {
       {invite && (
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); join(); }}>
           <p className="text-muted">You are joining as {ROLE_LABEL[invite.role].toLowerCase()}.</p>
-          
-          {invite.email && (
-            <div className="rounded-lg bg-accent/10 p-3 text-sm">
-              <p className="font-medium">Auto-login available</p>
-              <p className="mt-1 text-muted">
-                Sign in with email: <strong>{invite.email}</strong>
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                Use the password provided by your administrator, then return here to complete your setup.
-              </p>
-            </div>
-          )}
           
           <label className="block space-y-1">
             <span className="font-medium">Your name</span>

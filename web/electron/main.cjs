@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { app, BrowserWindow, ipcMain, dialog, Menu } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, Menu, powerSaveBlocker } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { printRawWindows } = require("./raw-print.cjs");
+const { createHub } = require("./hub.cjs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
@@ -147,16 +148,59 @@ async function createWindow() {
     height: 900,
     backgroundColor: LIGHT_BACKGROUND,
     icon: path.join(__dirname, "..", "assets", "counter-chef.ico"),
-    // Frameless: the Next.js CustomTitleBar draws the header and its own
-    // minimize / maximize / close buttons (see the window:* IPC handlers).
-    // thickFrame stays on (the default) so edges still resize and cast a shadow.
-    frame: false,
-    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false },
+    // The Next.js CustomTitleBar draws the bar; Windows draws minimize / maximize / close over its right end.
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: LIGHT_BACKGROUND, symbolColor: "#18181b", height: 55 },
+    // A minimised till must still pass orders to the kitchen on time.
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   });
   mainWindow.setMenu(null);
   mainWindow.on("maximize", () => sendToRenderer("window:maximized", true));
   mainWindow.on("unmaximize", () => sendToRenderer("window:maximized", false));
   await mainWindow.loadURL(url);
+}
+
+let hub;
+let awake = null;
+
+/** A sleeping till would cut off the kitchen and waiter devices. */
+function keepAwake() {
+  const on = hub.status().running;
+  if (on && awake === null) awake = powerSaveBlocker.start("prevent-app-suspension");
+  if (!on && awake !== null) {
+    powerSaveBlocker.stop(awake);
+    awake = null;
+  }
+}
+
+/** The Wi-Fi hub for kitchen and waiter devices; see electron/hub.cjs. Off until switched on. */
+async function setupHub() {
+  hub = createHub({
+    file: path.join(app.getPath("userData"), "hub.json"),
+    // Tell the cashier screen at once that the kitchen moved an order.
+    onChange: () => sendToRenderer("hub:changes"),
+  });
+  const handle = (channel, action) => ipcMain.handle(channel, (event, value) => {
+    if (event.sender !== mainWindow?.webContents) throw new Error("Not allowed.");
+    return action(value);
+  });
+  handle("hub:status", () => hub.status());
+  handle("hub:set-enabled", async (on) => {
+    await hub.setEnabled(on === true);
+    keepAwake();
+    return hub.status();
+  });
+  handle("hub:pair-code", (kind) => hub.pairCode(kind));
+  handle("hub:remove", (id) => {
+    hub.remove(id);
+    return hub.status();
+  });
+  handle("hub:set-staff", (value) => hub.setStaff(value?.business, value?.staff));
+  handle("hub:set-orders", (value) => hub.setOrders(value?.business, value?.orders));
+  handle("hub:changes", () => hub.changes());
+  handle("hub:saved", (seqs) => hub.saved(Array.isArray(seqs) ? seqs : []));
+  await hub.start();
+  keepAwake();
 }
 
 function registerIpcHandlers() {
@@ -195,7 +239,9 @@ function registerIpcHandlers() {
 
   ipcMain.handle("window:set-background", (_event, color) => {
     if (color !== LIGHT_BACKGROUND && color !== DARK_BACKGROUND) return;
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(color);
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.setBackgroundColor(color);
+    mainWindow.setTitleBarOverlay({ color, symbolColor: color === DARK_BACKGROUND ? "#ffffff" : "#18181b", height: 55 });
   });
 
   ipcMain.handle("app:get-version", () => {
@@ -234,12 +280,14 @@ app.whenReady().then(async () => {
   // No default Electron menu bar anywhere; the custom title bar replaces it.
   Menu.setApplicationMenu(null);
   registerIpcHandlers();
+  await setupHub();
   await createWindow();
   setupAutoUpdater();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow(); });
 });
 app.on("before-quit", () => {
   clearInterval(updateTimer);
+  void hub?.stop();
 });
 app.on("second-instance", () => {
   // Someone tried to run a second copy: focus the existing window.

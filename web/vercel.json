@@ -1,8 +1,7 @@
 {
-  "buildCommand": "cd web && npm run build",
-  "outputDirectory": "web/.next",
-  "devCommand": "cd web && npm run dev",
-  "installCommand": "cd web && npm install --ignore-scripts --legacy-peer-deps",
+  "buildCommand": "npm run build",
+  "outputDirectory": ".next",
+  "devCommand": "npm run dev",
   "framework": "nextjs",
   "rewrites": [],
   "redirects": [],

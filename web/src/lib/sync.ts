@@ -3,7 +3,6 @@ import { syncConfig } from "./config";
 import { db } from "./db";
 import { syncProfile } from "./profile";
 import { syncStaff } from "./staff";
-import { isPurchasing, syncPurchasing } from "./purchasing-sync";
 import { deletedStockIds, hideDeletedMovements, hideDeletedStock } from "./tombstones";
 import {
   movementToRow, orderToRow, productToRow, rowToMovement, rowToOrder, rowToProduct, rowToStock, rowToStockLevel,
@@ -17,6 +16,11 @@ const PAGE = 500;
 const OVERLAP_MS = 60_000;
 /** After this many attempts the record is treated as permanently failed. */
 const MAX_ATTEMPTS = 5;
+/** How a browser or server says the request never got through, as opposed to the record being refused. */
+const LOST = /failed to fetch|fetch failed|networkerror|load failed|aborterror|timeouterror|fetcherror/i;
+/** Answers that mean "try again": no connection, sign-in being renewed, busy or unreachable server. */
+const lostStatus = (status?: number) => status !== undefined && ([0, 401, 408, 429, 502, 503, 504].includes(status) || status >= 520);
+class Unreachable extends Error {}
 /** Transient network errors that should just retry without counting as failed. */
 const TRANSIENT_CODES = new Set(["ECONNRESET", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "503", "504", "502", "408", "429"]);
 
@@ -25,12 +29,16 @@ export async function linkedBusiness(): Promise<string | null> {
   return row ? String(row.value) : null;
 }
 
-async function send(request: PromiseLike<{ error: { message: string } | null }>) {
-  const { error } = await request;
-  if (error) throw new Error(error.message);
+async function send(request: PromiseLike<{ error: { message: string } | null; status?: number }>) {
+  const { error, status } = await request;
+  if (!error) return;
+  if (lostStatus(status)) throw new Unreachable(error.message);
+  throw new Error(error.message);
 }
 
 function isTransient(error: unknown): boolean {
+  if (error instanceof Unreachable) return true;
+  if (error instanceof Error && LOST.test(error.message)) return true;
   if (error instanceof TypeError && error.message.includes("fetch")) return true;
   if (error instanceof Error) {
     if (TRANSIENT_CODES.has(error.message)) return true;
@@ -42,6 +50,8 @@ function isTransient(error: unknown): boolean {
 }
 
 async function moveToFailed(batch: OutboxRow[], error: Error): Promise<void> {
+  // A lost connection says nothing about the records: they stay queued and the sync stops here.
+  if (isTransient(error)) throw error;
   await db.transaction("rw", [db.outbox, db.failedOutbox], async () => {
     await db.outbox.bulkDelete(batch.map((r) => r.id));
     for (const r of batch) {
@@ -65,8 +75,7 @@ export async function push(client: SupabaseClient, business: string) {
   const role = (await db.meta.get("role"))?.value;
   const limited = role === "kitchen" || role === "waiter";
   for (;;) {
-    // Purchasing rows are sent by purchasing-sync, so they must not be cleared here.
-    const batch = await db.outbox.orderBy("at").filter((r) => !isPurchasing(r.table)).limit(PAGE).toArray();
+    const batch = await db.outbox.orderBy("at").limit(PAGE).toArray();
     if (batch.length === 0) break;
     const found = <T>(rows: (T | undefined)[]) => rows.filter((r): r is T => r !== undefined);
     const clearRows = async (rows: OutboxRow[]) => {
@@ -244,11 +253,22 @@ export async function retryFailedRecords(
       await store.remove(f.id);
     } catch (e) {
       const err = e as Error;
+      // With no connection the rest would fail too.
+      if (err instanceof Unreachable) return;
       if (!isTransient(err)) {
         await store.update(f.id, { attempts: f.attempts + 1, error: err.message, lastAttempt: now });
       }
     }
   }
+}
+
+/** Earlier versions set records aside when the connection dropped; put those back in the queue. */
+async function requeueLost(): Promise<void> {
+  await db.transaction("rw", [db.outbox, db.failedOutbox], async () => {
+    const lost = (await db.failedOutbox.toArray()).filter((f) => LOST.test(f.error));
+    await db.outbox.bulkPut(lost.map(({ id, table, recordId, at }) => ({ id, table, recordId, at })));
+    await db.failedOutbox.bulkDelete(lost.map((f) => f.id));
+  });
 }
 
 async function retryFailed(): Promise<void> {
@@ -270,20 +290,35 @@ async function run(): Promise<boolean> {
   if (!data.session || !business) return false;
   await syncConfig(supabase, String(business), data.session.user.id);
   await syncStaff(supabase, String(business));
+  await requeueLost();
   await push(supabase, business);
   await retryFailed();
   await pull(supabase, business);
-  await syncPurchasing(supabase, String(business));
   await syncProfile(supabase, String(business));
   await db.meta.put({ key: "syncedAt", value: Date.now() });
   return true;
 }
 
-/** One sync at a time, even with several tabs open. */
+let last: Promise<unknown> = Promise.resolve();
+let waiting: Promise<boolean> | null = null;
+
+/**
+ * One sync at a time, even with several tabs open. Callers who arrive while one is running share
+ * the next one, so slow connections do not build up a line of syncs.
+ */
 export function syncNow(): Promise<boolean> {
+  if (waiting) return waiting;
+  const start = () => {
+    waiting = null;
+    return run();
+  };
   // Browsers have no locks on a plain http address, such as a phone on the shop's Wi-Fi.
-  if (!navigator.locks) return run();
-  return navigator.locks.request("sync", run).then((ran) => ran);
+  const next: Promise<boolean> = navigator.locks
+    ? navigator.locks.request("sync", start).then((ran) => ran)
+    : (last = last.catch(() => {})).then(start);
+  if (!navigator.locks) last = next;
+  waiting = next;
+  return next;
 }
 
 /** Retry a specific failed record by its id. */

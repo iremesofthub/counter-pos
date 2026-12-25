@@ -41,13 +41,22 @@
 
 /* Set by the inline script in the root layout when window.electronAPI exists. */
 html[data-desktop="electron"] {
-  --titlebar-height: 54px;
+  --titlebar-height: 56px;
 }
 
-/* Maximized: the auto-hiding title bar overlays content, so pages reclaim its height. */
-html[data-desktop="electron"][data-titlebar-collapsed="true"] {
-  --titlebar-height: 0px;
+/* Screens with the app header use it as the window's only bar. */
+html[data-desktop="electron"]:has([data-app-bar]) { --titlebar-height: 0px; }
+html[data-desktop="electron"] body:has([data-app-bar]) .app-titlebar { display: none; }
+html[data-desktop="electron"] [data-app-bar] {
+  -webkit-app-region: drag;
+  /* Room for the Windows buttons drawn over the right end. */
+  padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 138px)) + 0.75rem);
 }
+html[data-desktop="electron"] [data-app-bar] :is(a, button, input, select, textarea, label, .absolute) { -webkit-app-region: no-drag; }
+/* The sidebar opens over the header, and drag areas ignore what is on top of them. */
+html[data-desktop="electron"] aside { -webkit-app-region: no-drag; }
+/* A dialog's backdrop over the header must take clicks, not drag the window. */
+html[data-desktop="electron"] body:has(.fixed.inset-0) [data-app-bar] { -webkit-app-region: no-drag; }
 
 @theme inline {
   --color-bg: var(--bg);
@@ -192,12 +201,6 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 /* Electron frameless window: drag the title bar, click its controls. */
 .titlebar-drag { -webkit-app-region: drag; }
 .titlebar-no-drag { -webkit-app-region: no-drag; }
-
-/* Top-edge reveal strip for the auto-hidden maximized title bar. */
-.titlebar-reveal-zone { height: 12px; }
-@media (pointer: coarse) {
-  .titlebar-reveal-zone { height: 24px; }
-}
 
 /* Update modal entrance and progress shimmer. */
 @keyframes update-overlay-in {

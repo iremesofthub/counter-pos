@@ -14,6 +14,19 @@ contextBridge.exposeInMainWorld("counterDesktop", {
   listPrinters: () => ipcRenderer.invoke("printers:list"),
 });
 
+// Typed on the Next.js side in src/lib/hub.ts.
+contextBridge.exposeInMainWorld("counterHub", {
+  status: () => ipcRenderer.invoke("hub:status"),
+  setEnabled: (on) => ipcRenderer.invoke("hub:set-enabled", on),
+  pairCode: (kind) => ipcRenderer.invoke("hub:pair-code", kind),
+  remove: (id) => ipcRenderer.invoke("hub:remove", id),
+  setStaff: (business, staff) => ipcRenderer.invoke("hub:set-staff", { business, staff }),
+  setOrders: (business, orders) => ipcRenderer.invoke("hub:set-orders", { business, orders }),
+  changes: () => ipcRenderer.invoke("hub:changes"),
+  saved: (seqs) => ipcRenderer.invoke("hub:saved", seqs),
+  onChanges: (callback) => subscribe("hub:changes", callback),
+});
+
 // Typed on the Next.js side in src/lib/electron.ts.
 contextBridge.exposeInMainWorld("electronAPI", {
   getAppVersion: () => ipcRenderer.invoke("app:get-version"),

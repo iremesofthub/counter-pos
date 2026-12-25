@@ -17,16 +17,12 @@ const fake = vi.hoisted(() => {
     outbox: {
       orderBy() {
         return {
-          filter(fn: (row: (typeof outbox)[number]) => boolean) {
+          limit(n: number) {
             return {
-              limit(n: number) {
-                return {
-                  async toArray() {
-                    outboxReads += 1;
-                    if (outboxReads > 50) throw new Error("outbox did not drain");
-                    return [...outbox].sort((a, b) => a.at - b.at).filter(fn).slice(0, n);
-                  },
-                };
+              async toArray() {
+                outboxReads += 1;
+                if (outboxReads > 50) throw new Error("outbox did not drain");
+                return [...outbox].sort((a, b) => a.at - b.at).slice(0, n);
               },
             };
           },
@@ -487,5 +483,40 @@ describe("push outbox draining", () => {
 
     expect(fake.outbox).toHaveLength(0);
     expect([...fake.failed.values()].map((row) => row.table).sort()).toEqual(["movements", "orders"]);
+  });
+});
+
+describe("losing the connection", () => {
+  beforeEach(() => fake.reset());
+
+  const answering = (answer: { error: { message: string } | null; status: number }) =>
+    ({ from: () => ({ upsert: async () => answer, update: async () => answer }) }) as unknown as SupabaseClient;
+
+  for (const [name, status, message] of [
+    ["no network", 0, "TypeError: Failed to fetch"],
+    ["a timeout", 0, "TimeoutError: signal timed out"],
+    ["an unavailable server", 503, "upstream unavailable"],
+    ["an expired sign-in", 401, "JWT expired"],
+  ] as const) {
+    it(`keeps the sale queued after ${name}`, async () => {
+      fake.data.orders.o1 = order("o1");
+      fake.data.movements.m1 = movement("m1", "o1");
+      fake.outbox.push({ id: "a", table: "orders", recordId: "o1", at: 1 }, { id: "b", table: "movements", recordId: "m1", at: 2 });
+
+      await expect(push(answering({ error: { message }, status }), "business-1")).rejects.toThrow(message);
+
+      expect(fake.outbox).toHaveLength(2);
+      expect(fake.failed.size).toBe(0);
+    });
+  }
+
+  it("uploads the queued sale once the connection returns", async () => {
+    fake.data.products.p1 = product("p1");
+    fake.outbox.push({ id: "a", table: "products", recordId: "p1", at: 1 });
+
+    await expect(push(answering({ error: { message: "TypeError: Failed to fetch" }, status: 0 }), "business-1")).rejects.toThrow();
+    await push(answering({ error: null, status: 201 }), "business-1");
+
+    expect(fake.outbox).toHaveLength(0);
   });
 });

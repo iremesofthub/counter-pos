@@ -173,6 +173,7 @@ export default function SettingsPage() {
             <Link href="/settings/staff" className="btn">Staff</Link>
             <Link href="/settings/printer" className="btn">Printer</Link>
             <Link href="/settings/email" className="btn">Email reports</Link>
+            {(role === "owner" || role === "manager") && <Link href="/settings/devices" className="btn">Kitchen and waiter devices</Link>}
             {digitalMenu && <Link href="/settings/tables" className="btn">Tables and QR menu</Link>}
             {!digitalMenu && (role === "owner" || role === "manager") && <Link href="/settings/features" className="btn text-muted" title="Switch on Digital menu and QR ordering first">Tables and QR menu (off)</Link>}
             {(role === "owner" || role === "manager") && <Link href="/settings/features" className="btn">Business types and features</Link>}

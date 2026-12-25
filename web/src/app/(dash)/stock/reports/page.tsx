@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { money } from "@/lib/calc";
 import { db } from "@/lib/db";
 import {
-  dayKey, menuSalesReport, monthKey, previous, profitChange, profitHint, rangeFor, salesProfitCsv, salesProfitReport,
+  costedOnly, dayKey, menuSalesReport, monthKey, previous, profitChange, profitHint, rangeFor, salesProfitCsv, salesProfitReport,
   takenText, weekStart, type PeriodKind,
 } from "./logic";
 
@@ -54,6 +54,7 @@ export default function StockReportsPage() {
   const [day, setDay] = useState("");
   const [week, setWeek] = useState("");
   const [month, setMonth] = useState("");
+  const [hideUncosted, setHideUncosted] = useState(true);
 
   const today = useSyncExternalStore(noChanges, () => dayKey(Date.now()), () => "");
   const thisWeek = useSyncExternalStore(noChanges, () => dayKey(weekStart(Date.now())), () => "");
@@ -83,7 +84,10 @@ export default function StockReportsPage() {
   const report = data && salesProfitReport(data.orders, data.products, data.stock, period);
   const prevReport = data && salesProfitReport(data.orders, data.products, data.stock, prev);
   const menuSales = data && menuSalesReport(data.orders, period);
-  const hasRows = (report?.rows.length ?? 0) > 0;
+  // The filter only changes the sales and profit table and its export; the cards keep all the money taken.
+  const shown = report && hideUncosted ? costedOnly(report) : report;
+  const hidden = (report?.rows.length ?? 0) - (shown?.rows.length ?? 0);
+  const hasRows = (shown?.rows.length ?? 0) > 0;
   const totals = report?.totals;
   const profitKnown = (report?.costedSold ?? 0) > 0;
   const profitValue = !report || report.totals.sold === 0 ? "—" : profitKnown ? money(report.totals.grossProfit) : "Not known yet";
@@ -93,8 +97,8 @@ export default function StockReportsPage() {
   const comparison = report && prevReport ? profitChange(report, prevReport) : "";
 
   const exportCsv = () => {
-    if (!report || !data || !hasRows) return;
-    download(`stock-sales-and-profit-${kind}-${value}.csv`, salesProfitCsv(report, data.stock));
+    if (!shown || !data || !hasRows) return;
+    download(`stock-sales-and-profit-${kind}-${value}.csv`, salesProfitCsv(shown, data.stock));
   };
 
   return (
@@ -194,10 +198,18 @@ export default function StockReportsPage() {
       <div className="card mt-3 overflow-x-auto">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
           <span className="text-[15px] font-semibold">Sales and profit</span>
-          <span className="text-xs text-muted">paid orders only · cost snapshot from each sale</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <label className="flex items-center gap-1.5 text-[13px]">
+              <input type="checkbox" checked={hideUncosted} onChange={(e) => setHideUncosted(e.target.checked)} />
+              Hide items without a cost price
+            </label>
+            <span className="text-xs text-muted">paid orders only · cost snapshot from each sale</span>
+          </div>
         </div>
-        {!report || report.rows.length === 0 ? (
-          <div className="p-8 text-center text-muted">No paid sales in this period.</div>
+        {!shown || shown.rows.length === 0 ? (
+          <div className="p-8 text-center text-muted">
+            {hidden > 0 ? "Every item sold in this period is missing a cost price." : "No paid sales in this period."}
+          </div>
         ) : (
           <table className="table">
             <thead>
@@ -213,7 +225,7 @@ export default function StockReportsPage() {
               </tr>
             </thead>
             <tbody>
-              {report.rows.map((row) => (
+              {shown.rows.map((row) => (
                 <tr key={row.productId} className="hover:bg-tint">
                   <td className="font-medium">{row.name}</td>
                   <td className="text-muted">{takenText(row.taken, data?.stock ?? [])}</td>
@@ -242,17 +254,22 @@ export default function StockReportsPage() {
               ))}
               <tr className="border-t border-line font-semibold">
                 <td colSpan={2}>Total</td>
-                <td className="whitespace-nowrap text-right tabular-nums">{(totals?.sold ?? 0).toLocaleString("en-US")}</td>
+                <td className="whitespace-nowrap text-right tabular-nums">{shown.totals.sold.toLocaleString("en-US")}</td>
                 <td className="text-right text-muted">—</td>
                 <td className="text-right text-muted">—</td>
-                <td className="whitespace-nowrap text-right tabular-nums">{money(totals?.revenue ?? 0)}</td>
-                <td className="whitespace-nowrap text-right tabular-nums">{money(totals?.cost ?? 0)}</td>
-                <td className={`whitespace-nowrap text-right tabular-nums ${(totals?.grossProfit ?? 0) >= 0 ? "text-ok" : "text-bad"}`}>
-                  {money(totals?.grossProfit ?? 0)}
+                <td className="whitespace-nowrap text-right tabular-nums">{money(shown.totals.revenue)}</td>
+                <td className="whitespace-nowrap text-right tabular-nums">{money(shown.totals.cost)}</td>
+                <td className={`whitespace-nowrap text-right tabular-nums ${shown.totals.grossProfit >= 0 ? "text-ok" : "text-bad"}`}>
+                  {money(shown.totals.grossProfit)}
                 </td>
               </tr>
             </tbody>
           </table>
+        )}
+        {hidden > 0 && (
+          <p className="border-t border-line px-4 py-2 text-xs text-warn">
+            {hidden} item{hidden === 1 ? "" : "s"} without a cost price hidden ({money(report?.totals.excludedRevenue ?? 0)} in sales).
+          </p>
         )}
         <p className="border-t border-line px-4 py-2 text-xs text-muted">
           Paid orders only; open and voided orders are left out. Revenue is what customers paid after discounts.

@@ -121,55 +121,7 @@ export type Order = {
   printCount: number;
 };
 
-export type Supplier = { id: string; name: string; phone?: string; email?: string; note?: string; /** Postal or delivery address; optional. */ address?: string };
-
-/** `cost` is per unit of the stock item, in RWF. */
-export type PurchaseLine = {
-  stockId: string; qty: number; cost: number;
-  /** What is being bought, e.g. a quality note; optional. */
-  desc?: string;
-  /** Batch or lot number, captured on a delivery; optional. */
-  batch?: string;
-  /** Expiry date of the delivered batch, YYYY-MM-DD; optional. */
-  expiry?: string;
-};
-
-/** How much has arrived is not stored here: it is the sum of the order's receipts. */
-export type PurchaseOrder = {
-  id: string;
-  number: string;
-  supplierId: string;
-  lines: PurchaseLine[];
-  status: "draft" | "approved" | "ordered" | "cancelled" | "closed";
-  note: string;
-  createdAt: number;
-  /** Who raised the order, from the account on this device. */
-  requestedBy?: string;
-  /** Who approved it. */
-  approvedBy?: string;
-  /** When it was approved, ms timestamp. */
-  approvedAt?: number;
-  /** Tax on the order, RWF; absent means 0. */
-  tax?: number;
-  /** Shipping or freight, RWF; absent means 0. */
-  shipping?: number;
-  /** Who raised the order, for the record. */
-  buyer?: string;
-  /** Where the goods land: a receiving location or warehouse. */
-  shipTo?: string;
-  /** The billing address for this order. */
-  billTo?: string;
-  /** Expected delivery date, YYYY-MM-DD. */
-  expectedDelivery?: string;
-  /** How the supplier will deliver, e.g. "own van, Tuesdays". */
-  shippingMethod?: string;
-};
-
-/** One delivery against an order. Append-only, like the movements it creates. */
-export type GoodsReceipt = { id: string; orderId: string; lines: PurchaseLine[]; ref: string; at: number };
-
-export type PurchasingTable = "suppliers" | "purchaseOrders" | "receipts";
-export type OutboxRow = { id: string; table: "orders" | "movements" | "stock" | "stockLevels" | "products" | PurchasingTable; recordId: string; at: number };
+export type OutboxRow = { id: string; table: "orders" | "movements" | "stock" | "stockLevels" | "products"; recordId: string; at: number };
 /** A record that failed permanently; kept for retry and display on Account page. */
 export type FailedOutboxRow = { id: string; table: OutboxRow["table"]; recordId: string; at: number; error: string; attempts: number; lastAttempt: number };
 export type Meta = { key: string; value: string | number };

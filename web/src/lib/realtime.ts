@@ -25,7 +25,10 @@ export function subscribeToBusiness(business: string, onChange: () => void): {
       handler,
     );
   }
-  channel.subscribe();
+  // Changes made while disconnected are not replayed, so catch up each time it (re)connects.
+  channel.subscribe((status) => {
+    if (status === "SUBSCRIBED") onChange();
+  });
 
   return {
     unsubscribe: () => {
@@ -46,7 +49,9 @@ export function useBusinessRealtime(
   onChange: () => void,
 ): void {
   const cbRef = useRef(onChange);
-  cbRef.current = onChange;
+  useEffect(() => {
+    cbRef.current = onChange;
+  });
   const channelRef = useRef<{ unsubscribe: () => void } | null>(null);
 
   useEffect(() => {

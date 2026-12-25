@@ -43,7 +43,7 @@ const refused = (status, body) => [401, 403].includes(status) && /permission den
 // 1. Signed-out visitors must not read any business table over PostgREST.
 const tables = [
   "businesses", "branches", "memberships", "products", "stock_items", "stock_movements", "orders",
-  "plans", "subscription_payments", "suppliers", "purchase_orders", "goods_receipts", "dining_tables",
+  "plans", "subscription_payments", "dining_tables",
   "menu_settings", "guest_orders", "table_calls", "table_messages", "business_changes",
 ];
 const tableChecks = await Promise.all(tables.map(async (table) => {
@@ -89,8 +89,7 @@ try {
 // 4. Every production route builds and serves HTML.
 const routes = [
   "/", "/account", "/kitchen", "/m", "/menu", "/pos", "/reception", "/reports", "/settings",
-  "/settings/features", "/settings/printer", "/settings/staff", "/settings/tables", "/stock",
-  "/stock/purchase-orders", "/stock/receiving", "/stock/suppliers", "/superadmin", "/waiter",
+  "/settings/features", "/settings/printer", "/settings/staff", "/settings/tables", "/stock", "/superadmin", "/waiter",
 ];
 const routeChecks = await Promise.all(routes.map(async (route) => {
   try {

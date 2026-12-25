@@ -1,25 +1,24 @@
 "use client";
 
-import { BarChart3, BellRing, BookOpen, ChefHat, ClipboardList, LogOut, PackageCheck, Truck, MonitorCheck, LayoutDashboard, Package, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, ChefHat, MonitorCheck, LayoutDashboard, Package, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BRAND } from "@/lib/brand";
 import { useConfig } from "@/lib/config";
 import { has, type FeatureKey } from "@/lib/features";
 import { canOpen } from "@/lib/roles";
 import { loadSettings, missingSetup, useSettings } from "@/lib/settings";
 import { HeaderTools } from "./HeaderTools";
-import { useCurrent } from "./useMe";
 import { useIsElectron } from "@/lib/electron";
-import { signOut } from "@/lib/account";
+import { useCurrent } from "./useMe";
 
 type Item = { href: string; label: string; icon: typeof Package; feature?: FeatureKey };
 
 // Shared screens have no feature, so they show once whatever the business types are.
 const NAV: { group: string; items: Item[] }[] = [
   { group: "Sales", items: [{ href: "/", label: "Overview", icon: LayoutDashboard }, { href: "/pos", label: "Point of sale", icon: ShoppingCart }, { href: "/kitchen", label: "Kitchen display", icon: ChefHat, feature: "kitchen" }, { href: "/reception", label: "Reception display", icon: MonitorCheck, feature: "reception" }, { href: "/waiter", label: "Waiter", icon: BellRing, feature: "digital_menu" }] },
-  { group: "Stock", items: [{ href: "/stock", label: "Stock", icon: Package }, { href: "/stock/suppliers", label: "Suppliers", icon: Truck }, { href: "/stock/purchase-orders", label: "Purchase orders", icon: ClipboardList }, { href: "/stock/receiving", label: "Receiving", icon: PackageCheck }, { href: "/stock/reports", label: "Stock reports", icon: TrendingUp }] },
+  { group: "Stock", items: [{ href: "/stock", label: "Stock", icon: Package }, { href: "/stock/reports", label: "Stock reports", icon: TrendingUp }] },
   { group: "Menu", items: [{ href: "/menu", label: "Menu", icon: BookOpen }] },
   { group: "Reports", items: [{ href: "/reports", label: "Reports", icon: BarChart3 }] },
   { group: "Settings", items: [{ href: "/settings", label: "Settings", icon: SettingsIcon }] },
@@ -35,9 +34,26 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
   const shown = (item: Item) =>
     (!item.feature || (config !== undefined && has(config, item.feature))) && (!me || canOpen(me.role, item.href));
   const [collapsed, setCollapsed] = useState(true);
+  // Desktop app: a collapsed sidebar opens over the page while the pointer is on it, or after a touch.
+  const [peek, setPeek] = useState(false);
+  const sidebar = useRef<HTMLElement>(null);
+  const touched = useRef(false);
+  const open = !collapsed || (desktop && peek);
+  const overlaid = collapsed && open;
+  useEffect(() => {
+    if (!peek) return;
+    const outside = (e: PointerEvent) => { if (!sidebar.current?.contains(e.target as Node)) setPeek(false); };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [peek]);
   const router = useRouter();
   const canSetUp = me?.role === "owner";
   const missing = missingSetup(settings);
+  // The till opens straight on the point of sale; admin keeps Overview.
+  useEffect(() => {
+    if (pathname !== "/" || !me || me.role !== "cashier") return;
+    router.replace("/pos");
+  }, [pathname, me, router]);
   // Once per visit, someone who can fix a missing name or logo is taken to Settings from the Overview.
   useEffect(() => {
     if (pathname !== "/" || !canSetUp || sessionStorage.getItem("counter.setup")) return;
@@ -54,12 +70,27 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
         // eslint-disable-next-line @next/next/no-img-element -- a data URL from this device
         ? <img src={settings.logo} alt="" className="size-8 shrink-0 rounded-md bg-white object-contain" />
         : <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent font-bold text-accent-contrast">{business[0]}</span>}
-      <span className={`truncate font-semibold max-md:hidden ${collapsed ? "hidden" : ""}`}>{business}</span>
+      <span className={`truncate font-semibold max-md:hidden ${open ? "" : "hidden"}`}>{business}</span>
     </>
   );
   return (
     <div className="group/shell flex min-h-[calc(100vh-var(--titlebar-height))]" data-sidebar={collapsed ? "collapsed" : "open"}>
-      <aside className={`sticky top-[var(--titlebar-height)] h-[calc(100vh-var(--titlebar-height))] shrink-0 border-r border-line bg-bg ${collapsed ? "w-14" : "w-[260px]"} max-md:w-14`}>
+      <aside
+        ref={sidebar}
+        onPointerEnter={(e) => { if (e.pointerType === "mouse") setPeek(true); }}
+        onPointerLeave={(e) => { if (e.pointerType === "mouse") setPeek(false); }}
+        onPointerDown={(e) => { touched.current = e.pointerType !== "mouse"; }}
+        onClickCapture={(e) => {
+          if (!desktop || !touched.current) return;
+          // The first touch only opens it; a touch on a link in the open sidebar follows it and closes.
+          if (!open) {
+            e.preventDefault();
+            e.stopPropagation();
+            setPeek(true);
+          } else if ((e.target as Element).closest("a")) setPeek(false);
+        }}
+        className={`sticky top-[var(--titlebar-height)] h-[calc(100vh-var(--titlebar-height))] shrink-0 border-r border-line bg-bg ${open ? "w-[260px]" : "w-14"} ${overlaid ? "z-20 -mr-[204px] max-md:mr-0" : ""} max-md:w-14`}
+      >
         <div className="flex h-14 items-center gap-2 border-b border-line px-3">
           {canSetUp
             ? <Link href="/settings" className="flex min-w-0 items-center gap-2" title={missing.length ? `Add your business ${missing.join(" and ")}` : business}>{corner}</Link>
@@ -68,47 +99,31 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
         <nav className="space-y-4 p-2">
           {NAV.filter(({ items }) => items.some(shown)).map(({ group, items }) => (
             <div key={group}>
-              <div className={`px-2 pb-1 text-xs font-medium text-muted max-md:hidden ${collapsed ? "hidden" : ""}`}>{group}</div>
+              <div className={`px-2 pb-1 text-xs font-medium text-muted max-md:hidden ${open ? "" : "hidden"}`}>{group}</div>
               {items.filter(shown).map(({ href, label, icon: Icon }) => (
                 <Link key={href} href={href} title={label}
                   className={`flex items-center gap-2 rounded-lg px-3 h-[34px] text-[13px] font-medium ${pathname === href ? "bg-tint" : "hover:bg-tint"}`}>
                   <Icon size={16} className="shrink-0" />
-                  <span className={`max-md:hidden ${collapsed ? "hidden" : ""}`}>{label}</span>
+                  <span className={`max-md:hidden ${open ? "" : "hidden"}`}>{label}</span>
                 </Link>
               ))}
             </div>
           ))}
         </nav>
-        {me && desktop && (
-          <div className="p-2 border-t border-line">
-            <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium hover:bg-tint" title={me.name}>
-              <User size={16} className="shrink-0" />
-              <div className="min-w-0 flex-1">
-                <span className="truncate block font-semibold max-md:hidden">{me.name}</span>
-                <span className="text-xs text-muted truncate block max-md:hidden">{me.role}</span>
-              </div>
-            </button>
-            <button type="button" className="flex w-full items-center gap-2 mt-1 rounded-lg px-3 py-2 text-[13px] font-medium text-bad hover:bg-tint" onClick={() => { void signOut(); }}>
-              <LogOut size={16} className="shrink-0" />
-              <span className="max-md:hidden {collapsed ? 'hidden' : ''}">Sign out</span>
-            </button>
-          </div>
-        )}
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="sticky top-[var(--titlebar-height)] z-10 flex h-14 items-center gap-3 border-b border-line bg-bg px-4">
+        <header data-app-bar className="sticky top-[var(--titlebar-height)] z-10 flex h-14 items-center gap-3 border-b border-line bg-bg px-4">
           <button className="btn max-md:hidden" onClick={() => setCollapsed(!collapsed)} aria-label="Collapse sidebar"><PanelLeft size={16} /></button>
+          {/* The desktop window has no browser buttons. */}
+          {desktop && (
+            <div className="flex gap-1">
+              <button type="button" className="rounded-lg p-2 text-muted hover:bg-tint" onClick={() => router.back()} aria-label="Back" title="Back"><ArrowLeft size={16} /></button>
+              <button type="button" className="rounded-lg p-2 text-muted hover:bg-tint" onClick={() => router.forward()} aria-label="Forward" title="Forward"><ArrowRight size={16} /></button>
+            </div>
+          )}
           {header ?? (
             <>
-              {desktop && (
-                <div className="flex items-center gap-2">
-                  {settings.logo
-                    ? <img src={settings.logo} alt="" className="size-8 shrink-0 rounded-md bg-white object-contain" />
-                    : <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent font-bold text-accent-contrast">{business[0]}</span>}
-                  <span className="truncate font-semibold max-md:hidden">{business}</span>
-                </div>
-              )}
-              {!desktop && <span className="truncate font-medium">{business} · {settings.branch}</span>}
+              <span className="truncate font-medium">{settings.name} · {settings.branch}</span>
               <HeaderTools />
             </>
           )}

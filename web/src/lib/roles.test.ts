@@ -6,7 +6,7 @@ describe("roles", () => {
     const screens = [
       "/", "/pos", "/reception", "/waiter", "/kitchen", "/account", "/account/edit", "/stock", "/menu", "/reports",
       "/settings", "/settings/staff", "/settings/features", "/settings/tables", "/settings/printer",
-      "/superadmin", "/stock/suppliers", "/stock/purchase-orders", "/stock/receiving",
+      "/superadmin",
     ];
     const owner = screens.filter((path) => canOpen("owner", path));
     const manager = screens.filter((path) => canOpen("manager", path));

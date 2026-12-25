@@ -35,14 +35,14 @@ export const POS80_PRINTER_NAME = "POS-80-Series";
 export const DEFAULT_PRINTER: PrinterConfig = { kind: "browser", address: "", printerName: "", columns: 42, cut: true, drawer: false, device: "", deviceId: "", template: DEFAULT_RECEIPT_TEMPLATE, auto: false };
 
 export const KIND_LABEL: Record<PrinterKind, string> = {
-  browser: "Browser print (any printer, shows the print dialog)",
-  windows: "Windows printer (installed queue, prints silently)",
-  epson: "Epson ePOS (network: Wi-Fi or cable)",
-  star: "Star WebPRNT (network: Wi-Fi or cable)",
-  usb: "USB printer (ESC/POS, direct)",
-  serial: "USB printer as a COM port (ESC/POS)",
-  bluetooth: "Bluetooth printer (ESC/POS)",
-  network: "CH-POS80 / ESC/POS over Ethernet (TCP port 9100)",
+  browser: "Browser print window",
+  windows: "Printer installed in Windows",
+  epson: "Network: Epson",
+  star: "Network: Star",
+  network: "Network: other receipt printer (port 9100)",
+  usb: "USB cable",
+  serial: "USB cable as a COM port",
+  bluetooth: "Bluetooth",
 };
 
 const KEY: Record<Slot, string> = { receipt: "printer", kitchen: "printerKitchen" };

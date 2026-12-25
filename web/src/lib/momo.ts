@@ -57,8 +57,12 @@ function readEnvironmentFiles(): Record<string, string> {
   const override = process.env.MOMO_ENV_FILE?.trim();
   const cwd = process.cwd();
   const candidates = override
-    ? [resolve(cwd, override)]
-    : [resolve(cwd, "..", "env.local"), resolve(cwd, "env.local"), resolve(cwd, "web", "env.local")];
+    ? [resolve(/*turbopackIgnore: true*/ cwd, override)]
+    : [
+      resolve(/*turbopackIgnore: true*/ cwd, "..", "env.local"),
+      resolve(/*turbopackIgnore: true*/ cwd, "env.local"),
+      resolve(/*turbopackIgnore: true*/ cwd, "web", "env.local"),
+    ];
   const merged: Record<string, string> = {};
   for (const file of candidates) {
     if (!existsSync(file)) continue;

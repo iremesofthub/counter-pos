@@ -163,10 +163,7 @@ export function NotificationBell({ now }: { now: number }) {
                       <p className="mt-2 truncate text-xs text-muted" title={n.detail}>{n.detail}</p>
                       <div className="mt-2.5 flex gap-2">
                         {n.kind === "stock" ? (
-                          <>
-                            <Link href="/stock/purchase-orders" className="btn border-text bg-text text-surface" onClick={view(n)}>Restock</Link>
-                            <Link href={target(n)} className="btn" onClick={view(n)}>View stock</Link>
-                          </>
+                          <Link href={target(n)} className="btn" onClick={view(n)}>View stock</Link>
                         ) : (
                           <Link href={target(n)} className="btn" onClick={view(n)}>View order</Link>
                         )}

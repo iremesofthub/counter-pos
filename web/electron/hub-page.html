@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Counter</title>
+<style>
+  :root { --bg: #fbfbfb; --surface: #fff; --line: #e9e9e9; --text: #171717; --muted: #737373; --accent: #f6821f; --bad: #b91c1c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.4 Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 26rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.25rem; margin: .5rem 0 1rem; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; }
+  label { display: block; font-weight: 500; margin-bottom: .75rem; }
+  input, select { display: block; width: 100%; margin-top: .25rem; padding: .75rem; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  button { width: 100%; min-height: 3rem; font: inherit; font-weight: 600; border: 0; border-radius: 8px; background: var(--accent); color: #1d1d1d; }
+  button.plain { background: var(--surface); border: 1px solid var(--line); margin-top: .75rem; }
+  .muted { color: var(--muted); }
+  .bad { color: var(--bad); min-height: 1.4em; }
+  main.wide { max-width: 80rem; }
+  .board { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); align-items: start; }
+  .ticket { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
+  .ticket.warn { border: 2px solid #b45309; }
+  .ticket.late { border: 2px solid var(--bad); }
+  .ticket.ready { background: #f0fdf4; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  .top b { font-size: 1.5rem; }
+  ul { padding-left: 0; list-style: none; font-size: 1.125rem; }
+  li { margin-bottom: .5rem; }
+  .row { display: flex; gap: .5rem; }
+  .row button.plain { margin-top: 0; }
+  .note { color: #b45309; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Counter</h1>
+  <p id="offline" class="bad" role="status"></p>
+  <div class="card" id="view"><p class="muted">Loading…</p></div>
+  <div id="board" class="board" hidden></div>
+  <p id="error" class="bad" role="alert"></p>
+</main>
+<script>
+// Phones open this over plain http, so it uses only what browsers allow there.
+const KEY = "counter.hub.token";
+const $ = (id) => document.getElementById(id);
+let shown = "";
+
+function el(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+async function call(method, path, body) {
+  const token = localStorage.getItem(KEY);
+  const response = await fetch(path, {
+    method,
+    headers: { "content-type": "application/json", ...(token && { authorization: "Bearer " + token }) },
+    body: body && JSON.stringify(body),
+  });
+  const data = await response.json();
+  return { status: response.status, data };
+}
+
+async function submit(event, path, body) {
+  event.preventDefault();
+  $("error").textContent = "";
+  try {
+    const { status, data } = await call("POST", path, body);
+    if (status !== 200) return void ($("error").textContent = data.error);
+    if (data.token) {
+      localStorage.setItem(KEY, data.token);
+      history.replaceState(null, "", "/");
+    }
+    render(data);
+  } catch {
+    $("error").textContent = "The cashier computer did not answer. Try again.";
+  }
+}
+
+function pairForm() {
+  const code = el("input", { inputMode: "numeric", maxLength: 6, required: true, autocomplete: "off", value: new URLSearchParams(location.hash.slice(1)).get("code") || "" });
+  const name = el("input", { maxLength: 40, placeholder: "For example: Aline's phone" });
+  return el("form", { onsubmit: (e) => submit(e, "/api/pair", { code: code.value, name: name.value }) },
+    el("p", { className: "muted", textContent: "On the cashier computer, open Settings, then Kitchen and waiter devices, to get a code." }),
+    el("label", {}, "Code", code),
+    el("label", {}, "Name of this device", name),
+    el("button", { textContent: "Pair this device" }));
+}
+
+function signInForm(people) {
+  if (!people.length) {
+    return el("p", { textContent: "No waiter can sign in yet. Each needs a PIN, and the cashier computer must have been signed in as the owner or a manager once." });
+  }
+  const who = el("select", {}, ...people.map((p) => el("option", { value: p.userId, textContent: p.name })));
+  const pin = el("input", { type: "password", inputMode: "numeric", maxLength: 6, required: true, autocomplete: "off" });
+  return el("form", { onsubmit: (e) => submit(e, "/api/sign-in", { userId: who.value, pin: pin.value }) },
+    el("label", {}, "Your name", who),
+    el("label", {}, "PIN", pin),
+    el("button", { textContent: "Sign in" }));
+}
+
+// The kitchen board: orders from the cashier computer, oldest first.
+let kitchen = false;
+let drawn = "";
+function ticket(o, now) {
+  const minutes = Math.max(0, Math.floor((now - o.createdAt) / 60000));
+  const tone = o.status === "ready" ? "ready" : minutes >= 10 ? "late" : minutes >= 5 ? "warn" : "";
+  const button = (label, status, plain) => el("button", { type: "button", className: plain ? "plain" : "", textContent: label, onclick: () => move(o.id, status) });
+  return el("article", { className: "ticket " + tone },
+    el("div", { className: "top" }, el("b", { textContent: "#" + o.orderNo }), el("span", { textContent: o.place }),
+      el("span", { textContent: o.status === "ready" ? "Ready" : minutes + " min" })),
+    el("ul", {}, ...o.lines.map((l) => el("li", {}, el("strong", { textContent: l.qty + "× " + l.name }), el("div", { className: "muted", textContent: l.options })))),
+    ...(o.note ? [el("p", { className: "note", textContent: "Note: " + o.note })] : []),
+    o.status === "new" ? button("Start", "preparing")
+      : o.status === "preparing" ? button("Ready", "ready")
+      : el("div", { className: "row" }, button("Recall", "preparing", true), button("Served", "served", true)));
+}
+
+function draw(data) {
+  const orders = data.orders.slice().sort((a, b) => (a.status === "ready") - (b.status === "ready") || a.createdAt - b.createdAt);
+  $("offline").textContent = data.live ? "" : "The cashier app is not sending orders. Check that it is open and signed in.";
+  // Redrawn when an order changes or a minute passes, so a tap is never lost under your finger.
+  const next = JSON.stringify([orders, orders.map((o) => Math.floor((data.now - o.createdAt) / 60000))]);
+  if (next === drawn) return;
+  drawn = next;
+  $("board").replaceChildren(...(orders.length ? orders.map((o) => ticket(o, data.now)) : [el("p", { className: "muted", textContent: "No orders to prepare." })]));
+}
+
+async function move(id, status) {
+  $("error").textContent = "";
+  try {
+    const answer = await call("POST", "/api/orders/status", { id, status });
+    if (answer.status === 200) draw(answer.data);
+    else $("error").textContent = answer.data.error;
+  } catch {
+    $("error").textContent = "The cashier computer did not answer. Tap again.";
+  }
+}
+
+function showBoard(on) {
+  kitchen = on;
+  $("board").hidden = !on;
+  $("view").hidden = on;
+  document.querySelector("main").classList.toggle("wide", on);
+  if (!on) drawn = "";
+}
+
+function render(me) {
+  showBoard(me?.kind === "kitchen");
+  // Redrawn only when something changed, so typing is never wiped.
+  const next = JSON.stringify(me && [me.kind, me.name, me.person, me.people]);
+  if (next === shown) return;
+  shown = next;
+  $("error").textContent = "";
+  $("title").textContent = !me ? "Pair this device" : me.kind === "kitchen" ? "Kitchen" : "Waiter";
+  if (!me) return $("view").replaceChildren(pairForm());
+  if (me.kind === "kitchen") return;
+  if (me.kind === "waiter" && !me.person) return $("view").replaceChildren(signInForm(me.people));
+  const parts = [
+    el("p", { textContent: me.person ? "Signed in as " + me.person.name + "." : me.name + " is paired." }),
+    el("p", { className: "muted", textContent: "Orders will appear here in a coming update." }),
+  ];
+  if (me.person) parts.push(el("button", { type: "button", className: "plain", textContent: "Sign out", onclick: (e) => submit(e, "/api/sign-out", {}) }));
+  $("view").replaceChildren(...parts);
+}
+
+async function refresh() {
+  try {
+    if (!localStorage.getItem(KEY)) render(null);
+    else {
+      const { status, data } = await call("GET", "/api/me");
+      if (status === 401) {
+        localStorage.removeItem(KEY);
+        render(null);
+      } else if (status === 200) render(data);
+    }
+    if (kitchen) {
+      const { status, data } = await call("GET", "/api/orders");
+      if (status === 200) draw(data);
+    } else $("offline").textContent = "";
+  } catch {
+    $("offline").textContent = "No answer from the cashier computer. Trying again…";
+  }
+  setTimeout(refresh, 2000);
+}
+refresh();
+</script>
+</body>
+</html>

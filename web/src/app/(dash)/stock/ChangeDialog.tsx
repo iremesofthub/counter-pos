@@ -59,7 +59,7 @@ export function ChangeDialog({ kind, item, onClose, location = "shop" }: { kind:
         </Field>
       )}
       <Field label="Note" optional>
-        <TextField name="note" icon={StickyNote} placeholder={kind === "purchase" ? "Supplier, invoice number" : "What happened"} />
+        <TextField name="note" icon={StickyNote} placeholder={kind === "purchase" ? "Invoice number" : "What happened"} />
       </Field>
     </Dialog>
   );
