@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FloorMap, type TableState } from "@/components/FloorMap";
 import { ProfileMenu } from "@/components/ProfileMenu";
 import { TablePayments } from "@/components/TablePayments";
+import { Toast, Toasts } from "@/components/Toasts";
 import { useAccount, useCurrent } from "@/components/useMe";
 import { money } from "@/lib/calc";
 import { chime, ring } from "@/lib/chime";
@@ -22,8 +23,8 @@ import { threads, type Message } from "./threads";
 
 type GuestOrder = { id: string; table_name: string; lines: CartLine[]; total: number; note: string; created_at: string };
 type Call = { id: string; table_name: string; kind: "waiter" | "water" | "bill" | "help"; status: "new" | "accepted"; accepted_by: string | null; created_at: string; wanted?: string | null };
-type Sale = { id: string; order_no: number; table_no: string | null; lines: CartLine[]; total: number; status: "open" | "paid"; prep_status: string; cashier: string };
-type Board = { orders: GuestOrder[]; calls: Call[]; sales: Sale[]; payFirst: boolean; now: number; tables: FloorTable[]; messages: Message[]; accepted: { order_id: string; decided_by: string }[] };
+type Sale = { id: string; order_no: number; table_no: string | null; lines: CartLine[]; total: number; status: "open" | "paid"; prep_status: string; cashier: string; print_count: number };
+type Board = { orders: GuestOrder[]; calls: Call[]; sales: Sale[]; payFirst: boolean; now: number; tables: FloorTable[]; messages: Message[]; accepted: { order_id: string; decided_by: string }[]; paidLately: string[] };
 
 const CALL = { waiter: "Wants a waiter", water: "Asks for water", bill: "Asks for the bill", help: "Needs help" };
 const PREP: Record<string, string> = { new: "Sent to the kitchen", preparing: "Being prepared", ready: "Ready", served: "Served" };
@@ -32,18 +33,19 @@ async function load(business: string): Promise<Board> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const db = supabase!;
   const recent = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-  const [orders, calls, sales, settings, tables, messages, accepted] = await Promise.all([
+  const [orders, calls, sales, settings, tables, messages, accepted, paidLately] = await Promise.all([
     db.from("guest_orders").select("id, table_name, lines, total, note, created_at").eq("business_id", business).eq("status", "new").gt("created_at", since).order("created_at"),
     db.from("table_calls").select("*").eq("business_id", business).neq("status", "done").gt("created_at", since).order("created_at"),
-    db.from("orders").select("id, order_no, table_no, lines, total, status, prep_status, cashier").eq("business_id", business).eq("type", "dine-in").neq("status", "void").gt("created_at", since).order("created_at"),
+    db.from("orders").select("id, order_no, table_no, lines, total, status, prep_status, cashier, print_count").eq("business_id", business).eq("type", "dine-in").neq("status", "void").gt("created_at", since).order("created_at"),
     db.from("menu_settings").select("pay_first").eq("business_id", business).maybeSingle(),
     db.from("dining_tables").select("id, name, area, pos_x, pos_y").eq("business_id", business).order("name"),
     db.from("table_messages").select("id, chat, table_id, from_staff, sender, body, created_at").eq("business_id", business).gt("created_at", recent).order("created_at"),
     db.from("guest_orders").select("order_id, decided_by").eq("business_id", business).eq("status", "accepted").gt("created_at", since),
+    db.from("payment_claims").select("sale_id").eq("business_id", business).gt("approved_at", new Date(Date.now() - 30 * 60 * 1000).toISOString()),
   ]);
-  const error = orders.error ?? calls.error ?? sales.error ?? settings.error ?? tables.error ?? messages.error ?? accepted.error;
+  const error = orders.error ?? calls.error ?? sales.error ?? settings.error ?? tables.error ?? messages.error ?? accepted.error ?? paidLately.error;
   if (error) throw new Error(error.message);
-  return { orders: orders.data!, calls: calls.data!, sales: sales.data!, payFirst: settings.data?.pay_first ?? false, now: Date.now(), tables: tables.data!, accepted: accepted.data!,
+  return { orders: orders.data!, calls: calls.data!, sales: sales.data!, payFirst: settings.data?.pay_first ?? false, now: Date.now(), tables: tables.data!, accepted: accepted.data!, paidLately: paidLately.data!.map((p) => p.sale_id),
     messages: messages.data!.map((m) => ({ ...m, table: tables.data!.find((t) => t.id === m.table_id)?.name ?? "?" })) };
 }
 
@@ -201,6 +203,21 @@ export default function WaiterBoard() {
     return { table, sales, mine: sales.some((s) => mineIds.has(s.id)), by: sales.at(-1)!.cashier };
   });
 
+  // Receipts the till has printed for menu orders, until a waiter on this device picks them up.
+  const [picked, setPicked] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("receipts-picked") ?? "[]");
+    } catch {
+      return [];
+    }
+  });
+  const receipts = board?.sales.filter((s) => s.print_count > 0 && board.paidLately.includes(s.id) && board.accepted.some((a) => a.order_id === s.id) && !picked.includes(s.id)) ?? [];
+  const pickUp = (id: string) => {
+    const next = [...picked, id].slice(-200);
+    localStorage.setItem("receipts-picked", JSON.stringify(next));
+    setPicked(next);
+  };
+
   // The most urgent thing at each table, for the floor map.
   const tableState = (t: FloorTable): TableState | undefined => {
     if (calls.some((c) => c.table_name === t.name && c.status === "new")) return { label: "Calling", tone: "border-bad" };
@@ -212,7 +229,7 @@ export default function WaiterBoard() {
   };
 
   // Chime for what arrives while the screen is open.
-  const alerts = board ? [...orders.map((o) => o.id), ...calls.filter((c) => c.status === "new").map((c) => c.id), ...ready.map((s) => `ready-${s.id}`), ...chats.filter((c) => c.waiting).map((c) => c.messages.at(-1)!.id)].join() : null;
+  const alerts = board ? [...orders.map((o) => o.id), ...calls.filter((c) => c.status === "new").map((c) => c.id), ...ready.map((s) => `ready-${s.id}`), ...receipts.map((s) => `receipt-${s.id}`), ...chats.filter((c) => c.waiting).map((c) => c.messages.at(-1)!.id)].join() : null;
   useEffect(() => {
     if (alerts === null) return;
     const ids = alerts ? alerts.split(",") : [];
@@ -410,6 +427,18 @@ export default function WaiterBoard() {
           </button>
         )}
       </section>
+
+      {receipts.length > 0 && (
+        <Toasts label="Receipts to pick up" place="bottom">
+          {receipts.map((s) => (
+            <Toast key={s.id} title={`Receipt ready · Table ${s.table_no}`} tone="border-ok!">
+              <p>Order #{s.order_no} is paid and printed. Pick it up at the till.</p>
+              {mineIds.has(s.id) && <p className="font-semibold text-link">This is your table.</p>}
+              <button type="button" className="btn btn-primary min-h-12 w-full" onClick={() => pickUp(s.id)}>Picked up</button>
+            </Toast>
+          ))}
+        </Toasts>
+      )}
 
       {error && <p role="alert" className="px-4 pt-3 font-medium text-bad">{error}</p>}
       {!board && !error && <p className="p-8 text-center text-muted">Loading…</p>}
