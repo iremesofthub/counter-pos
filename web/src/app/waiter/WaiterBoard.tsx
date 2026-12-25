@@ -21,7 +21,7 @@ import { ThreadCard } from "./ThreadCard";
 import { threads, type Message } from "./threads";
 
 type GuestOrder = { id: string; table_name: string; lines: CartLine[]; total: number; note: string; created_at: string };
-type Call = { id: string; table_name: string; kind: "waiter" | "water" | "bill" | "help"; status: "new" | "accepted"; accepted_by: string | null; created_at: string };
+type Call = { id: string; table_name: string; kind: "waiter" | "water" | "bill" | "help"; status: "new" | "accepted"; accepted_by: string | null; created_at: string; wanted?: string | null };
 type Sale = { id: string; order_no: number; table_no: string | null; lines: CartLine[]; total: number; status: "open" | "paid"; prep_status: string; cashier: string };
 type Board = { orders: GuestOrder[]; calls: Call[]; sales: Sale[]; payFirst: boolean; now: number; tables: FloorTable[]; messages: Message[]; accepted: { order_id: string; decided_by: string }[] };
 
@@ -34,7 +34,7 @@ async function load(business: string): Promise<Board> {
   const recent = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
   const [orders, calls, sales, settings, tables, messages, accepted] = await Promise.all([
     db.from("guest_orders").select("id, table_name, lines, total, note, created_at").eq("business_id", business).eq("status", "new").gt("created_at", since).order("created_at"),
-    db.from("table_calls").select("id, table_name, kind, status, accepted_by, created_at").eq("business_id", business).neq("status", "done").gt("created_at", since).order("created_at"),
+    db.from("table_calls").select("*").eq("business_id", business).neq("status", "done").gt("created_at", since).order("created_at"),
     db.from("orders").select("id, order_no, table_no, lines, total, status, prep_status, cashier").eq("business_id", business).eq("type", "dine-in").neq("status", "void").gt("created_at", since).order("created_at"),
     db.from("menu_settings").select("pay_first").eq("business_id", business).maybeSingle(),
     db.from("dining_tables").select("id, name, area, pos_x, pos_y").eq("business_id", business).order("name"),
@@ -237,8 +237,9 @@ export default function WaiterBoard() {
 
   // A table call with status "new" is ringing: every waiter in the business hears it,
   // and the first one to answer picks it up and stops the ring for everyone else.
+  // A call for a particular waiter rings only for them for the first minute.
   const currentRinging = [...calls]
-    .filter((c) => c.status === "new")
+    .filter((c) => c.status === "new" && (!c.wanted || c.wanted === me?.name || board!.now - Date.parse(c.created_at) > 60_000))
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   const earliestRinging = currentRinging[0];
   useEffect(() => {
@@ -428,6 +429,7 @@ export default function WaiterBoard() {
               <div className="min-w-0 flex-1">
                 <h3 className="text-xl font-bold">Table {c.table_name}</h3>
                 <p>{CALL[c.kind]} · <span className="text-muted">{ago(c.created_at, board.now)}</span></p>
+                {c.wanted && c.status === "new" && <p className="text-sm font-semibold text-link">{c.wanted === me?.name ? "Asked for you" : `Asked for ${c.wanted}`}</p>}
                 {c.accepted_by && <p className="text-sm text-ok">{c.accepted_by} is going</p>}
               </div>
               <button type="button" className={`btn min-h-12 ${c.status === "new" ? "btn-primary" : ""}`} disabled={busy}

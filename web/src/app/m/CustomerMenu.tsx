@@ -9,7 +9,7 @@ import { addLine, cartTotal, lineKey, money } from "@/lib/calc";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { CartLine } from "@/lib/types";
 import { usePoll } from "@/lib/usePoll";
-import { newId, Refused, rpc, type CallKind, type GuestMenu, type GuestMessage, type GuestStatus, type MenuProduct } from "./api";
+import { callStaff, newId, Refused, rpc, type CallKind, type GuestMenu, type GuestMessage, type GuestStatus, type MenuProduct } from "./api";
 import { Messages } from "./Messages";
 import { Orders } from "./Orders";
 import { Sheet } from "./Sheet";
@@ -18,8 +18,8 @@ import { WifiSheet } from "./WifiSheet";
 const CALLS: [CallKind, string][] = [["waiter", "Call the waiter"], ["water", "Bring water"], ["bill", "Bring the bill"], ["help", "I need help"]];
 
 /** What this phone remembers for one table, so closing the page loses nothing. */
-type Saved = { cart: CartLine[]; orders: string[]; request: string; note: string; chat: string; seen: string };
-const EMPTY: Saved = { cart: [], orders: [], request: "", note: "", chat: "", seen: "" };
+type Saved = { cart: CartLine[]; orders: string[]; request: string; note: string; chat: string; seen: string; waiter: string };
+const EMPTY: Saved = { cart: [], orders: [], request: "", note: "", chat: "", seen: "", waiter: "" };
 
 function read(code: string): Saved {
   try {
@@ -55,6 +55,7 @@ function TableMenu({ code }: { code: string }) {
   const [sheet, setSheet] = useState<"" | "cart" | "orders" | "call" | "wifi" | "chat">("");
   const [messages, setMessages] = useState<GuestMessage[]>([]);
   const [busy, setBusy] = useState(false);
+  const [waiters, setWaiters] = useState<string[]>([]);
 
   const keep = useCallback((change: (s: Saved) => Saved) => {
     setSaved((before) => {
@@ -75,6 +76,15 @@ function TableMenu({ code }: { code: string }) {
     }
   }, [code]);
   usePoll(loadMenu, 30_000);
+
+  const loadWaiters = useCallback(async () => {
+    try {
+      setWaiters(await rpc<string[]>("guest_waiters", { table_code: code }));
+    } catch {
+      // Without the list, a call goes to whoever is free.
+    }
+  }, [code]);
+  usePoll(loadWaiters, 60_000);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -160,7 +170,7 @@ function TableMenu({ code }: { code: string }) {
     setBusy(true);
     setNotice("");
     try {
-      await rpc("guest_call", { table_code: code, call_kind: kind });
+      await callStaff(code, kind, waiter);
       await loadStatus();
     } catch (e) {
       setNotice((e as Error).message);
@@ -192,6 +202,9 @@ function TableMenu({ code }: { code: string }) {
     if (answer) keep((s) => ({ ...s, seen: answer.at }));
     setSheet("");
   };
+
+  // A waiter who has left the list is forgotten.
+  const waiter = waiters.includes(saved.waiter) ? saved.waiter : "";
 
   const open = (next: typeof sheet) => {
     setNotice("");
@@ -316,7 +329,7 @@ function TableMenu({ code }: { code: string }) {
 
       {sheet === "orders" && (
         <Sheet title="My orders" onClose={() => setSheet("")}>
-          {status.orders.length ? <Orders orders={status.orders} payFirst={menu.payFirst} code={code} /> : <p className="text-muted">You have not ordered yet.</p>}
+          {status.orders.length ? <Orders orders={status.orders} payFirst={menu.payFirst} code={code} waiter={waiter} /> : <p className="text-muted">You have not ordered yet.</p>}
         </Sheet>
       )}
 
@@ -325,6 +338,17 @@ function TableMenu({ code }: { code: string }) {
           <div className="space-y-2">
             {status.call && <p role="status" className="font-medium text-ok">{status.call.status === "accepted" ? `${status.call.by ?? "A waiter"} is on the way.` : "Sent. A waiter will come."}</p>}
             {notice && <p role="alert" className="text-bad">{notice}</p>}
+            {waiters.length > 0 && (
+              <fieldset className="space-y-1">
+                <legend className="mb-1 font-medium">Your waiter</legend>
+                <div className="flex flex-wrap gap-2">
+                  {["", ...waiters].map((name) => (
+                    <button key={name} type="button" aria-pressed={waiter === name} className={`btn min-h-10 rounded-full ${waiter === name ? "btn-primary" : ""}`}
+                      onClick={() => keep((s) => ({ ...s, waiter: name }))}>{name || "Anyone"}</button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             {CALLS.map(([kind, label]) => (
               <button key={kind} type="button" className="btn min-h-12 w-full text-base" disabled={busy || !!status.call} onClick={() => call(kind)}>{label}</button>
             ))}

@@ -61,3 +61,9 @@ export function newId(): string {
   const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
+
+/** Calls the staff, asking for one waiter when the customer picked one. */
+export const callStaff = (code: string, kind: CallKind, waiter: string) =>
+  waiter
+    ? rpc("guest_call_waiter", { table_code: code, call_kind: kind, waiter })
+    : rpc("guest_call", { table_code: code, call_kind: kind });
