@@ -1,6 +1,6 @@
 # Plan: Wi-Fi hub on the cashier computer
 
-Status: **steps 1 (pairing and waiter PIN) and 2 (kitchen screen) built, not yet tried on a real tablet over Wi-Fi; steps 3 to 5 not started** (2026-12-25).
+Status: **steps 1 (pairing and waiter PIN) and 2 (kitchen screen) built; kitchen screen passed on a real tablet over Wi-Fi (2026-12-25); waiter phone not tried on a real device; steps 3 to 5 not started**.
 
 ## What you get
 
