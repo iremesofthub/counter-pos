@@ -17,7 +17,7 @@ import { usePoll } from "@/lib/usePoll";
 type NewOrder = { id: string; table_name: string; lines: CartLine[]; total: number; note: string };
 type Call = { id: string; table_name: string };
 type Sale = { id: string; order_no: number; table_no: string | null; total: number };
-type Claim = { sale_id: string; method: PaymentMethod; claimed_name: string; claimed_role: string | null };
+type Claim = { sale_id: string; method: PaymentMethod; claimed_name: string };
 type Board = { orders: NewOrder[]; calls: Call[]; open: Sale[]; claims: Claim[]; paid: string[] };
 
 const METHOD: Record<PaymentMethod, string> = { cash: "cash", momo: "mobile money", card: "card" };
@@ -45,7 +45,7 @@ export function TableOrders({ business }: { business: string }) {
       supabase.from("guest_orders").select("id, table_name, lines, total, note").eq("business_id", business).eq("status", "new").gt("created_at", since).order("created_at"),
       supabase.from("table_calls").select("id, table_name").eq("business_id", business).eq("kind", "bill").neq("status", "done").gt("created_at", since).order("created_at"),
       supabase.from("orders").select("id, order_no, table_no, total").eq("business_id", business).eq("type", "dine-in").eq("status", "open").gt("created_at", since),
-      supabase.from("payment_claims").select("sale_id, method, claimed_name, claimed_role").eq("business_id", business).is("approved_at", null),
+      supabase.from("payment_claims").select("sale_id, method, claimed_name").eq("business_id", business).is("approved_at", null),
       supabase.from("payment_claims").select("sale_id").eq("business_id", business).gt("approved_at", recent),
     ]);
     if (orders.error || calls.error || open.error || claims.error || paid.error) return;
@@ -103,11 +103,10 @@ export function TableOrders({ business }: { business: string }) {
 
   if (!board) return null;
   const decide = (target: string, accept: boolean, why = "") => act(() => supabase!.rpc("decide_guest_order", { target, accept, reason: why }));
-  const boss = me?.role === "owner" || me?.role === "manager";
-  // Payments someone else took that this person may confirm.
+  // Money a waiter took waits for a cashier, manager or owner.
   const toApprove = board.claims.flatMap((c) => {
     const sale = board.open.find((o) => o.id === c.sale_id);
-    return sale && (boss || me?.role !== c.claimed_role) ? [{ ...c, sale }] : [];
+    return sale && me && me.role !== "waiter" ? [{ ...c, sale }] : [];
   });
   const count = board.orders.length + board.calls.length + toApprove.length;
 
