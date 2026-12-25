@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onDownloadProgress: (callback) => subscribe("update:progress", callback),
   onUpdateDownloaded: (callback) => subscribe("update:downloaded", callback),
   onUpdateError: (callback) => subscribe("update:error", callback),
+  checkForUpdate: () => ipcRenderer.invoke("update:check"),
+  pendingUpdate: () => ipcRenderer.invoke("update:pending"),
   startUpdate: () => ipcRenderer.invoke("update:start"),
   installUpdate: () => ipcRenderer.invoke("update:install"),
   minimizeWindow: () => ipcRenderer.invoke("window:minimize"),

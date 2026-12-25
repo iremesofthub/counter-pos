@@ -2,7 +2,7 @@
 
 import { Check, Download, RefreshCw, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useIsElectron } from "@/lib/electron";
+import { SHOW_UPDATE_EVENT, useIsElectron } from "@/lib/electron";
 
 type Stage = "hidden" | "available" | "downloading" | "ready";
 
@@ -68,6 +68,8 @@ export function UpdateModal() {
       const version = info.version;
       setState((current) => {
         if (dismissed.current === version) return current;
+        // A repeat check must not throw away a download in progress.
+        if (current.stage === "downloading") return current;
         return {
           ...current,
           stage: "available",
@@ -110,7 +112,11 @@ export function UpdateModal() {
       });
     });
 
+    const reopen = () => { dismissed.current = null; };
+    window.addEventListener(SHOW_UPDATE_EVENT, reopen);
+
     return () => {
+      window.removeEventListener(SHOW_UPDATE_EVENT, reopen);
       offAvailable();
       offProgress();
       offDownloaded();

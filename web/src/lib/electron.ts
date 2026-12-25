@@ -12,6 +12,13 @@ export type UpdateDownloadedInfo = {
   version?: string;
 };
 
+export type UpdateCheck =
+  | { status: "available"; version: string }
+  | { status: "current" | "failed" | "dev" };
+
+/** Sent by the header button so a prompt closed with "Remind Me Later" opens again. */
+export const SHOW_UPDATE_EVENT = "counter:show-update";
+
 /** Bridge exposed by electron/preload.cjs. Undefined in the browser/PWA builds. */
 export type ElectronAPI = {
   getAppVersion: () => Promise<string>;
@@ -19,6 +26,9 @@ export type ElectronAPI = {
   onDownloadProgress: (callback: (percent: number) => void) => () => void;
   onUpdateDownloaded: (callback: (info: UpdateDownloadedInfo) => void) => () => void;
   onUpdateError: (callback: (message: string) => void) => () => void;
+  /** Optional: an app installed before the button has a preload without these two. */
+  checkForUpdate?: () => Promise<UpdateCheck>;
+  pendingUpdate?: () => Promise<string | null>;
   startUpdate: () => Promise<void>;
   installUpdate: () => Promise<void>;
   minimizeWindow: () => Promise<void>;

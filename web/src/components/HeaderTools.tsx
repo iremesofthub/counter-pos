@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { useIsElectron } from "@/lib/electron";
 import { NotificationBell } from "./NotificationBell";
 import { ProfileMenu } from "./ProfileMenu";
+import { UpdateButton } from "./UpdateButton";
 
 function tick(notify: () => void) {
   const timer = setInterval(notify, 5_000);
@@ -18,7 +19,7 @@ function useMinute() {
 /** The right side of the top bar: notifications, date and the profile menu. Table calls belong to the waiter screen only. */
 export function HeaderTools() {
   const now = useMinute();
-  // The desktop window keeps only the profile: its owner asked for a bare bar, and Windows shows the time and network.
+  // The desktop window keeps only the update check and the profile: its owner asked for a bare bar, and Windows shows the time and network.
   const desktop = useIsElectron();
   return (
     <div className="ml-auto flex items-center gap-3">
@@ -33,6 +34,7 @@ export function HeaderTools() {
           )}
         </>
       )}
+      {desktop && <UpdateButton />}
       <div className={desktop ? "" : "border-l border-line pl-3"}>
         <ProfileMenu />
       </div>

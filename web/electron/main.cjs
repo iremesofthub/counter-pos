@@ -21,6 +21,8 @@ const isDev = !app.isPackaged;
 let mainWindow;
 let nextServer;
 let updateTimer;
+// The newest version the feed offered, so the header button can show its red dot on any screen.
+let availableVersion = null;
 
 function isPortFree(port) {
   return new Promise((resolve) => {
@@ -99,6 +101,7 @@ function setupAutoUpdater() {
   autoUpdater.autoInstallOnAppQuit = true;
 
   autoUpdater.on("update-available", (info) => {
+    availableVersion = info.version;
     sendToRenderer("update:available", {
       version: info.version,
       releaseNotes: releaseNotesToText(info.releaseNotes),
@@ -107,7 +110,7 @@ function setupAutoUpdater() {
   });
 
   autoUpdater.on("update-not-available", () => {
-    // Already on the latest version; nothing to show.
+    availableVersion = null;
   });
 
   autoUpdater.on("download-progress", (progress) => {
@@ -251,6 +254,24 @@ function registerIpcHandlers() {
       return require("../package.json").version;
     } catch {
       return app.getVersion();
+    }
+  });
+
+  ipcMain.handle("update:pending", () => availableVersion);
+
+  // The header's "check for updates" button. "failed" (offline, feed unreachable) is never
+  // reported as up to date.
+  ipcMain.handle("update:check", async () => {
+    if (isDev) return { status: "dev" };
+    try {
+      const result = await autoUpdater.checkForUpdates();
+      if (!result) return { status: "failed" };
+      return result.isUpdateAvailable
+        ? { status: "available", version: result.updateInfo.version }
+        : { status: "current" };
+    } catch (error) {
+      console.warn("[autoUpdater] Update check failed:", error instanceof Error ? error.message : String(error));
+      return { status: "failed" };
     }
   });
 
