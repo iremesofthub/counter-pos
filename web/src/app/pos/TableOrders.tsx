@@ -17,7 +17,7 @@ import { usePoll } from "@/lib/usePoll";
 type NewOrder = { id: string; table_name: string; lines: CartLine[]; total: number; note: string };
 type Call = { id: string; table_name: string };
 type Sale = { id: string; order_no: number; table_no: string | null; total: number };
-type Claim = { sale_id: string; method: PaymentMethod; claimed_name: string };
+type Claim = { sale_id: string; method: PaymentMethod };
 type Board = { orders: NewOrder[]; calls: Call[]; open: Sale[]; claims: Claim[]; paid: string[] };
 
 const METHOD: Record<PaymentMethod, string> = { cash: "cash", momo: "mobile money", card: "card" };
@@ -45,7 +45,7 @@ export function TableOrders({ business }: { business: string }) {
       supabase.from("guest_orders").select("id, table_name, lines, total, note").eq("business_id", business).eq("status", "new").gt("created_at", since).order("created_at"),
       supabase.from("table_calls").select("id, table_name").eq("business_id", business).eq("kind", "bill").neq("status", "done").gt("created_at", since).order("created_at"),
       supabase.from("orders").select("id, order_no, table_no, total").eq("business_id", business).eq("type", "dine-in").eq("status", "open").gt("created_at", since),
-      supabase.from("payment_claims").select("sale_id, method, claimed_name").eq("business_id", business).is("approved_at", null),
+      supabase.from("payment_claims").select("sale_id, method").eq("business_id", business).is("approved_at", null),
       supabase.from("payment_claims").select("sale_id").eq("business_id", business).gt("approved_at", recent),
     ]);
     if (orders.error || calls.error || open.error || claims.error || paid.error) return;
@@ -138,7 +138,7 @@ export function TableOrders({ business }: { business: string }) {
           ))}
           {!hidden && toApprove.map((c) => (
             <Toast key={c.sale_id} title={`Approve payment · Table ${c.sale.table_no}`} tone="border-warn!">
-              <p>{c.claimed_name} took <span className="font-semibold">{money(c.sale.total)}</span> by {METHOD[c.method]}. Order #{c.sale.order_no}.</p>
+              <p><span className="font-semibold">{money(c.sale.total)}</span> by {METHOD[c.method]} · Order #{c.sale.order_no}</p>
               <div className="flex gap-2">
                 <button type="button" className="btn btn-primary min-h-12 flex-1" disabled={busy} onClick={() => act(() => supabase!.rpc("approve_payment", { target: business, sale: c.sale_id, ok: true }))}>Approve</button>
                 <button type="button" className="btn min-h-12" disabled={busy} onClick={() => act(() => supabase!.rpc("approve_payment", { target: business, sale: c.sale_id, ok: false }))}>Not received</button>

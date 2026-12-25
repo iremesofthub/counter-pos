@@ -1,5 +1,6 @@
 "use client";
 
+import { Banknote, CreditCard, Smartphone, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCurrent } from "@/components/useMe";
 import { money } from "@/lib/calc";
@@ -10,9 +11,9 @@ import type { CartLine, PaymentMethod } from "@/lib/types";
 import { usePoll } from "@/lib/usePoll";
 
 type Sale = { id: string; order_no: number; table_no: string | null; lines: CartLine[]; total: number };
-type Claim = { sale_id: string; method: PaymentMethod; claimed_name: string; claimed_role: string | null };
+type Claim = { sale_id: string; method: PaymentMethod };
 
-const METHODS: [PaymentMethod, string][] = [["cash", "Cash"], ["momo", "Mobile money"], ["card", "Card"]];
+const METHODS: [PaymentMethod, string, LucideIcon][] = [["cash", "Cash", Banknote], ["momo", "Mobile money", Smartphone], ["card", "Card", CreditCard]];
 const METHOD_NAME = Object.fromEntries(METHODS) as Record<PaymentMethod, string>;
 
 /** Table orders not paid yet. A cashier's payment counts at once; a waiter's waits for a cashier to approve it. */
@@ -28,7 +29,7 @@ export function TablePayments({ business, show }: { business: string; show?: (sa
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const [sales, claims] = await Promise.all([
       supabase.from("orders").select("id, order_no, table_no, lines, total").eq("business_id", business).eq("type", "dine-in").eq("status", "open").gt("created_at", since).order("created_at"),
-      supabase.from("payment_claims").select("sale_id, method, claimed_name, claimed_role").eq("business_id", business).is("approved_at", null),
+      supabase.from("payment_claims").select("sale_id, method").eq("business_id", business).is("approved_at", null),
     ]);
     // A lost connection keeps what is on screen.
     if (sales.error || claims.error) return;
@@ -76,7 +77,7 @@ export function TablePayments({ business, show }: { business: string; show?: (sa
             <p className="font-semibold">{money(s.total)}</p>
             {claim ? (
               <>
-                <p className="font-medium text-warn">{claim.claimed_name} took it by {METHOD_NAME[claim.method].toLowerCase()}.{!mayApprove && " Waiting for the cashier."}</p>
+                <p className="font-medium text-warn">Paid by {METHOD_NAME[claim.method].toLowerCase()}. {mayApprove ? "Check the money, then approve." : "Waiting for the cashier."}</p>
                 {mayApprove && (
                   <div className="flex gap-2">
                     <button type="button" className="btn btn-primary min-h-12 flex-1" disabled={busy} onClick={() => act("approve_payment", { sale: s.id, ok: true })}>Approve</button>
@@ -87,9 +88,12 @@ export function TablePayments({ business, show }: { business: string; show?: (sa
             ) : (
               <>
                 <p className="text-sm text-muted">Money received? Tap how it was paid:</p>
-                <div className="flex gap-2">
-                  {METHODS.map(([method, label]) => (
-                    <button key={method} type="button" className="btn min-h-12 flex-1" disabled={busy} onClick={() => act("take_payment", { sale: s.id, pay_method: method })}>{label}</button>
+                <div className="grid grid-cols-3 gap-2">
+                  {METHODS.map(([method, label, Icon]) => (
+                    <button key={method} type="button" className="btn min-h-20 flex-col! justify-center gap-1.5! px-1! py-3 text-center text-sm font-semibold leading-tight hover:border-accent!" disabled={busy} onClick={() => act("take_payment", { sale: s.id, pay_method: method })}>
+                      <span aria-hidden className="grid size-9 place-items-center rounded-full bg-tint text-link"><Icon size={20} /></span>
+                      {label}
+                    </button>
                   ))}
                 </div>
               </>
