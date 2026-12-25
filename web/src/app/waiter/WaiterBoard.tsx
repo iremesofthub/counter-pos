@@ -15,6 +15,9 @@ import type { FloorTable } from "@/lib/floor";
 import { canOpen } from "@/lib/roles";
 import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
+import { SyncButton } from "@/components/SyncButton";
+import { UpdateButton } from "@/components/UpdateButton";
+import { useIsElectron } from "@/lib/electron";
 import type { CartLine } from "@/lib/types";
 import { usePoll } from "@/lib/usePoll";
 import { useBusinessRealtime } from "@/lib/realtime";
@@ -155,6 +158,7 @@ function NewOrder({ order, now, busy, onDecide }: {
 }
 
 export default function WaiterBoard() {
+  const desktop = useIsElectron();
   const business = useAccount()?.business;
   const me = useCurrent();
   const [board, setBoard] = useState<Board>();
@@ -383,7 +387,9 @@ export default function WaiterBoard() {
         {me && canOpen(me.role, "/pos") && <Link href="/pos" className="btn min-h-11" aria-label="Back to point of sale"><ArrowLeft size={18} /></Link>}
         <span className="grid size-10 place-items-center rounded-lg bg-accent/10 text-link"><BellRing size={20} /></span>
         <h1 className="text-xl font-semibold">Waiter</h1>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <SyncButton onSync={refresh} />
+          {desktop && <UpdateButton />}
           <ProfileMenu>
             <button type="button" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-medium hover:bg-tint" onClick={toggleSound} aria-pressed={sound}>
               {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}{sound ? "Sound on" : "Sound off"}
