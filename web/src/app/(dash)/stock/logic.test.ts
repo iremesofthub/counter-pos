@@ -132,6 +132,7 @@ describe("packs", () => {
     expect(amountText(24, water)).toBe("2 Box");
     expect(amountText(5, water)).toBe("5 pc");
     expect(amountText(5, { unit: "pc" })).toBe("5 pc");
+    expect(amountText(48, { unit: "pc", packSize: 25 })).toBe("1 Pack + 23 pc");
   });
 });
 

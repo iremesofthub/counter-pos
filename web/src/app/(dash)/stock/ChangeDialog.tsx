@@ -33,8 +33,8 @@ export function ChangeDialog({ kind, item, onClose, location = "shop" }: { kind:
         })}>
       {((kind === "purchase" || kind === "count") && item.packSize) ? (
         <>
-          <Field label={`${item.packName} ${kind === "count" ? "counted" : "received"}`} hint={`${item.packSize} ${item.unit} each`}>
-            <NumberField name="packs" step="any" min="0" defaultValue={0} autoFocus suffix={item.packName} icon={Boxes} />
+          <Field label={`${item.packName || "Pack"} ${kind === "count" ? "counted" : "received"}`} hint={`${item.packSize} ${item.unit} each`}>
+            <NumberField name="packs" step="any" min="0" defaultValue={0} autoFocus suffix={item.packName || "Pack"} icon={Boxes} />
           </Field>
           <Field label={`Loose ${kind === "count" ? "counted" : "received"}`}>
             <NumberField name="qty" step="any" min="0" defaultValue={0} suffix={item.unit} />

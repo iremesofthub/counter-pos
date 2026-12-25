@@ -60,7 +60,7 @@ export function amountText(qty: number, item?: { unit: string; packName?: string
   const units = (n: number) => `${n.toLocaleString("en-US")} ${item?.unit ?? ""}`.trim();
   if (!item?.packSize || qty < item.packSize) return units(qty);
   const { packs, loose } = splitPacks(qty, item.packSize);
-  return `${packs.toLocaleString("en-US")} ${item.packName}${loose ? ` + ${units(loose)}` : ""}`;
+  return `${packs.toLocaleString("en-US")} ${item.packName || "Pack"}${loose ? ` + ${units(loose)}` : ""}`;
 }
 
 export function level(qty: number, reorderLevel: number): "out" | "low" | "ok" {
