@@ -1,20 +1,22 @@
 "use client";
 
 import { Check, Download, RefreshCw, Sparkles, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { SHOW_UPDATE_EVENT, useIsElectron } from "@/lib/electron";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { SHOW_UPDATE_EVENT, setUpdateStatus, useIsElectron } from "@/lib/electron";
 
-type Stage = "hidden" | "available" | "downloading" | "ready";
+type Stage = "none" | "available" | "downloading" | "ready";
 
 type UpdateState = {
   stage: Stage;
+  /** The prompt can be closed while a download carries on behind it. */
+  open: boolean;
   version: string;
   notes: string;
   progress: number;
   error: string;
 };
 
-const INITIAL: UpdateState = { stage: "hidden", version: "", notes: "", progress: 0, error: "" };
+const INITIAL: UpdateState = { stage: "none", open: false, version: "", notes: "", progress: 0, error: "" };
 
 const clampPercent = (value: number) =>
   Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : 0;
@@ -38,6 +40,9 @@ function cleanReleaseNotes(notes?: string): string {
 const CARD_SHELL =
   "update-dialog relative my-auto w-full max-w-[522px] rounded-[20px] bg-white shadow-[0_24px_70px_rgba(0,0,0,0.16),0_8px_24px_rgba(0,0,0,0.06)]";
 
+const CLOSE_BUTTON =
+  "-mr-1.5 -mt-1.5 grid size-8 cursor-pointer place-items-center rounded-lg text-[#9CA3AF] transition-colors duration-150 hover:bg-[#F3F4F6] hover:text-[#4B5563] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4775FF]";
+
 const PRIMARY_BUTTON =
   "btn btn-primary min-h-[46px] flex-1 rounded-[12px] px-4 text-[13px] font-semibold";
 
@@ -54,9 +59,8 @@ export function UpdateModal() {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const primaryRef = useRef<HTMLButtonElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
-  // "Remind Me Later" hides the prompt for this version until the app restarts.
+  // "Remind Me Later" keeps the prompt for this version closed until the app restarts.
   const dismissed = useRef<string | null>(null);
 
   useEffect(() => {
@@ -67,12 +71,12 @@ export function UpdateModal() {
       if (!info?.version) return;
       const version = info.version;
       setState((current) => {
-        if (dismissed.current === version) return current;
-        // A repeat check must not throw away a download in progress.
-        if (current.stage === "downloading") return current;
+        // A repeat check must not throw away a download, finished or not.
+        if (current.stage === "downloading" || current.stage === "ready") return current;
         return {
           ...current,
           stage: "available",
+          open: dismissed.current !== version,
           version,
           notes: cleanReleaseNotes(info.releaseNotes),
           progress: 0,
@@ -84,7 +88,7 @@ export function UpdateModal() {
     const offProgress = api.onDownloadProgress((percent) => {
       const next = clampPercent(percent);
       setState((current) => {
-        if (current.stage === "ready" || current.stage === "hidden") return current;
+        if (current.stage === "ready" || current.stage === "none") return current;
         return { ...current, stage: "downloading", progress: next, error: "" };
       });
     });
@@ -93,6 +97,7 @@ export function UpdateModal() {
       setState((current) => ({
         ...current,
         stage: "ready",
+        open: true,
         version: info?.version || current.version,
         progress: 100,
         error: "",
@@ -106,13 +111,17 @@ export function UpdateModal() {
         return {
           ...current,
           stage: "available",
+          open: true,
           progress: 0,
           error: "The update could not be downloaded. Check your connection and try again.",
         };
       });
     });
 
-    const reopen = () => { dismissed.current = null; };
+    const reopen = () => {
+      dismissed.current = null;
+      setState((current) => ({ ...current, open: current.stage !== "none" }));
+    };
     window.addEventListener(SHOW_UPDATE_EVENT, reopen);
 
     return () => {
@@ -124,7 +133,11 @@ export function UpdateModal() {
     };
   }, [isElectron]);
 
-  const visible = isElectron && state.stage !== "hidden";
+  const visible = isElectron && state.open;
+
+  useEffect(() => {
+    setUpdateStatus(state.stage === "downloading" ? `Downloading ${state.progress}%` : state.stage === "ready" ? "Restart to update" : "");
+  }, [state.stage, state.progress]);
 
   // Focus moves to the primary action on open, or to Close on the success card, and goes back
   // to where the person was when the modal closes.
@@ -139,48 +152,34 @@ export function UpdateModal() {
   }, [visible]);
 
   useEffect(() => {
-    if (!visible) return;
-    if (state.stage === "ready") closeRef.current?.focus();
-    else if (state.stage === "available") primaryRef.current?.focus();
+    if (visible && state.stage !== "downloading") primaryRef.current?.focus();
   }, [visible, state.stage]);
 
-  function remindLater() {
+  const close = useCallback(() => {
     dismissed.current = state.version;
-    setState((current) => ({ ...current, stage: "hidden" }));
-  }
-
-  function closeSuccess() {
-    dismissed.current = state.version;
-    setState((current) => ({ ...current, stage: "hidden" }));
-  }
+    setState((current) => ({ ...current, open: false }));
+  }, [state.version]);
 
   useEffect(() => {
     if (!visible) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      if (state.stage === "available") {
-        dismissed.current = state.version;
-        setState((current) => (current.stage === "available" ? { ...current, stage: "hidden" } : current));
-      } else if (state.stage === "ready") {
-        setState((current) => (current.stage === "ready" ? { ...current, stage: "hidden" } : current));
-      }
-    }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [visible, state.stage, state.version]);
+  }, [visible, close]);
 
   async function downloadUpdate() {
     const api = window.electronAPI;
     if (!api || savingRef.current || state.stage !== "available") return;
     savingRef.current = true;
     setSaving(true);
-    setState((current) => ({ ...current, stage: "downloading", progress: 0, error: "" }));
+    setState((current) => ({ ...current, stage: "downloading", open: false, progress: 0, error: "" }));
     try {
       await api.startUpdate();
     } catch {
       setState((current) => ({
         ...current,
         stage: "available",
+        open: true,
         progress: 0,
         error: "The update could not be started. Please try again.",
       }));
@@ -191,9 +190,7 @@ export function UpdateModal() {
   }
 
   function handleOverlayClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (event.target !== event.currentTarget) return;
-    if (state.stage === "ready") closeSuccess();
-    else if (state.stage === "available") remindLater();
+    if (event.target === event.currentTarget) close();
   }
 
   if (!visible) return null;
@@ -212,7 +209,7 @@ export function UpdateModal() {
           aria-modal="true"
           aria-labelledby="update-modal-title"
           aria-describedby="update-modal-description"
-          className={`${CARD_SHELL} px-8 pb-[38px] pt-12 text-center`}
+          className={`${CARD_SHELL} px-8 pb-8 pt-10 text-center`}
         >
           <div aria-hidden="true" className="mx-auto grid size-[120px] place-items-center rounded-full bg-[#E3EAFF]">
             <span className="grid size-[72px] place-items-center rounded-full bg-[#4775FF] text-white">
@@ -220,19 +217,18 @@ export function UpdateModal() {
             </span>
           </div>
           <h2 id="update-modal-title" className="mt-5 text-[25px] font-medium leading-[1.2] tracking-[-0.01em] text-[#111111]">
-            Update Successful
+            Restart to finish updating
           </h2>
           <p id="update-modal-description" className="mx-auto mt-3 max-w-[400px] text-[15px] leading-5 text-[#4B5563]">
-            Your update is ready to install.
+            {version ? `Version ${version}` : "The update"} is downloaded. Restart Counter to use it. If you choose Later, it installs when you close the app.
           </p>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={closeSuccess}
-            className="mt-6 h-[49px] w-full cursor-pointer rounded-[12px] border-0 bg-[#F3F6FF] text-[16px] font-normal text-[#6B7280] transition-colors duration-150 hover:bg-[#E8EEFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4775FF] active:bg-[#DDE7FF]"
-          >
-            Close
-          </button>
+          <div className="mt-6 flex items-center gap-2.5">
+            <button type="button" onClick={close} className={SECONDARY_BUTTON}>Later</button>
+            <button ref={primaryRef} type="button" className={PRIMARY_BUTTON} onClick={() => window.electronAPI?.installUpdate()}>
+              <RefreshCw size={15} strokeWidth={2.5} />
+              Restart now
+            </button>
+          </div>
         </section>
       </div>
     );
@@ -255,6 +251,9 @@ export function UpdateModal() {
           <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#E3EAFF] text-[#4775FF]">
             <RefreshCw size={21} strokeWidth={2.25} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
           </span>
+          <button type="button" onClick={close} aria-label="Close, keep downloading" className={CLOSE_BUTTON}>
+            <X size={16} />
+          </button>
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <h2 id="update-modal-title" className="text-[19px] font-semibold tracking-[-0.015em] text-[#111111]">
@@ -290,7 +289,7 @@ export function UpdateModal() {
             </div>
           </div>
           <p className="mt-3 text-[12px] leading-relaxed text-[#6B7280]">
-            Keep the app open — you&apos;ll see a confirmation once the download finishes.
+            You can close this. We&apos;ll ask you to restart once the download finishes.
           </p>
         </div>
         </section>
@@ -314,12 +313,7 @@ export function UpdateModal() {
         <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#E3EAFF] text-[#4775FF]">
           <Sparkles size={21} strokeWidth={2.25} aria-hidden="true" />
         </span>
-        <button
-          type="button"
-          onClick={remindLater}
-          aria-label="Remind me later"
-          className="-mr-1.5 -mt-1.5 grid size-8 cursor-pointer place-items-center rounded-lg text-[#9CA3AF] transition-colors duration-150 hover:bg-[#F3F4F6] hover:text-[#4B5563] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4775FF]"
-        >
+        <button type="button" onClick={close} aria-label="Remind me later" className={CLOSE_BUTTON}>
           <X size={16} />
         </button>
       </div>
@@ -357,7 +351,7 @@ export function UpdateModal() {
       )}
 
       <div className="mt-6 flex items-center gap-2.5">
-        <button type="button" onClick={remindLater} className={SECONDARY_BUTTON}>
+        <button type="button" onClick={close} className={SECONDARY_BUTTON}>
           Remind Me Later
         </button>
         <button

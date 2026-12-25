@@ -2,7 +2,7 @@
 
 import { Check, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { SHOW_UPDATE_EVENT } from "@/lib/electron";
+import { SHOW_UPDATE_EVENT, useUpdateStatus } from "@/lib/electron";
 
 type Result = "idle" | "checking" | "current" | "failed" | "dev";
 
@@ -17,6 +17,7 @@ const MESSAGE: Partial<Record<Result, string>> = {
 export function UpdateButton() {
   const [result, setResult] = useState<Result>("idle");
   const [version, setVersion] = useState("");
+  const download = useUpdateStatus();
 
   useEffect(() => {
     const api = window.electronAPI;
@@ -55,7 +56,7 @@ export function UpdateButton() {
   const label = version ? `Update ${version} is available` : "Check for updates";
   return (
     <div className="flex items-center gap-1.5">
-      <span role="status" className="text-xs text-muted">{MESSAGE[result]}</span>
+      <span role="status" className="text-xs text-muted">{download || MESSAGE[result]}</span>
       <button type="button" className="relative rounded-lg p-2 text-muted hover:bg-tint" onClick={check}
         disabled={result === "checking"} aria-label={label} title={label}>
         {result === "current" ? <Check size={16} className="text-ok" /> : <RefreshCw size={16} className={result === "checking" ? "animate-spin" : ""} />}
