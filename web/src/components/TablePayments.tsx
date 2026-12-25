@@ -15,7 +15,7 @@ type Claim = { sale_id: string; method: PaymentMethod; claimed_name: string; cla
 const METHODS: [PaymentMethod, string][] = [["cash", "Cash"], ["momo", "Mobile money"], ["card", "Card"]];
 const METHOD_NAME = Object.fromEntries(METHODS) as Record<PaymentMethod, string>;
 
-/** Table orders not paid yet. One person takes the money and, where there is a waiter, another approves it. */
+/** Table orders not paid yet. A cashier's payment counts at once; a waiter's waits for a cashier to approve it. */
 export function TablePayments({ business }: { business: string }) {
   const me = useCurrent();
   const [data, setData] = useState<{ sales: Sale[]; claims: Claim[] }>();
@@ -61,7 +61,6 @@ export function TablePayments({ business }: { business: string }) {
   }
 
   const sales = data?.sales ?? [];
-  const boss = me?.role === "owner" || me?.role === "manager";
   return (
     <section className="space-y-2" aria-label="Not paid yet">
       <h2 className="flex items-center gap-2 text-base font-semibold">Not paid yet<span className="rounded-md bg-tint px-2 text-sm">{sales.length}</span></h2>
@@ -69,7 +68,7 @@ export function TablePayments({ business }: { business: string }) {
       {sales.length === 0 && <p className="card p-3 text-muted">Every table has paid.</p>}
       {sales.map((s) => {
         const claim = data!.claims.find((c) => c.sale_id === s.id);
-        const mayApprove = !!claim && (boss || me?.role !== claim.claimed_role);
+        const mayApprove = !!claim && me?.role !== "waiter";
         return (
           <article key={s.id} className={`card space-y-2 p-3 ${claim ? "border-2! border-warn!" : ""}`}>
             <div className="flex items-baseline justify-between"><h3 className="text-xl font-bold">Table {s.table_no}</h3><span className="text-muted">#{s.order_no}</span></div>
@@ -77,7 +76,7 @@ export function TablePayments({ business }: { business: string }) {
             <p className="font-semibold">{money(s.total)}</p>
             {claim ? (
               <>
-                <p className="font-medium text-warn">{claim.claimed_name} took it by {METHOD_NAME[claim.method].toLowerCase()}.{!mayApprove && ` Waiting for a ${claim.claimed_role === "waiter" ? "cashier" : "waiter"}.`}</p>
+                <p className="font-medium text-warn">{claim.claimed_name} took it by {METHOD_NAME[claim.method].toLowerCase()}.{!mayApprove && " Waiting for the cashier."}</p>
                 {mayApprove && (
                   <div className="flex gap-2">
                     <button type="button" className="btn btn-primary min-h-12 flex-1" disabled={busy} onClick={() => act("approve_payment", { sale: s.id, ok: true })}>Approve</button>
