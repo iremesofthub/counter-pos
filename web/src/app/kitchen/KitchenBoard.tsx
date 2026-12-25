@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft, ChefHat, Printer, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { OrderFilter } from "@/components/OrderFilter";
 import { PageHeader } from "@/components/PageHeader";
 import { ProductImage } from "@/components/ProductImage";
 import { Shell } from "@/components/Shell";
@@ -14,7 +15,7 @@ import { printKitchenTicket, usesDirectPrinter } from "@/lib/printing";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import { lock } from "@/lib/staff";
 import type { PrepStatus } from "@/lib/types";
-import { inStates, place, preparedLines, waitLevel } from "./tickets";
+import { filterTickets, inStates, NO_FILTER, place, preparedLines, waitLevel } from "./tickets";
 import { useBoard } from "./useBoard";
 
 // Important, because .card sets its own border outside Tailwind's layers and would win.
@@ -29,8 +30,12 @@ export default function KitchenBoard() {
   const [error, setError] = useState("");
   // The button shows only where a kitchen printer is set up on this device.
   const kitchenPrinter = useLiveQuery(() => usesDirectPrinter("kitchen"));
-  const open = inStates(data?.orders ?? [], ["new", "preparing"]);
-  const ready = inStates(data?.orders ?? [], ["ready"]);
+  const [filter, setFilter] = useState(NO_FILTER);
+  const all = inStates(data?.orders ?? [], ["new", "preparing", "ready"]);
+  // Only the cashier's view has the filter; the kitchen always sees every ticket.
+  const shown = viewOnly ? filterTickets(all, filter) : all;
+  const open = inStates(shown, ["new", "preparing"]);
+  const ready = inStates(shown, ["ready"]);
 
   async function set(id: string, status: PrepStatus) {
     if (viewOnly) return;
@@ -44,14 +49,14 @@ export default function KitchenBoard() {
 
   const counts = (
     <div className="flex items-center gap-2">
-      <span className="rounded-md bg-accent/10 px-2 py-1 text-sm font-medium text-link">{open.length} waiting</span>
-      <span className="rounded-md bg-ok/10 px-2 py-1 text-sm font-medium text-ok">{ready.length} ready</span>
+      <span className="rounded-md bg-accent/10 px-2 py-1 text-sm font-medium text-link">{inStates(all, ["new", "preparing"]).length} waiting</span>
+      <span className="rounded-md bg-ok/10 px-2 py-1 text-sm font-medium text-ok">{inStates(all, ["ready"]).length} ready</span>
     </div>
   );
   const failure = error && <p role="alert" className="mb-3 text-bad">{error}</p>;
   const tickets = (
     <>
-      {data && open.length === 0 && <p className="p-12 text-center text-lg text-muted">No orders to prepare.</p>}
+      {data && open.length === 0 && <p className="p-12 text-center text-lg text-muted">{shown.length < all.length ? "No orders to prepare match the filter." : "No orders to prepare."}</p>}
       <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {open.map((o) => {
           const level = now ? waitLevel(o.createdAt, now) : "ok";
@@ -121,6 +126,7 @@ export default function KitchenBoard() {
       <Shell>
         <PageHeader title="Kitchen display" description="What the kitchen is making. Kitchen staff move the tickets." action={counts} />
         {failure}
+        <div className="mb-4"><OrderFilter orders={all} value={filter} onChange={setFilter} /></div>
         {tickets}
         {ready.length > 0 && <div className="mt-6">{pickup}</div>}
       </Shell>

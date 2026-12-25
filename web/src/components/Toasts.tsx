@@ -1,8 +1,9 @@
-/** Pop-up cards in a corner for things that need someone now. They stay until dealt with. */
-export function Toasts({ label, place = "top", children }: { label: string; place?: "top" | "bottom"; children: React.ReactNode }) {
+/** Pop-up cards in a corner for things that need someone now. They stay until dealt with.
+ *  "above" sits them on top of the positioned box they are drawn in, such as a bottom bar. */
+export function Toasts({ label, place = "top", children }: { label: string; place?: "top" | "above"; children: React.ReactNode }) {
   return (
     <aside aria-label={label} aria-live="polite"
-      className={`fixed right-3 ${place === "top" ? "top-[calc(var(--titlebar-height)+4.5rem)]" : "bottom-3"} z-[9] flex max-h-[calc(100dvh-var(--titlebar-height)-6rem)] w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-2 overflow-y-auto`}>
+      className={`right-3 ${place === "top" ? "fixed top-[calc(var(--titlebar-height)+4.5rem)] max-h-[calc(100dvh-var(--titlebar-height)-6rem)]" : "absolute bottom-full mb-3 max-h-[50dvh]"} z-[9] flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-2 overflow-y-auto`}>
       {children}
     </aside>
   );

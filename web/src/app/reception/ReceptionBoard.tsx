@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { chime } from "@/lib/chime";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { Order } from "@/lib/types";
-import { inStates, place } from "../kitchen/tickets";
+import { CashierBar } from "@/components/CashierBar";
+import { OrderFilter } from "@/components/OrderFilter";
+import { useCurrent } from "@/components/useMe";
+import { filterTickets, inStates, NO_FILTER, place } from "../kitchen/tickets";
 import { useBoard } from "../kitchen/useBoard";
 
 /** Lines listed on one card, so a big order cannot push the other numbers off the screen. */
@@ -60,11 +63,16 @@ export default function ReceptionBoard() {
   const audio = useRef<AudioContext | null>(null);
   const seen = useRef<Set<string> | null>(null);
   const [sound, setSound] = useState(false);
-  const preparing = inStates(data?.orders ?? [], ["new", "preparing"]);
-  const ready = inStates(data?.orders ?? [], ["ready"]);
+  // The cashier may look an order up; the customers' screen never hides one.
+  const cashier = useCurrent()?.role === "cashier";
+  const [filter, setFilter] = useState(NO_FILTER);
+  const all = inStates(data?.orders ?? [], ["new", "preparing", "ready"]);
+  const shown = cashier ? filterTickets(all, filter) : all;
+  const preparing = inStates(shown, ["new", "preparing"]);
+  const ready = inStates(shown, ["ready"]);
 
   // Chime for orders that become ready while the screen is open, not for those already there.
-  const readyKey = data ? ready.map((o) => o.id).join() : null;
+  const readyKey = data ? inStates(all, ["ready"]).map((o) => o.id).join() : null;
   useEffect(() => {
     if (readyKey === null) return;
     const ids = readyKey ? readyKey.split(",") : [];
@@ -85,30 +93,34 @@ export default function ReceptionBoard() {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-var(--titlebar-height))] flex-col p-4">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from this device */}
-          {settings.logo && <img src={settings.logo} alt={`${settings.name} logo`} className="size-20 rounded-lg border border-line bg-white object-contain" />}
-          <div>
-            <h1 className="text-3xl font-bold">{settings.name}</h1>
-            <p className="text-lg text-muted">Find your order number. It is printed at the top of your receipt.</p>
+    <>
+      <div className="flex min-h-[calc(100vh-var(--titlebar-height))] flex-col p-4">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-4">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from this device */}
+            {settings.logo && <img src={settings.logo} alt={`${settings.name} logo`} className="size-20 rounded-lg border border-line bg-white object-contain" />}
+            <div>
+              <h1 className="text-3xl font-bold">{settings.name}</h1>
+              <p className="text-lg text-muted">Find your order number. It is printed at the top of your receipt.</p>
+            </div>
           </div>
-        </div>
-        <div className="flex items-center gap-4">
-          {now > 0 && <time className="text-3xl font-semibold tabular-nums">{new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>}
-          <button className="btn min-h-12" onClick={toggleSound} aria-pressed={sound}>
-            {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}{sound ? "Sound on" : "Turn sound on"}
-          </button>
-        </div>
-      </header>
-      {/* Ready comes first and wider: it is what a waiting customer looks for. */}
-      <main className="grid flex-1 gap-4 lg:grid-cols-[3fr_2fr]">
-        <Column title="Ready" hint="Please collect your order at the counter" empty="No orders are ready yet."
-          orders={ready} head="bg-ok/10 text-ok" edge="border-ok!" number="text-ok" />
-        <Column title="Preparing" hint="We are making these now, please wait" empty="No orders are being prepared."
-          orders={preparing} head="bg-accent/10 text-link" edge="border-line!" number="text-text" />
-      </main>
-    </div>
+          <div className="flex items-center gap-4">
+            {now > 0 && <time className="text-3xl font-semibold tabular-nums">{new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>}
+            <button className="btn min-h-12" onClick={toggleSound} aria-pressed={sound}>
+              {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}{sound ? "Sound on" : "Turn sound on"}
+            </button>
+          </div>
+        </header>
+        {cashier && <div className="mb-4"><OrderFilter orders={all} value={filter} onChange={setFilter} /></div>}
+        {/* Ready comes first and wider: it is what a waiting customer looks for. */}
+        <main className="grid flex-1 gap-4 lg:grid-cols-[3fr_2fr]">
+          <Column title="Ready" hint="Please collect your order at the counter" empty="No orders are ready yet."
+            orders={ready} head="bg-ok/10 text-ok" edge="border-ok!" number="text-ok" />
+          <Column title="Preparing" hint="We are making these now, please wait" empty="No orders are being prepared."
+            orders={preparing} head="bg-accent/10 text-link" edge="border-line!" number="text-text" />
+        </main>
+      </div>
+      <CashierBar />
+    </>
   );
 }

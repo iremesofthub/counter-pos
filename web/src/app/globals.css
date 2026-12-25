@@ -39,6 +39,9 @@
   --bad: oklch(70.4% 0.191 22.216);
 }
 
+/* Room the cashier's bottom buttons take, for panels pinned to the screen's height. */
+html:has([data-cashier-bar]) { --cashier-bar-height: 73px; }
+
 /* Set by the inline script in the root layout when window.electronAPI exists. */
 html[data-desktop="electron"] {
   --titlebar-height: 56px;

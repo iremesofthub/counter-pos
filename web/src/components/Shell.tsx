@@ -12,6 +12,7 @@ import { loadSettings, missingSetup, useSettings } from "@/lib/settings";
 import { HeaderTools } from "./HeaderTools";
 import { useIsElectron } from "@/lib/electron";
 import { useCurrent } from "./useMe";
+import { CashierBar } from "./CashierBar";
 
 type Item = { href: string; label: string; icon: typeof Package; feature?: FeatureKey };
 
@@ -111,7 +112,7 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
           ))}
         </nav>
       </aside>
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
         <header data-app-bar className="sticky top-[var(--titlebar-height)] z-10 flex h-14 items-center gap-3 border-b border-line bg-bg px-4">
           <button className="btn max-md:hidden" onClick={() => setCollapsed(!collapsed)} aria-label="Collapse sidebar"><PanelLeft size={16} /></button>
           {/* The desktop window has no browser buttons. */}
@@ -128,7 +129,8 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
             </>
           )}
         </header>
-        <main className={full ? "p-4" : "mx-auto max-w-[1400px] p-4"}>{children}</main>
+        <main className={full ? "flex-1 p-4" : "mx-auto w-full max-w-[1400px] flex-1 p-4"}>{children}</main>
+        <CashierBar />
       </div>
     </div>
   );

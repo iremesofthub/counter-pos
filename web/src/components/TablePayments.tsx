@@ -16,7 +16,7 @@ const METHODS: [PaymentMethod, string][] = [["cash", "Cash"], ["momo", "Mobile m
 const METHOD_NAME = Object.fromEntries(METHODS) as Record<PaymentMethod, string>;
 
 /** Table orders not paid yet. A cashier's payment counts at once; a waiter's waits for a cashier to approve it. */
-export function TablePayments({ business }: { business: string }) {
+export function TablePayments({ business, show }: { business: string; show?: (sale: Sale) => boolean }) {
   const me = useCurrent();
   const [data, setData] = useState<{ sales: Sale[]; claims: Claim[] }>();
   const [error, setError] = useState("");
@@ -60,12 +60,12 @@ export function TablePayments({ business }: { business: string }) {
     syncNow().catch(() => {});
   }
 
-  const sales = data?.sales ?? [];
+  const sales = (data?.sales ?? []).filter((s) => !show || show(s));
   return (
     <section className="space-y-2" aria-label="Not paid yet">
       <h2 className="flex items-center gap-2 text-base font-semibold">Not paid yet<span className="rounded-md bg-tint px-2 text-sm">{sales.length}</span></h2>
       {error && <p role="alert" className="font-medium text-bad">{error}</p>}
-      {sales.length === 0 && <p className="card p-3 text-muted">Every table has paid.</p>}
+      {sales.length === 0 && <p className="card p-3 text-muted">{show ? "Nothing matches the filter." : "Every table has paid."}</p>}
       {sales.map((s) => {
         const claim = data!.claims.find((c) => c.sale_id === s.id);
         const mayApprove = !!claim && me?.role !== "waiter";

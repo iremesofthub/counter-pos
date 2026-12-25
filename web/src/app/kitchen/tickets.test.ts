@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Order, Product } from "@/lib/types";
-import { inStates, preparedLines, waitLevel } from "./tickets";
+import { filterTickets, inStates, NO_FILTER, preparedLines, waitLevel } from "./tickets";
 
 const order = (over: Partial<Order>): Order => ({
   id: "a", receiptNo: "T-000001", orderNo: 1, type: "counter", lines: [], total: 0, tax: 0,
@@ -39,5 +39,25 @@ describe("preparedLines", () => {
     const products = [{ id: "water", prepared: false }] as Product[];
     const lines = [{ productId: "water", name: "water", unitPrice: 1, qty: 1, choices: [] }];
     expect(preparedLines(order({ lines }), products)).toEqual(lines);
+  });
+});
+
+
+describe("filterTickets", () => {
+  const line = { productId: "latte", name: "Latte", unitPrice: 1, qty: 1, choices: [] };
+  const list = [
+    order({ id: "t", orderNo: 12, type: "dine-in", table: "4" }),
+    order({ id: "c", orderNo: 13, lines: [line] }),
+    order({ id: "a", orderNo: 14, type: "takeaway" }),
+  ];
+  const ids = (type: "all" | "dine-in" | "counter", query: string) => filterTickets(list, { type, query }).map((o) => o.id);
+
+  it("finds by number, table or item, within the chosen kind", () => {
+    expect(filterTickets(list, NO_FILTER)).toEqual(list);
+    expect(ids("all", "#13")).toEqual(["c"]);
+    expect(ids("all", " table 4 ")).toEqual(["t"]);
+    expect(ids("all", "latt")).toEqual(["c"]);
+    expect(ids("dine-in", "latte")).toEqual([]);
+    expect(ids("counter", "")).toEqual(["c"]);
   });
 });

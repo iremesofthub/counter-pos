@@ -1,4 +1,4 @@
-import type { CartLine, Order, PrepStatus, Product } from "@/lib/types";
+import type { CartLine, Order, OrderType, PrepStatus, Product } from "@/lib/types";
 
 /** Minutes a ticket waits before it turns amber, then red. */
 export const WARN_AFTER = 5;
@@ -25,4 +25,16 @@ export function preparedLines(order: Order, products: Product[]): CartLine[] {
   const made = order.lines.filter((l) => products.find((p) => p.id === l.productId)?.prepared !== false);
   // The menu may have changed since the sale: an open ticket must never be empty.
   return made.length > 0 ? made : order.lines;
+}
+
+export type TicketFilter = { type: "all" | OrderType; query: string };
+export const NO_FILTER: TicketFilter = { type: "all", query: "" };
+export const TICKET_TYPES: [TicketFilter["type"], string][] = [["all", "All"], ["dine-in", "Tables"], ["counter", "Counter"], ["takeaway", "Takeaway"]];
+
+/** The tickets of one kind whose number, place or items contain what was typed. */
+export function filterTickets(orders: Order[], { type, query }: TicketFilter): Order[] {
+  const wanted = query.trim().toLowerCase();
+  return orders.filter((o) =>
+    (type === "all" || o.type === type) &&
+    (!wanted || [`#${o.orderNo}`, place(o), ...o.lines.map((l) => l.name)].some((text) => text.toLowerCase().includes(wanted))));
 }
