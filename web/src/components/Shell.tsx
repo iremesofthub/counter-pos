@@ -12,7 +12,6 @@ import { loadSettings, missingSetup, useSettings } from "@/lib/settings";
 import { HeaderTools } from "./HeaderTools";
 import { useIsElectron } from "@/lib/electron";
 import { useCurrent } from "./useMe";
-import { CashierBar } from "./CashierBar";
 
 type Item = { href: string; label: string; icon: typeof Package; feature?: FeatureKey };
 
@@ -130,7 +129,6 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
           )}
         </header>
         <main className={full ? "flex-1 p-4" : "mx-auto w-full max-w-[1400px] flex-1 p-4"}>{children}</main>
-        <CashierBar />
       </div>
     </div>
   );

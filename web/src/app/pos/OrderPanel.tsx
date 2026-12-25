@@ -29,7 +29,7 @@ export function OrderPanel({ tables, cart, products, done, drafts, error, onChan
   }
 
   return (
-    <aside className="card flex min-w-0 flex-col p-3 lg:sticky lg:top-[calc(var(--titlebar-height)+72px)] lg:max-h-[calc(100vh-var(--titlebar-height)-88px-var(--cashier-bar-height,0px))] lg:overflow-y-auto" aria-label="Current order">
+    <aside className="card flex min-w-0 flex-col p-3 lg:sticky lg:top-[calc(var(--titlebar-height)+72px)] lg:max-h-[calc(100vh-var(--titlebar-height)-88px)] lg:overflow-y-auto" aria-label="Current order">
       <div className="flex items-center gap-1">
         <h2 className="mr-auto whitespace-nowrap text-[15px] font-semibold">Current Order</h2>
         <select className={chip} value={cart.type} onChange={(e) => onChange({ type: e.target.value as OrderType })} aria-label="Order type">
