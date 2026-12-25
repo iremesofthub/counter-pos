@@ -12,6 +12,11 @@ export type OrderState = "sent" | "received" | "preparing" | "ready" | "served" 
 export type GuestOrder = {
   id: string; at: string; lines: CartLine[]; total: number; note: string;
   state: OrderState; reason: string; orderNo: number | null; paid: boolean;
+  /** Money taken by one person, not yet approved by the other. */
+  waiting: boolean;
+  receiptNo: string | null; method: "cash" | "momo" | "card" | null; paidAt: string | null;
+  /** A phone payment started and not finished. */
+  tracking: string | null;
 };
 export type GuestMessage = { id: string; fromStaff: boolean; sender: string; body: string; at: string };
 export type CallKind = "waiter" | "water" | "bill" | "help";

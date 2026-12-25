@@ -4,6 +4,7 @@ import { ArrowLeft, BellRing, Volume2, VolumeX } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FloorMap, type TableState } from "@/components/FloorMap";
+import { TablePayments } from "@/components/TablePayments";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAccount, useCurrent } from "@/components/useMe";
 import { signOut } from "@/lib/account";
@@ -335,7 +336,7 @@ export default function WaiterBoard() {
         <main className="mx-auto grid max-w-6xl items-start gap-4 p-3 md:grid-cols-2">
           {board.tables.length > 0 && <div className="md:col-span-2"><FloorMap tables={board.tables} state={tableState} /></div>}
           {section("New orders", orders.length, "No new orders.", orders.map((o) => (
-            <NewOrder key={o.id} order={o} payFirst={board.payFirst} now={board.now} busy={busy}
+            <NewOrder key={o.id} order={o} payFirst={false} now={board.now} busy={busy}
               onDecide={(accept, reason, method) => act(() => supabase!.rpc("decide_guest_order", { target: o.id, accept, reason, pay_method: method }))} />
           )))}
           {section("Table calls", calls.length, "No one is calling.", calls.map((c) => (
@@ -363,19 +364,7 @@ export default function WaiterBoard() {
                 onClick={() => act(() => supabase!.from("orders").update({ prep_status: "served" }).eq("business_id", business!).eq("id", s.id))}>Served</button>
             </article>
           )))}
-          {section("Not paid yet", unpaid.length, "Every table has paid.", unpaid.map((s) => (
-            <article key={s.id} className="card space-y-2 p-3">
-              <div className="flex items-baseline justify-between"><h3 className="text-xl font-bold">Table {s.table_no}</h3><span className="text-muted">#{s.order_no}</span></div>
-              <Lines lines={s.lines} />
-              <p className="font-semibold">{money(s.total)} · paid by:</p>
-              <div className="flex gap-2">
-                {METHODS.map(([method, label]) => (
-                  <button key={method} type="button" className="btn min-h-12 flex-1" disabled={busy}
-                    onClick={() => act(() => supabase!.rpc("take_payment", { target: business, sale: s.id, pay_method: method }))}>{label}</button>
-                ))}
-              </div>
-            </article>
-          )))}
+          {business && <TablePayments business={business} />}
         </main>
       )}
     </div>
