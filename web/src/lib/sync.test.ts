@@ -59,7 +59,7 @@ const fake = vi.hoisted(() => {
 });
 vi.mock("./db", () => ({ db: fake.db }));
 
-import { push, retryFailedRecords, type FailedRecordStore } from "./sync";
+import { addPictures, push, retryFailedRecords, type FailedRecordStore } from "./sync";
 import type { FailedOutboxRow, OutboxRow, Product, StockMovement, Order, StockItem } from "./types";
 
 const product = (id: string): Product => ({
@@ -578,6 +578,40 @@ describe("uploading order changes", () => {
     const { client, calls } = recording();
     await push(client, "business-1");
     expect(calls).toEqual([{ prep_status: "ready" }, { only: ["new", "preparing"] }]);
+  });
+});
+
+describe("downloading pictures", () => {
+  const rows = [{ id: "a", updated_at: "1" }, { id: "b", updated_at: "2" }, { id: "c", updated_at: "3" }];
+  function recording() {
+    const asked: string[][] = [];
+    const client = {
+      from: () => {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          in: async (_: string, ids: string[]) => {
+            asked.push(ids);
+            return { data: ids.map((id) => ({ id, image: `picture-${id}` })), error: null };
+          },
+        };
+        return query;
+      },
+    } as unknown as SupabaseClient;
+    return { client, asked };
+  }
+
+  it("asks only for rows that changed or are not on the device", async () => {
+    const { client, asked } = recording();
+    const result = await addPictures(client, "products", "business-1", rows, { a: "1", b: "old", c: "3" }, new Set(["c"]));
+    expect(asked).toEqual([["b", "c"]]);
+    expect(result.rows.map((r) => (r as { image?: string }).image)).toEqual([undefined, "picture-b", "picture-c"]);
+  });
+
+  it("asks for nothing when no row changed", async () => {
+    const { client, asked } = recording();
+    await addPictures(client, "products", "business-1", rows, { a: "1", b: "2", c: "3" }, new Set());
+    expect(asked).toEqual([]);
   });
 });
 

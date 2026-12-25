@@ -175,16 +175,16 @@ export async function push(client: SupabaseClient, business: string) {
   }
 }
 
-async function fetchAll(client: SupabaseClient, table: string, business: string, since?: string, order: string[] = ["id"]) {
+async function fetchAll(client: SupabaseClient, table: string, business: string, since?: string, order: string[] = ["id"], columns = "*") {
   const rows: Record<string, unknown>[] = [];
   for (let from = 0; ; from += PAGE) {
-    let query = client.from(table).select("*").eq("business_id", business);
+    let query = client.from(table).select(columns).eq("business_id", business);
     for (const column of order) query = query.order(column);
     query = query.range(from, from + PAGE - 1);
     if (since) query = query.gt("synced_at", since);
     const { data, error } = await query;
     if (error) throw new Error(error.message);
-    rows.push(...data);
+    rows.push(...(data as unknown as Record<string, unknown>[]));
     if (data.length < PAGE) return rows;
   }
 }
@@ -222,14 +222,55 @@ export function pullOrders(client: SupabaseClient, business: string): Promise<vo
   });
 }
 
+/** Every column but the picture. A new column in rows.ts must be listed here too, or it is not downloaded. */
+const PRODUCT_COLUMNS = "id, name, category, price, options, recipe, available, prepared, popular, sort, area, updated_at";
+const STOCK_COLUMNS = "id, name, unit, reorder_level, pack_name, pack_size, cost, expiry_date, updated_at";
+
+type Row = Record<string, unknown>;
+
+/**
+ * Pictures are most of the menu's size, so one is downloaded only when its row changed since this
+ * device last saw it (`seen` holds each row's updated_at then), or the device no longer has the row.
+ * Rows that changed come back with `image` added; the others keep the picture already here.
+ */
+export async function addPictures(
+  client: SupabaseClient,
+  table: "products" | "stock_items",
+  business: string,
+  rows: Row[],
+  seen: Record<string, unknown>,
+  missing: Set<string>,
+): Promise<{ rows: Row[]; changed: Set<string> }> {
+  const ids = rows.map((r) => r.id as string).filter((id, i) => seen[id] !== rows[i].updated_at || missing.has(id));
+  const pictures = new Map<string, unknown>();
+  for (let from = 0; from < ids.length; from += 100) {
+    const { data, error } = await client.from(table).select("id, image").eq("business_id", business).in("id", ids.slice(from, from + 100));
+    if (error) throw new Error(error.message);
+    for (const r of data) pictures.set(r.id as string, r.image);
+  }
+  return { rows: rows.map((r) => (pictures.has(r.id as string) ? { ...r, image: pictures.get(r.id as string) } : r)), changed: new Set(ids) };
+}
+
+async function fetchWithPictures(client: SupabaseClient, table: "products" | "stock_items", business: string, columns: string) {
+  const rows = await fetchAll(client, table, business, undefined, ["id"], columns);
+  const key = `pictures:${table}`;
+  const seen: Record<string, unknown> = JSON.parse(String((await db.meta.get(key))?.value ?? "{}"));
+  const ids = rows.map((r) => r.id as string);
+  const held = await (table === "products" ? db.products : db.stock).bulkGet(ids);
+  // An item deleted on this device is not coming back, so its absence is no reason to download it.
+  const deleted = table === "stock_items" ? deletedStockIds(await db.meta.toArray()) : new Set<string>();
+  const missing = new Set(ids.filter((id, i) => !held[i] && !deleted.has(id)));
+  return { key, seen, ...(await addPictures(client, table, business, rows, seen, missing)) };
+}
+
 async function pull(client: SupabaseClient, business: string) {
   // Orders first: screens are waiting for them, and the rest can be large.
   await pullOrders(client, business);
   const cursor = (await db.meta.get("pulledAt"))?.value;
   const since = sinceTime(cursor);
   const [stock, products, movements, levels] = await Promise.all([
-    fetchAll(client, "stock_items", business),
-    fetchAll(client, "products", business),
+    fetchWithPictures(client, "stock_items", business, STOCK_COLUMNS),
+    fetchWithPictures(client, "products", business, PRODUCT_COLUMNS),
     fetchAll(client, "stock_movements", business, since),
     // stock_levels has no id or synced_at column; fetch the full table each sync.
     fetchAll(client, "stock_levels", business, undefined, ["stock_id", "location"]),
@@ -242,11 +283,18 @@ async function pull(client: SupabaseClient, business: string) {
       rows.filter((r) => !pending.has(`${table}:${r.id}`));
     // The server does not hold photos or pack sizes yet, so keep what this device has.
     const deleted = deletedStockIds(await db.meta.toArray());
-    const incoming = hideDeletedStock(fresh("stock", stock.map(rowToStock)), deleted);
+    const incoming = hideDeletedStock(fresh("stock", stock.rows.map(rowToStock)), deleted);
     const held = await db.stock.bulkGet(incoming.map((s) => s.id));
     await db.stock.bulkPut(incoming.map((s, i) => ({ ...held[i], ...s })));
     await db.stock_levels.bulkPut(fresh("stockLevels", levels.map(rowToStockLevel)));
-    await db.products.bulkPut(fresh("products", products.map(rowToProduct)));
+    const menu = fresh("products", products.rows.map(rowToProduct));
+    const had = await db.products.bulkGet(menu.map((p) => p.id));
+    await db.products.bulkPut(menu.map((p, i) => (!products.changed.has(p.id) && had[i]?.image ? { ...p, image: had[i].image } : p)));
+    // Noted only for rows that were saved: one still waiting to upload is looked at again.
+    for (const [{ key, seen, rows }, table] of [[stock, "stock"], [products, "products"]] as const) {
+      const now = rows.map((r) => [r.id as string, pending.has(`${table}:${r.id}`) ? seen[r.id as string] : r.updated_at]);
+      await db.meta.put({ key, value: JSON.stringify(Object.fromEntries(now)) });
+    }
     await db.movements.bulkPut(hideDeletedMovements(fresh("movements", movements.map(rowToMovement)), deleted));
     await db.meta.put({ key: "pulledAt", value: newest(cursor, movements) });
   });
