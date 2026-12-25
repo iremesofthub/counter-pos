@@ -1,22 +1,20 @@
 "use client";
 
-import { ArrowLeft, BellRing, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Banknote, BellRing, Check, ChefHat, Map as MapIcon, MessageCircle, ReceiptText, Users, Volume2, VolumeX, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FloorMap, type TableState } from "@/components/FloorMap";
+import { ProfileMenu } from "@/components/ProfileMenu";
 import { TablePayments } from "@/components/TablePayments";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAccount, useCurrent } from "@/components/useMe";
-import { signOut } from "@/lib/account";
 import { money } from "@/lib/calc";
 import { chime, ring } from "@/lib/chime";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { FloorTable } from "@/lib/floor";
 import { canOpen } from "@/lib/roles";
-import { lock } from "@/lib/staff";
 import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
-import type { CartLine, PaymentMethod } from "@/lib/types";
+import type { CartLine } from "@/lib/types";
 import { usePoll } from "@/lib/usePoll";
 import { useBusinessRealtime } from "@/lib/realtime";
 import { ThreadCard } from "./ThreadCard";
@@ -24,27 +22,28 @@ import { threads, type Message } from "./threads";
 
 type GuestOrder = { id: string; table_name: string; lines: CartLine[]; total: number; note: string; created_at: string };
 type Call = { id: string; table_name: string; kind: "waiter" | "water" | "bill" | "help"; status: "new" | "accepted"; accepted_by: string | null; created_at: string };
-type Sale = { id: string; order_no: number; table_no: string | null; lines: CartLine[]; total: number; status: "open" | "paid"; prep_status: string };
-type Board = { orders: GuestOrder[]; calls: Call[]; sales: Sale[]; payFirst: boolean; now: number; tables: FloorTable[]; messages: Message[] };
+type Sale = { id: string; order_no: number; table_no: string | null; lines: CartLine[]; total: number; status: "open" | "paid"; prep_status: string; cashier: string };
+type Board = { orders: GuestOrder[]; calls: Call[]; sales: Sale[]; payFirst: boolean; now: number; tables: FloorTable[]; messages: Message[]; accepted: { order_id: string; decided_by: string }[] };
 
 const CALL = { waiter: "Wants a waiter", water: "Asks for water", bill: "Asks for the bill", help: "Needs help" };
-const METHODS: [PaymentMethod, string][] = [["cash", "Cash"], ["momo", "Mobile money"]];
+const PREP: Record<string, string> = { new: "Sent to the kitchen", preparing: "Being prepared", ready: "Ready", served: "Served" };
 
 async function load(business: string): Promise<Board> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const db = supabase!;
   const recent = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-  const [orders, calls, sales, settings, tables, messages] = await Promise.all([
+  const [orders, calls, sales, settings, tables, messages, accepted] = await Promise.all([
     db.from("guest_orders").select("id, table_name, lines, total, note, created_at").eq("business_id", business).eq("status", "new").gt("created_at", since).order("created_at"),
     db.from("table_calls").select("id, table_name, kind, status, accepted_by, created_at").eq("business_id", business).neq("status", "done").gt("created_at", since).order("created_at"),
-    db.from("orders").select("id, order_no, table_no, lines, total, status, prep_status").eq("business_id", business).eq("type", "dine-in").neq("status", "void").gt("created_at", since).order("created_at"),
+    db.from("orders").select("id, order_no, table_no, lines, total, status, prep_status, cashier").eq("business_id", business).eq("type", "dine-in").neq("status", "void").gt("created_at", since).order("created_at"),
     db.from("menu_settings").select("pay_first").eq("business_id", business).maybeSingle(),
     db.from("dining_tables").select("id, name, area, pos_x, pos_y").eq("business_id", business).order("name"),
     db.from("table_messages").select("id, chat, table_id, from_staff, sender, body, created_at").eq("business_id", business).gt("created_at", recent).order("created_at"),
+    db.from("guest_orders").select("order_id, decided_by").eq("business_id", business).eq("status", "accepted").gt("created_at", since),
   ]);
-  const error = orders.error ?? calls.error ?? sales.error ?? settings.error ?? tables.error ?? messages.error;
+  const error = orders.error ?? calls.error ?? sales.error ?? settings.error ?? tables.error ?? messages.error ?? accepted.error;
   if (error) throw new Error(error.message);
-  return { orders: orders.data!, calls: calls.data!, sales: sales.data!, payFirst: settings.data?.pay_first ?? false, now: Date.now(), tables: tables.data!,
+  return { orders: orders.data!, calls: calls.data!, sales: sales.data!, payFirst: settings.data?.pay_first ?? false, now: Date.now(), tables: tables.data!, accepted: accepted.data!,
     messages: messages.data!.map((m) => ({ ...m, table: tables.data!.find((t) => t.id === m.table_id)?.name ?? "?" })) };
 }
 
@@ -63,10 +62,68 @@ function Lines({ lines }: { lines: CartLine[] }) {
   );
 }
 
-function NewOrder({ order, payFirst, now, busy, onDecide }: {
-  order: GuestOrder; payFirst: boolean; now: number; busy: boolean;
-  onDecide: (accept: boolean, reason: string, method: PaymentMethod | null) => void;
+function Paid({ sale }: { sale: Sale }) {
+  const paid = sale.status === "paid";
+  return <span className={`rounded-md bg-tint px-2 py-0.5 text-sm font-semibold ${paid ? "text-ok" : "text-warn"}`}>{paid ? "Paid" : "Not paid"}</span>;
+}
+
+/** One table's sale: what was ordered, where it is and whether it is paid. */
+function SaleCard({ sale, tone = "", children }: { sale: Sale; tone?: string; children?: React.ReactNode }) {
+  return (
+    <article className={`card space-y-2 p-3 ${tone}`}>
+      <div className="flex items-center gap-2">
+        <h3 className="text-xl font-bold">Table {sale.table_no}</h3>
+        <span className="text-muted">#{sale.order_no}</span>
+        <span className="ml-auto"><Paid sale={sale} /></span>
+      </div>
+      <Lines lines={sale.lines} />
+      <p className="text-sm text-muted">{PREP[sale.prep_status]} · {money(sale.total)}</p>
+      {children}
+    </article>
+  );
+}
+
+type Serving = { table: string; sales: Sale[]; mine: boolean; by: string };
+
+/** Tables with an order still to be served or paid, and who accepted it. */
+function ServingList({ rows, payFirst }: { rows: Serving[]; payFirst: boolean }) {
+  const [onlyMine, setOnlyMine] = useState(false);
+  const shown = rows.filter((r) => !onlyMine || r.mine);
+  return (
+    <div className="card divide-y divide-line">
+      <div className="flex gap-2 p-2">
+        {([[false, "All tables"], [true, "My tables"]] as const).map(([mine, label]) => (
+          <button key={label} type="button" aria-pressed={onlyMine === mine} className={`btn min-h-10 ${onlyMine === mine ? "btn-primary" : ""}`} onClick={() => setOnlyMine(mine)}>{label}</button>
+        ))}
+      </div>
+      {shown.length === 0 && <p className="p-3 text-muted">You have no tables right now.</p>}
+      <ul className="divide-y divide-line">
+        {shown.map((r) => (
+          <li key={r.table} className="flex flex-wrap items-center gap-x-3 gap-y-1 p-3">
+            <span className="min-w-24 text-lg font-bold">Table {r.table}</span>
+            <span className={r.mine ? "font-semibold text-link" : "text-muted"}>{r.mine ? "You are serving" : r.by}</span>
+            <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {r.sales.map((s) => (
+                <span key={s.id} className="flex items-center gap-1.5 text-sm text-muted">#{s.order_no} {payFirst && s.status === "open" && s.prep_status === "served" ? "Waiting for payment" : PREP[s.prep_status]}<Paid sale={s} /></span>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The server names the stock item that ran out; say what the waiter can do about it. */
+const explain = (message: string) =>
+  message.startsWith("Not enough stock") ? `${message} Ask a manager to add it to the Shop stock, or reject the order.` : message;
+
+function NewOrder({ order, now, busy, onDecide }: {
+  order: GuestOrder; now: number; busy: boolean;
+  onDecide: (accept: boolean, reason: string) => Promise<string>;
 }) {
+  const [failed, setFailed] = useState("");
+  const decide = async (accept: boolean, why: string) => setFailed(await onDecide(accept, why));
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   return (
@@ -78,8 +135,9 @@ function NewOrder({ order, payFirst, now, busy, onDecide }: {
       <Lines lines={order.lines} />
       {order.note && <p className="font-medium text-warn">Note: {order.note}</p>}
       <p className="font-semibold">{money(order.total)}</p>
+      {failed && <p role="alert" className="font-medium text-bad">{explain(failed)}</p>}
       {rejecting ? (
-        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); onDecide(false, reason, null); }}>
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); decide(false, reason); }}>
           <input className="field text-base" autoFocus required maxLength={120} placeholder="Why? The customer sees this" aria-label="Reason for rejecting" value={reason} onChange={(e) => setReason(e.target.value)} />
           <div className="flex gap-2">
             <button className="btn min-h-12 flex-1 text-bad" disabled={busy}>Reject order</button>
@@ -88,11 +146,8 @@ function NewOrder({ order, payFirst, now, busy, onDecide }: {
         </form>
       ) : (
         <>
-          {payFirst && <p className="text-sm text-muted">Take {money(order.total)} first, then tap how it was paid:</p>}
           <div className="flex flex-wrap gap-2">
-            {payFirst
-              ? METHODS.map(([method, label]) => <button key={method} type="button" className="btn btn-primary min-h-12 flex-1" disabled={busy} onClick={() => onDecide(true, "", method)}>{label}</button>)
-              : <button type="button" className="btn btn-primary min-h-12 flex-1" disabled={busy} onClick={() => onDecide(true, "", null)}>Accept</button>}
+            <button type="button" className="btn btn-primary min-h-12 flex-1" disabled={busy} onClick={() => decide(true, "")}>Accept</button>
             <button type="button" className="btn min-h-12" disabled={busy} onClick={() => setRejecting(true)}>Reject</button>
           </div>
         </>
@@ -130,6 +185,7 @@ export default function WaiterBoard() {
   useBusinessRealtime(business ?? null, true, refresh);
 
   const ready = board?.sales.filter((s) => s.prep_status === "ready") ?? [];
+  const cooking = board?.sales.filter((s) => s.prep_status === "new" || s.prep_status === "preparing") ?? [];
   const unpaid = board?.sales.filter((s) => s.status === "open") ?? [];
   const calls = board?.calls ?? [];
   /** Mirror of `calls` so the realtime handler always has fresh data without re-subscribing. */
@@ -138,12 +194,20 @@ export default function WaiterBoard() {
   const orders = board?.orders ?? [];
   const chats = threads(board?.messages ?? []);
 
+  const mineIds = new Set(board?.accepted.filter((a) => a.decided_by === me?.userId).map((a) => a.order_id));
+  const active = board?.sales.filter((s) => s.table_no && (s.status === "open" || s.prep_status !== "served")) ?? [];
+  const serving: Serving[] = [...new Set(active.map((s) => s.table_no!))].map((table) => {
+    const sales = active.filter((s) => s.table_no === table);
+    return { table, sales, mine: sales.some((s) => mineIds.has(s.id)), by: sales.at(-1)!.cashier };
+  });
+
   // The most urgent thing at each table, for the floor map.
   const tableState = (t: FloorTable): TableState | undefined => {
     if (calls.some((c) => c.table_name === t.name && c.status === "new")) return { label: "Calling", tone: "border-bad" };
     if (chats.some((c) => c.table === t.name && c.waiting)) return { label: "Message", tone: "border-accent" };
     if (orders.some((o) => o.table_name === t.name)) return { label: "New order", tone: "border-accent" };
     if (ready.some((s) => s.table_no === t.name)) return { label: "Ready", tone: "border-ok" };
+    if (cooking.some((s) => s.table_no === t.name)) return { label: "Cooking", tone: "border-line" };
     if (unpaid.some((s) => s.table_no === t.name)) return { label: "To pay", tone: "border-warn" };
   };
 
@@ -257,10 +321,11 @@ export default function WaiterBoard() {
     }
   }
 
-  async function act(request: () => PromiseLike<{ error: { message: string } | null }>) {
+  /** `quiet` leaves the message to the card that asked, next to its buttons. */
+  async function act(request: () => PromiseLike<{ error: { message: string } | null }>, quiet = false) {
     setBusy(true);
     const { error } = await request();
-    setError(error?.message ?? "");
+    setError(quiet ? "" : error?.message ?? "");
     await refresh();
     setBusy(false);
     // Brings the new sale and its stock to this device's till and kitchen screens.
@@ -268,8 +333,16 @@ export default function WaiterBoard() {
     return { error };
   }
 
+  const slug = (title: string) => title.toLowerCase().replaceAll(" ", "-");
+  // Map, calls and messages first: they are what a waiter reaches for. The map has no count.
+  const jumps: [string, number | null, LucideIcon][] = [
+    ...(board?.tables.length ? [["Map", null, MapIcon] as [string, null, LucideIcon]] : []),
+    ["Tables served", serving.length, Users], ["Table calls", calls.length, BellRing], ["Messages", chats.length, MessageCircle], ["New orders", orders.length, ReceiptText],
+    ["Ready to serve", ready.length, Check], ["In the kitchen", cooking.length, ChefHat], ["Not paid yet", unpaid.length, Banknote],
+  ];
+
   const section = (title: string, count: number, empty: string, children: React.ReactNode) => (
-    <section className="space-y-2" aria-label={title}>
+    <section id={slug(title)} className="scroll-mt-40 space-y-2" aria-label={title}>
       <h2 className="flex items-center gap-2 text-base font-semibold">{title}<span className="rounded-md bg-tint px-2 text-sm">{count}</span></h2>
       {count === 0 ? <p className="card p-3 text-muted">{empty}</p> : children}
     </section>
@@ -281,15 +354,23 @@ export default function WaiterBoard() {
         {me && canOpen(me.role, "/pos") && <Link href="/pos" className="btn min-h-11" aria-label="Back to point of sale"><ArrowLeft size={18} /></Link>}
         <span className="grid size-10 place-items-center rounded-lg bg-accent/10 text-link"><BellRing size={20} /></span>
         <h1 className="text-xl font-semibold">Waiter</h1>
-        <div className="ml-auto flex items-center gap-2">
-          <button type="button" className="btn min-h-11" onClick={toggleSound} aria-pressed={sound}>
-            {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}{sound ? "Sound on" : "Sound off"}
-          </button>
-          <ThemeToggle />
-          {(me?.unlockers.length ?? 0) > 1
-            ? <button type="button" className="btn min-h-11" onClick={() => lock()}>Switch user</button>
-            : me?.role === "waiter" && <button type="button" className="btn min-h-11" onClick={signOut}>Sign out</button>}
+        <div className="ml-auto">
+          <ProfileMenu>
+            <button type="button" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-medium hover:bg-tint" onClick={toggleSound} aria-pressed={sound}>
+              {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}{sound ? "Sound on" : "Sound off"}
+            </button>
+          </ProfileMenu>
         </div>
+        {board && (
+          <nav aria-label="Jump to" className="flex w-full gap-2 overflow-x-auto [scrollbar-width:none]">
+            {jumps.map(([title, count, Icon]) => (
+              <a key={title} href={`#${slug(title)}`} className={`btn min-h-11 shrink-0 rounded-full ${count ? "border-accent! font-semibold" : ""}`}>
+                <Icon size={16} />{title}
+                {count !== null && <span className={`rounded-full px-2 text-sm ${count ? "bg-accent text-accent-contrast" : "bg-tint text-muted"}`}>{count}</span>}
+              </a>
+            ))}
+          </nav>
+        )}
       </header>
 
       {/*
@@ -334,10 +415,13 @@ export default function WaiterBoard() {
 
       {board && (
         <main className="mx-auto grid max-w-6xl items-start gap-4 p-3 md:grid-cols-2">
-          {board.tables.length > 0 && <div className="md:col-span-2"><FloorMap tables={board.tables} state={tableState} /></div>}
+          {board.tables.length > 0 && <div id="map" className="scroll-mt-40 md:col-span-2 [&>div]:mx-auto"><FloorMap tables={board.tables} state={tableState} /></div>}
+          <div className="md:col-span-2">
+            {section("Tables served", serving.length, "No table has an order right now.", <ServingList rows={serving} payFirst={board.payFirst} />)}
+          </div>
           {section("New orders", orders.length, "No new orders.", orders.map((o) => (
-            <NewOrder key={o.id} order={o} payFirst={false} now={board.now} busy={busy}
-              onDecide={(accept, reason, method) => act(() => supabase!.rpc("decide_guest_order", { target: o.id, accept, reason, pay_method: method }))} />
+            <NewOrder key={o.id} order={o} now={board.now} busy={busy}
+              onDecide={async (accept, reason) => (await act(() => supabase!.rpc("decide_guest_order", { target: o.id, accept, reason }), true)).error?.message ?? ""} />
           )))}
           {section("Table calls", calls.length, "No one is calling.", calls.map((c) => (
             <article key={c.id} className="card flex items-center gap-3 p-3">
@@ -357,14 +441,13 @@ export default function WaiterBoard() {
             <ThreadCard key={c.chat} thread={c} busy={busy} onReply={(body) => act(() => supabase!.rpc("reply_message", { chat_id: c.chat, body }))} />
           )))}
           {section("Ready to serve", ready.length, "Nothing is waiting to be served.", ready.map((s) => (
-            <article key={s.id} className="card space-y-2 border-2! border-ok! p-3">
-              <div className="flex items-baseline justify-between"><h3 className="text-xl font-bold">Table {s.table_no}</h3><span className="text-muted">#{s.order_no}</span></div>
-              <Lines lines={s.lines} />
+            <SaleCard key={s.id} sale={s} tone="border-2! border-ok!">
               <button type="button" className="btn btn-primary min-h-12 w-full" disabled={busy}
                 onClick={() => act(() => supabase!.from("orders").update({ prep_status: "served" }).eq("business_id", business!).eq("id", s.id))}>Served</button>
-            </article>
+            </SaleCard>
           )))}
-          {business && <TablePayments business={business} />}
+          {section("In the kitchen", cooking.length, "Nothing is being prepared.", cooking.map((s) => <SaleCard key={s.id} sale={s} />))}
+          {business && <div id="not-paid-yet" className="scroll-mt-40"><TablePayments business={business} /></div>}
         </main>
       )}
     </div>

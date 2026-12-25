@@ -105,10 +105,14 @@ function TableMenu({ code }: { code: string }) {
     );
   }
 
-  const products = menu.products;
-  // The menu may have changed since something was put in the cart.
-  const cart = saved.cart.filter((l) => products.some((p) => p.id === l.productId));
-  const gone = cart.find((l) => !products.find((p) => p.id === l.productId)!.available);
+  // Customers only see what can be ordered.
+  const products = menu.products.filter((p) => p.available);
+  // The menu may have changed since something was put in the cart: an item or a chosen option can run out.
+  const cart = saved.cart.filter((l) => {
+    const p = products.find((x) => x.id === l.productId);
+    return !!p && (l.selected ?? []).every((s) => p.options.some((g) => g.name === s.group && g.choices.some((c) => c.name === s.name)));
+  });
+  const removed = saved.cart.filter((l) => !cart.includes(l));
   const count = cart.reduce((n, l) => n + l.qty, 0);
   const categories = ["All", ...(products.some((p) => p.popular) ? ["Popular"] : []), ...new Set(products.map((p) => p.category))];
   const picked = categories.includes(category) ? category : "All";
@@ -144,7 +148,9 @@ function TableMenu({ code }: { code: string }) {
       await loadStatus();
       setSheet("orders");
     } catch (e) {
-      setNotice((e as Error).message);
+      const { message } = e as Error;
+      // The server names the stock item, which means nothing to a customer.
+      setNotice(message.startsWith("Not enough stock") ? "Sorry, we do not have enough left for this order. Lower the quantity or choose something else." : message);
       if (e instanceof Refused) await loadMenu();
     }
     setBusy(false);
@@ -243,15 +249,14 @@ function TableMenu({ code }: { code: string }) {
             <ul className="space-y-2">
               {shown.filter((p) => p.category === group).map((p) => (
                 <li key={p.id}>
-                  <button type="button" disabled={!p.available} onClick={() => choose(p)} className="card flex w-full items-center gap-3 p-2 text-left">
+                  <button type="button" onClick={() => choose(p)} className="card flex w-full items-center gap-3 p-2 text-left">
                     <ProductImage src={p.image ?? undefined} size={88} className="size-22 shrink-0" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-base font-semibold">{p.name}</span>
                       <span className="block text-muted">{money(p.price)}</span>
-                      {!p.available && <span className="text-bad">Sold out</span>}
-                      {p.available && p.options.length > 0 && <span className="text-xs text-muted">Choose options</span>}
+                      {p.options.length > 0 && <span className="text-xs text-muted">Choose options</span>}
                     </span>
-                    {p.available && <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-contrast"><Plus size={18} /></span>}
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-contrast"><Plus size={18} /></span>
                   </button>
                 </li>
               ))}
@@ -279,6 +284,7 @@ function TableMenu({ code }: { code: string }) {
 
       {sheet === "cart" && (
         <Sheet title="Your order" onClose={() => setSheet("")}>
+          {removed.length > 0 && <p role="alert" className="mb-2 text-warn">No longer available: {removed.map((l) => l.name).join(", ")}.</p>}
           {cart.length === 0 ? <p className="text-muted">Nothing here yet.</p> : (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
               <ul className="space-y-2">
@@ -301,9 +307,8 @@ function TableMenu({ code }: { code: string }) {
               </label>
               <p className="flex justify-between text-base font-semibold"><span>Total</span><span>{money(cartTotal(cart))}</span></p>
               <p className="text-muted">{menu.payFirst ? "Please pay at the counter or to the waiter. Your order is prepared after payment." : "Pay after your meal, at the counter or to the waiter."}</p>
-              {gone && <p role="alert" className="text-bad">{gone.name} is sold out. Remove it to order.</p>}
               {notice && <p role="alert" className="text-bad">{notice}</p>}
-              <button className="btn btn-primary min-h-12 w-full text-base" disabled={busy || !!gone}>{busy ? "Sending…" : "Send order"}</button>
+              <button className="btn btn-primary min-h-12 w-full text-base" disabled={busy}>{busy ? "Sending…" : "Send order"}</button>
             </form>
           )}
         </Sheet>
