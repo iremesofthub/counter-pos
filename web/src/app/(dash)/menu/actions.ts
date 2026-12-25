@@ -19,3 +19,13 @@ export function setAvailable(id: string, available: boolean) {
     await queue(id);
   });
 }
+
+/** Which products are made to order: their sales go to the kitchen screen. */
+export function setPrepared(ids: string[], prepared: boolean) {
+  return db.transaction("rw", [db.products, db.outbox], async () => {
+    for (const id of ids) {
+      await db.products.update(id, { prepared });
+      await queue(id);
+    }
+  });
+}

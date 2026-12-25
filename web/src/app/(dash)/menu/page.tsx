@@ -1,17 +1,19 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { BookOpen, CircleCheck, CircleOff, Pencil, Plus, Tags } from "lucide-react";
+import { BookOpen, ChefHat, CircleCheck, CircleOff, Pencil, Plus, Tags } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { ProductImage } from "@/components/ProductImage";
 import { SearchField, StatCard, StatRow, Tabs } from "@/components/ui";
 import { ViewToggle, useView } from "@/components/ViewToggle";
 import { money } from "@/lib/calc";
+import { useConfig } from "@/lib/config";
 import { db } from "@/lib/db";
+import { DEFAULT_CONFIG, has } from "@/lib/features";
 import type { Product } from "@/lib/types";
 import { categoriesOf, sortProducts } from "../../pos/menu";
-import { setAvailable } from "./actions";
+import { setAvailable, setPrepared } from "./actions";
 import { optionSummary } from "./logic";
 import { ProductForm } from "./ProductForm";
 
@@ -23,6 +25,7 @@ export default function MenuPage() {
   const [search, setSearch] = useState("");
   const [view, setView] = useView("menu");
   const list = view === "list";
+  const kitchen = has(useConfig() ?? DEFAULT_CONFIG, "kitchen");
   const data = useLiveQuery(async () => ({ products: await db.products.toArray(), stock: await db.stock.toArray() }));
 
   const products = sortProducts(data?.products ?? []);
@@ -30,6 +33,8 @@ export default function MenuPage() {
   const stockName = new Map(data?.stock.map((s) => [s.id, s]));
   const soldOut = products.filter((p) => !p.available).length;
   const shown = products.filter((p) => (tab === ALL || p.category === tab) && p.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const category = tab === ALL ? [] : products.filter((p) => p.category === tab);
+  const allToKitchen = category.every((p) => p.prepared);
 
   return (
     <>
@@ -52,6 +57,14 @@ export default function MenuPage() {
           </div>
         </div>
 
+        {kitchen && category.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button className="btn" onClick={() => setPrepared(category.map((p) => p.id), !allToKitchen)}>
+              <ChefHat size={14} />{allToKitchen ? `Take all ${tab} off the kitchen screen` : `Send all ${tab} to the kitchen screen`}
+            </button>
+          </div>
+        )}
+
         <div className={`mt-3 grid ${list ? "grid-cols-1 gap-2" : "grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3"}`}>
           {shown.map((p) => {
             const options = optionSummary(p);
@@ -68,6 +81,13 @@ export default function MenuPage() {
                   <span className="text-[13px] font-semibold text-link">{money(p.price)}</span>
                   <span className={`text-xs font-medium ${p.available ? "text-ok" : "text-bad"}`}>{p.available ? "Available" : "Sold out"}</span>
                 </div>
+                {kitchen && (
+                  <label className={`flex items-center gap-2 text-xs ${list ? "w-36" : "mt-2"}`}>
+                    <input type="checkbox" checked={p.prepared} aria-label={`Send to kitchen screen: ${p.name}`}
+                      onChange={(e) => setPrepared([p.id], e.target.checked)} />
+                    Send to kitchen
+                  </label>
+                )}
                 <div className={`flex gap-2 ${list ? "w-48" : "mt-2"}`}>
                   <button className="btn flex-1 whitespace-nowrap" aria-label={`${p.available ? "Mark sold out" : "Mark available"}: ${p.name}`}
                     onClick={() => setAvailable(p.id, !p.available)}>{p.available ? "Mark sold out" : "Mark available"}</button>
