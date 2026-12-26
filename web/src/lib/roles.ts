@@ -9,7 +9,7 @@ const STAFF_SCREENS = new Set(["/pos", "/kitchen", "/reception", "/pickup", "/wa
 export function canOpen(role: Role, path: string): boolean {
   if (role === "owner") return !STAFF_SCREENS.has(path);
   if (role === "manager") return path !== "/superadmin" && !STAFF_SCREENS.has(path);
-  if (role === "cashier") return ["/", "/pos", "/pickup", "/reception", "/account", "/account/edit"].includes(path);
+  if (role === "cashier") return ["/", "/pos", "/pickup", "/reception", "/settings/tables", "/account", "/account/edit"].includes(path);
   if (role === "waiter") return ["/waiter", "/pos", "/account", "/account/edit"].includes(path);
   return path === "/kitchen" || path === "/account" || path === "/account/edit";
 }

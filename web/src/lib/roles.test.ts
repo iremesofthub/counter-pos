@@ -18,7 +18,7 @@ describe("roles", () => {
     const staffScreens = ["/pos", "/reception", "/pickup", "/waiter", "/kitchen"];
     expect(owner).toEqual(screens.filter((path) => !staffScreens.includes(path)));
     expect(manager).toEqual(screens.filter((path) => path !== "/superadmin" && !staffScreens.includes(path)));
-    expect(cashier).toEqual(["/", "/pos", "/reception", "/pickup", "/account", "/account/edit"]);
+    expect(cashier).toEqual(["/", "/pos", "/reception", "/pickup", "/account", "/account/edit", "/settings/tables"]);
     expect(waiter).toEqual(["/pos", "/waiter", "/account", "/account/edit"]);
     expect(kitchen).toEqual(["/kitchen", "/account", "/account/edit"]);
   });

@@ -9,7 +9,7 @@ import { supabase } from "@/lib/supabase";
 const ROLE_HINT: Record<Role, string> = {
   owner: "Everything.",
   manager: "Stock, menu, reports and staff. No till.",
-  cashier: "Point of sale, reception and kitchen screens.",
+  cashier: "Point of sale, reception and table setup.",
   waiter: "Waiter screen and point of sale.",
   kitchen: "Kitchen screen only.",
 };
