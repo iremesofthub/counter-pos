@@ -6,7 +6,7 @@ function order(over: Partial<Order>): Order {
   return {
     id: "o1", receiptNo: "AB12-000001", orderNo: 1, type: "counter",
     lines: [{ productId: "cappuccino", name: "Cappuccino", unitPrice: 2500, qty: 2, choices: [] }],
-    total: 5000, tax: 0, method: "cash", tendered: 5000, cashier: "Aline Uwase",
+    total: 5000, method: "cash", tendered: 5000, cashier: "Aline Uwase",
     status: "paid", prepStatus: "served", createdAt: 1_000, printCount: 0,
     ...over,
   };

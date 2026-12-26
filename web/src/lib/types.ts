@@ -103,7 +103,6 @@ export type Order = {
   lines: CartLine[];
   /** What the customer pays, after the discount. */
   total: number;
-  tax: number;
   discount?: number;
   note?: string;
   /** Name the customer gave at payment; absent falls back to the cashier. */

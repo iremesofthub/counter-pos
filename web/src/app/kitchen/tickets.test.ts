@@ -3,7 +3,7 @@ import type { Order, Product } from "@/lib/types";
 import { filterTickets, inStates, NO_FILTER, preparedLines, waitLevel } from "./tickets";
 
 const order = (over: Partial<Order>): Order => ({
-  id: "a", receiptNo: "T-000001", orderNo: 1, type: "counter", lines: [], total: 0, tax: 0,
+  id: "a", receiptNo: "T-000001", orderNo: 1, type: "counter", lines: [], total: 0,
   method: "cash", tendered: 0, cashier: "c", status: "paid", prepStatus: "new", createdAt: 0, printCount: 0,
   ...over,
 });

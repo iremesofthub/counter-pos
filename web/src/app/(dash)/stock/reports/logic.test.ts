@@ -79,7 +79,7 @@ describe("profitReport", () => {
   const order = (id: string, status: Order["status"], when: number): Order => ({
     id, receiptNo: id, orderNo: 1, type: "counter",
     lines: [{ productId: "latte", name: "Latte", unitPrice: 2500, qty: 2, choices: [] }],
-    total: 5000, tax: 763, method: "cash", tendered: 5000, cashier: "C",
+    total: 5000, method: "cash", tendered: 5000, cashier: "C",
     status, prepStatus: "served", createdAt: when, printCount: 0,
   });
 
@@ -148,7 +148,7 @@ describe("salesProfitReport", () => {
     const discount = extra.discount ?? 0;
     const total = subtotal - discount;
     return {
-      id, receiptNo: id, orderNo: 1, type: "counter", lines, total, tax: 0, ...(discount && { discount }),
+      id, receiptNo: id, orderNo: 1, type: "counter", lines, total, ...(discount && { discount }),
       method: "cash", tendered: total, cashier: "C", status: "paid", prepStatus: "served",
       createdAt: when, printCount: 0, ...extra,
     };
@@ -163,12 +163,11 @@ describe("salesProfitReport", () => {
     expect(report.totals).toMatchObject({ revenue: 4500, cost: 1332, grossProfit: 3168, excludedRevenue: 0 });
   });
 
-  it("uses the full paid total after discounts and ignores any saved tax", () => {
+  it("uses the full paid total after discounts", () => {
     const report = salesProfitReport([
-      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 11800)], { tax: 1800 }),
+      makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 11800)]),
     ], products, stock, day);
     expect(report.totals.revenue).toBe(11800);
-    expect(report.totals).not.toHaveProperty("taxExcluded");
     expect(report.totals.grossProfit).toBe(11800 - 516);
     expect(report.rows[0].priceEach).toBe(11800);
   });
@@ -311,7 +310,7 @@ describe("menuSalesReport", () => {
     const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
     const discount = extra.discount ?? 0;
     return {
-      id, receiptNo: id, orderNo: 1, type: "counter", lines, total: subtotal - discount, tax: 0,
+      id, receiptNo: id, orderNo: 1, type: "counter", lines, total: subtotal - discount,
       ...(discount && { discount }), method: "cash", tendered: subtotal - discount, cashier: "C",
       status: "paid", prepStatus: "served", createdAt: when, printCount: 0, ...extra,
     };

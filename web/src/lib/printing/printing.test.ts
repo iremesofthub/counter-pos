@@ -10,7 +10,7 @@ import { sendNetwork } from "./transports";
 const ORDER: Order = {
   id: "x", receiptNo: "A1-000001", orderNo: 7, type: "dine-in", table: "5",
   lines: [{ productId: "p", name: "Café & <Crème> with a very long name that will not fit", unitPrice: 1500, qty: 2, choices: ["Whole", "Extra shot"] }],
-  total: 3000, tax: 458, method: "cash", tendered: 5000, cashier: "Aline", status: "paid", prepStatus: "served",
+  total: 3000, method: "cash", tendered: 5000, cashier: "Aline", status: "paid", prepStatus: "served",
   createdAt: Date.UTC(2026, 11, 20, 10, 0), printCount: 0,
 };
 const OPTS = { columns: 42, cut: true, drawer: true };
