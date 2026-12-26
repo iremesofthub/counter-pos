@@ -30,9 +30,7 @@ export function InviteDialog({ business, roles, onCreated, onClose }: {
   async function create() {
     setBusy(true);
     setError("");
-    // The database has two create_invite functions; naming every argument picks one.
-    const { data, error } = await supabase!.rpc("create_invite",
-      { target: business, invite_role: role, invite_email_param: null, invite_password: null });
+    const { data, error } = await supabase!.rpc("create_invite", { target: business, invite_role: role });
     setBusy(false);
     if (error) return setError(error.message);
     setLink(`${location.origin}/#join=${data}`);
