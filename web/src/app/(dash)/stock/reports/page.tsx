@@ -1,7 +1,7 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { CircleAlert, Download, ShoppingBag, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
+import { CircleAlert, Coffee, Download, Package, ShoppingBag, Sigma, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { DateField } from "@/components/Field";
@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { money } from "@/lib/calc";
 import { db } from "@/lib/db";
 import {
-  costedOnly, dayKey, menuSalesReport, monthKey, previous, profitChange, profitHint, rangeFor, salesProfitCsv, salesProfitReport,
+  costedOnly, dayKey, fromStock, menuSalesReport, monthKey, previous, profitChange, profitHint, rangeFor, reportCsv, salesProfitReport,
   takenText, weekStart, type PeriodKind,
 } from "./logic";
 
@@ -42,6 +42,27 @@ function KpiCard({ label, value, hint, icon: Icon, tone = "brand", title, trend 
   );
 }
 
+/** A table card's heading: icon, what it holds, and the figure it adds up to. */
+function SectionHead({ icon: Icon, tone = "brand", title, hint, total, children }: {
+  icon: LucideIcon; tone?: keyof typeof KPI_TONES; title: string; hint: string; total?: string; children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3">
+      <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${KPI_TONES[tone]}`}><Icon size={16} /></span>
+      <div className="min-w-0 flex-1">
+        <h2 className="text-[15px] font-semibold leading-tight">{title}</h2>
+        <p className="text-xs text-muted">{hint}</p>
+      </div>
+      {children}
+      {total && <span className="text-[15px] font-semibold tabular-nums">{total}</span>}
+    </div>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <div className="px-4 py-8 text-center text-muted">{children}</div>;
+}
+
 function download(name: string, csv: string) {
   // The BOM makes Excel read the file as UTF-8.
   const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
@@ -54,7 +75,7 @@ export default function StockReportsPage() {
   const [day, setDay] = useState("");
   const [week, setWeek] = useState("");
   const [month, setMonth] = useState("");
-  const [hideUncosted, setHideUncosted] = useState(true);
+  const [hideUncosted, setHideUncosted] = useState(false);
 
   const today = useSyncExternalStore(noChanges, () => dayKey(Date.now()), () => "");
   const thisWeek = useSyncExternalStore(noChanges, () => dayKey(weekStart(Date.now())), () => "");
@@ -81,24 +102,33 @@ export default function StockReportsPage() {
     : kind === "week" ? `Week of ${new Date(period.from).toLocaleDateString("en-GB", { dateStyle: "medium" })}`
     : new Date(period.from).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 
-  const report = data && salesProfitReport(data.orders, data.products, data.stock, period);
-  const prevReport = data && salesProfitReport(data.orders, data.products, data.stock, prev);
-  const menuSales = data && menuSalesReport(data.orders, period);
+  const isStock = fromStock(data?.products ?? []);
+  const report = data && salesProfitReport(data.orders, data.products, data.stock, period, isStock);
+  const prevReport = data && salesProfitReport(data.orders, data.products, data.stock, prev, isStock);
+  const menuOnly = data && menuSalesReport(data.orders, period, (line) => !isStock(line));
   // The filter only changes the sales and profit table and its export; the cards keep all the money taken.
   const shown = report && hideUncosted ? costedOnly(report) : report;
   const hidden = (report?.rows.length ?? 0) - (shown?.rows.length ?? 0);
-  const hasRows = (shown?.rows.length ?? 0) > 0;
+  const hasRows = (report?.rows.length ?? 0) > 0 || (menuOnly?.rows.length ?? 0) > 0;
   const totals = report?.totals;
   const profitKnown = (report?.costedSold ?? 0) > 0;
   const profitValue = !report || report.totals.sold === 0 ? "—" : profitKnown ? money(report.totals.grossProfit) : "Not known yet";
   const missingItems = report?.missingCostItems ?? [];
-  const bestNames = report?.bestSellers ?? [];
-  const bestQty = report?.bestQty ?? 0;
+  // Every item sold, from stock or not.
+  const sales = [
+    ...(report?.rows ?? []).map((r) => ({ name: r.name, sold: r.sold })),
+    ...(menuOnly?.rows ?? []).map((r) => ({ name: r.options ? `${r.name} (${r.options})` : r.name, sold: r.sold })),
+  ];
+  const bestQty = Math.max(0, ...sales.map((r) => r.sold));
+  const bestNames = bestQty > 0 ? sales.filter((r) => r.sold === bestQty).map((r) => r.name).sort((a, b) => a.localeCompare(b)) : [];
+  const stockMoney = totals?.revenue ?? 0;
+  const menuMoney = menuOnly?.totals.total ?? 0;
+  const stockShare = stockMoney + menuMoney > 0 ? (stockMoney / (stockMoney + menuMoney)) * 100 : 0;
   const comparison = report && prevReport ? profitChange(report, prevReport) : "";
 
   const exportCsv = () => {
-    if (!shown || !data || !hasRows) return;
-    download(`stock-sales-and-profit-${kind}-${value}.csv`, salesProfitCsv(shown, data.stock));
+    if (!shown || !menuOnly || !data || !hasRows) return;
+    download(`stock-report-${kind}-${value}.csv`, reportCsv(shown, menuOnly, data.stock));
   };
 
   return (
@@ -126,145 +156,90 @@ export default function StockReportsPage() {
       {periodLabel && <p className="text-xs text-muted">{periodLabel} · on this device, device-local dates</p>}
 
       <div className="mt-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <KpiCard label="Money from sales" value={money(totals?.revenue ?? 0)} icon={ShoppingBag} tone="ok" hint="After discounts" />
-        <KpiCard label="Profit so far" value={profitValue} icon={TrendingUp}
+        <KpiCard label="Money from sales" value={money(stockMoney + menuMoney)} icon={ShoppingBag} tone="ok"
+          hint={`Stock ${money(stockMoney)} · menu only ${money(menuMoney)}`} />
+        <KpiCard label="Profit from stock" value={profitValue} icon={TrendingUp}
           tone={profitKnown ? ((totals?.grossProfit ?? 0) >= 0 ? "ok" : "bad") : "warn"}
           hint={report ? profitHint(report) : ""} trend={comparison} />
         <KpiCard label="Best seller"
           value={bestNames.length ? `${bestNames[0]}${bestNames.length > 1 ? ` +${bestNames.length - 1}` : ""}` : "No sales yet"}
           title={bestNames.join(", ")} icon={Trophy} tone={bestNames.length ? "ok" : "brand"}
-          hint={bestNames.length ? `${bestQty} of ${totals?.sold ?? 0} items sold` : "No sales in this period"} />
+          hint={bestNames.length ? `${bestQty} of ${(totals?.sold ?? 0) + (menuOnly?.totals.sold ?? 0)} items sold` : "No sales in this period"} />
         <KpiCard label="Needs your action"
           value={missingItems.length ? `${missingItems.length} item${missingItems.length === 1 ? "" : "s"}` : "All good"}
           icon={CircleAlert} tone={missingItems.length ? "warn" : "ok"}
-          hint={missingItems.length ? "Missing costs — profit is incomplete" : "Every menu item has a cost"} />
+          hint={missingItems.length ? "Missing costs — profit is incomplete" : "Every stock item sold has a cost"} />
       </div>
 
       {missingItems.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-warn/30 bg-warn/5 px-3 py-2 text-xs">
+        <div className="card mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-2.5 text-xs">
           <span className="mr-1 inline-flex items-center gap-1.5 font-medium text-warn">
-            <CircleAlert size={14} />Missing costs — add them to complete profit:
+            <CircleAlert size={14} />Add a cost price to see profit:
           </span>
           {missingItems.map((item) => (
-            <Link key={item.productId} className="rounded-md bg-warn/10 px-2 py-0.5 font-medium text-link hover:underline" href={`/menu#${item.productId}`}>
+            <Link key={item.productId} className="rounded-md border border-line px-2 py-0.5 font-medium text-link hover:bg-tint" href={`/menu#${item.productId}`}>
               {item.name}
             </Link>
           ))}
         </div>
       )}
 
-      <div className="card mt-3 overflow-x-auto">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
-          <span className="text-[15px] font-semibold">Menu items sold</span>
-          <span className="text-xs text-muted">paid orders only · price is the average charged after discounts</span>
-        </div>
-        {!menuSales || menuSales.rows.length === 0 ? (
-          <div className="p-8 text-center text-muted">No menu items sold in this period.</div>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Menu Item</th>
-                <th className="text-right">Price (RWF)</th>
-                <th className="text-right">How Many Sold?</th>
-                <th className="text-right">Total Money</th>
-              </tr>
-            </thead>
-            <tbody>
-              {menuSales.rows.map((row) => (
-                <tr key={`${row.productId}|${row.options ?? ""}`} className="hover:bg-tint">
-                  <td>
-                    <div className="font-medium">{row.name}</div>
-                    {row.options && <div className="text-xs text-muted">{row.options}</div>}
-                  </td>
-                  <td className="whitespace-nowrap text-right tabular-nums">{money(row.price)}</td>
-                  <td className="whitespace-nowrap text-right tabular-nums">{row.sold.toLocaleString("en-US")}</td>
-                  <td className="whitespace-nowrap text-right font-semibold tabular-nums">{money(row.total)}</td>
-                </tr>
-              ))}
-              <tr className="border-t border-line font-semibold">
-                <td colSpan={2}>Total</td>
-                <td className="whitespace-nowrap text-right tabular-nums">{menuSales.totals.sold.toLocaleString("en-US")}</td>
-                <td className="whitespace-nowrap text-right tabular-nums">{money(menuSales.totals.total)}</td>
-              </tr>
-            </tbody>
-          </table>
-        )}
-        <p className="border-t border-line px-4 py-2 text-xs text-muted">
-          Every paid menu sale is counted here, including items sold without a stock recipe. Open and voided orders are left out.
-        </p>
-      </div>
-
-      <div className="card mt-3 overflow-x-auto">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
-          <span className="text-[15px] font-semibold">Sales and profit</span>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <label className="flex items-center gap-1.5 text-[13px]">
-              <input type="checkbox" checked={hideUncosted} onChange={(e) => setHideUncosted(e.target.checked)} />
-              Hide items without a cost price
-            </label>
-            <span className="text-xs text-muted">paid orders only · cost snapshot from each sale</span>
-          </div>
-        </div>
+      <section className="card mt-3 overflow-hidden">
+        <SectionHead icon={Package} title="Stock products" hint="Sales, cost and profit of what comes from stock"
+          total={money(stockMoney)}>
+          <label className="flex items-center gap-1.5 text-[13px]">
+            <input type="checkbox" checked={hideUncosted} onChange={(e) => setHideUncosted(e.target.checked)} />
+            Hide items without a cost price
+          </label>
+        </SectionHead>
         {!shown || shown.rows.length === 0 ? (
-          <div className="p-8 text-center text-muted">
-            {hidden > 0 ? "Every item sold in this period is missing a cost price." : "No paid sales in this period."}
-          </div>
+          <Empty>{hidden > 0 ? "Every item sold in this period is missing a cost price." : "Nothing from stock was sold in this period."}</Empty>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Menu item</th>
-                <th>Takes from stock</th>
-                <th className="text-right">Sold</th>
-                <th className="text-right">Cost each</th>
-                <th className="text-right">Price each</th>
-                <th className="text-right">Revenue</th>
-                <th className="text-right">Cost</th>
-                <th className="text-right">Profit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.rows.map((row) => (
-                <tr key={row.productId} className="hover:bg-tint">
-                  <td className="font-medium">{row.name}</td>
-                  <td className="text-muted">{takenText(row.taken, data?.stock ?? [])}</td>
-                  <td className="whitespace-nowrap text-right tabular-nums">{row.sold.toLocaleString("en-US")}</td>
-                  {row.costSet ? (
-                    <td className="whitespace-nowrap text-right tabular-nums">{money(row.costEach ?? 0)}</td>
-                  ) : (
-                    <td className="whitespace-nowrap text-right text-warn">Cost not set</td>
-                  )}
-                  <td className="whitespace-nowrap text-right tabular-nums">{money(row.priceEach)}</td>
-                  <td className="whitespace-nowrap text-right tabular-nums">{money(row.revenue)}</td>
-                  {row.costSet ? (
-                    <>
-                      <td className="whitespace-nowrap text-right tabular-nums">{money(row.cost ?? 0)}</td>
-                      <td className={`whitespace-nowrap text-right font-semibold tabular-nums ${(row.grossProfit ?? 0) >= 0 ? "text-ok" : "text-bad"}`}>
-                        {money(row.grossProfit ?? 0)}
-                      </td>
-                    </>
-                  ) : (
-                    <>
-                      <td className="whitespace-nowrap text-right text-warn">Cost not set</td>
-                      <td className="whitespace-nowrap text-right text-warn">Cost not set</td>
-                    </>
-                  )}
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead className="bg-tint">
+                <tr>
+                  <th>Menu item</th>
+                  <th className="text-right">Sold</th>
+                  <th className="text-right">Average price</th>
+                  <th className="text-right">Cost each</th>
+                  <th className="text-right">Sales</th>
+                  <th className="text-right">Cost</th>
+                  <th className="text-right">Profit</th>
                 </tr>
-              ))}
-              <tr className="border-t border-line font-semibold">
-                <td colSpan={2}>Total</td>
-                <td className="whitespace-nowrap text-right tabular-nums">{shown.totals.sold.toLocaleString("en-US")}</td>
-                <td className="text-right text-muted">—</td>
-                <td className="text-right text-muted">—</td>
-                <td className="whitespace-nowrap text-right tabular-nums">{money(shown.totals.revenue)}</td>
-                <td className="whitespace-nowrap text-right tabular-nums">{money(shown.totals.cost)}</td>
-                <td className={`whitespace-nowrap text-right tabular-nums ${shown.totals.grossProfit >= 0 ? "text-ok" : "text-bad"}`}>
-                  {money(shown.totals.grossProfit)}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {shown.rows.map((row) => (
+                  <tr key={row.productId} className="hover:bg-tint">
+                    <td>
+                      <div className="font-medium">{row.name}</div>
+                      {row.taken.length > 0 && <div className="text-xs text-muted">Took {takenText(row.taken, data?.stock ?? [])}</div>}
+                    </td>
+                    <td className="whitespace-nowrap text-right tabular-nums">{row.sold.toLocaleString("en-US")}</td>
+                    <td className="whitespace-nowrap text-right tabular-nums">{money(row.priceEach)}</td>
+                    <td className="whitespace-nowrap text-right tabular-nums">
+                      {row.costSet ? money(row.costEach ?? 0) : <span className="rounded-md bg-warn/10 px-2 py-0.5 text-xs font-medium text-warn">Cost not set</span>}
+                    </td>
+                    <td className="whitespace-nowrap text-right tabular-nums">{money(row.revenue)}</td>
+                    <td className="whitespace-nowrap text-right tabular-nums">{row.costSet ? money(row.cost ?? 0) : "—"}</td>
+                    <td className={`whitespace-nowrap text-right font-semibold tabular-nums ${!row.costSet ? "text-muted" : (row.grossProfit ?? 0) >= 0 ? "text-ok" : "text-bad"}`}>
+                      {row.costSet ? money(row.grossProfit ?? 0) : "—"}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="border-t border-line bg-tint font-semibold">
+                  <td>Total</td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{shown.totals.sold.toLocaleString("en-US")}</td>
+                  <td /><td />
+                  <td className="whitespace-nowrap text-right tabular-nums">{money(shown.totals.revenue)}</td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{profitKnown ? money(shown.totals.cost) : "—"}</td>
+                  <td className={`whitespace-nowrap text-right tabular-nums ${!profitKnown ? "text-muted" : shown.totals.grossProfit >= 0 ? "text-ok" : "text-bad"}`}>
+                    {profitKnown ? money(shown.totals.grossProfit) : "Not known yet"}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         )}
         {hidden > 0 && (
           <p className="border-t border-line px-4 py-2 text-xs text-warn">
@@ -272,10 +247,75 @@ export default function StockReportsPage() {
           </p>
         )}
         <p className="border-t border-line px-4 py-2 text-xs text-muted">
-          Paid orders only; open and voided orders are left out. Revenue is what customers paid after discounts.
-          Cost is the recipe cost recorded when each sale was made; an item with any sale lacking a cost shows
-          Cost not set and is left out of total Cost and Profit.
+          Paid orders only, after discounts. A sale with no saved cost is left out of the Cost and Profit totals.
         </p>
+      </section>
+
+      <div className="mt-3 grid items-start gap-3 lg:grid-cols-3">
+        <section className="card overflow-hidden lg:col-span-2">
+          <SectionHead icon={Coffee} tone="ok" title="Menu only" hint="Food, coffee and others: money earned, no stock cost"
+            total={money(menuMoney)} />
+          {!menuOnly || menuOnly.rows.length === 0 ? (
+            <Empty>Nothing was sold from the menu only in this period.</Empty>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="table">
+                <thead className="bg-tint">
+                  <tr>
+                    <th>Menu item</th>
+                    <th className="text-right">Sold</th>
+                    <th className="text-right">Average price</th>
+                    <th className="text-right">Money</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {menuOnly.rows.map((row) => (
+                    <tr key={`${row.productId}|${row.options ?? ""}`} className="hover:bg-tint">
+                      <td>
+                        <div className="font-medium">{row.name}</div>
+                        {row.options && <div className="text-xs text-muted">{row.options}</div>}
+                      </td>
+                      <td className="whitespace-nowrap text-right tabular-nums">{row.sold.toLocaleString("en-US")}</td>
+                      <td className="whitespace-nowrap text-right tabular-nums">{money(row.price)}</td>
+                      <td className="whitespace-nowrap text-right font-semibold tabular-nums">{money(row.total)}</td>
+                    </tr>
+                  ))}
+                  <tr className="border-t border-line bg-tint font-semibold">
+                    <td>Total</td>
+                    <td className="whitespace-nowrap text-right tabular-nums">{menuOnly.totals.sold.toLocaleString("en-US")}</td>
+                    <td />
+                    <td className="whitespace-nowrap text-right tabular-nums">{money(menuOnly.totals.total)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section className="card overflow-hidden">
+          <SectionHead icon={Sigma} title="Conclusion" hint="Both tables together" />
+          <div className="px-4 py-4">
+            <div className="text-xs text-muted">Total money from sales</div>
+            <div className="text-2xl font-semibold tabular-nums">{money(stockMoney + menuMoney)}</div>
+            <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-tint" aria-hidden>
+              <div className="bg-accent" style={{ width: `${stockShare}%` }} />
+              <div className="bg-ok" style={{ width: `${stockMoney + menuMoney > 0 ? 100 - stockShare : 0}%` }} />
+            </div>
+            <dl className="mt-3 space-y-2 text-[13px]">
+              <div className="flex items-center gap-2">
+                <span className="size-2 rounded-full bg-accent" aria-hidden />
+                <dt>Stock products</dt><dd className="ml-auto tabular-nums">{money(stockMoney)}</dd>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="size-2 rounded-full bg-ok" aria-hidden />
+                <dt>Menu only</dt><dd className="ml-auto tabular-nums">{money(menuMoney)}</dd>
+              </div>
+              <div className="flex items-center gap-2 border-t border-line pt-2 font-semibold">
+                <dt>Profit from stock</dt><dd className="ml-auto tabular-nums">{profitValue}</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
       </div>
     </>
   );

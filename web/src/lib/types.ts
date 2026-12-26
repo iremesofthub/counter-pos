@@ -42,6 +42,8 @@ export type Product = {
 
 export type StockItem = {
   id: string; name: string; unit: string; reorderLevel: number;
+  /** What it is filed under: Liquor, Beer, Supplies and so on. */
+  category?: string;
   /** Photo; a placeholder shows when it is missing. */
   image?: string;
   /** How it is bought, e.g. a "Box" of 12. */
@@ -54,7 +56,7 @@ export type StockItem = {
 };
 
 /** Why stock was lost, so the loss report can separate the causes. */
-export type WastageTag = "expired" | "damaged" | "spilled" | "other";
+export type WastageTag = "expired" | "damaged" | "spilled" | "complimentary" | "other";
 
 /** Append-only ledger: the quantity on hand is the sum of the rows. */
 export type StockMovement = {
@@ -72,6 +74,42 @@ export type StockMovement = {
   tag?: WastageTag;
   /** Who made this change, for the activity log. */
   by?: string;
+};
+
+/** One drink on a closed day. Quantities are in the item's unit (shots, glasses or pieces). */
+export type CloseDrink = {
+  stockId: string; name: string; unit: string; category?: string; packName?: string; packSize?: number;
+  opening: number; added: number; sold: number; waste: number; expected: number;
+  /** Absent when this drink was not counted. */
+  counted?: number;
+  /** Stock the count cannot explain; negative when more was found than expected. */
+  missing: number;
+  sales: number;
+  /** Cost of one unit at closing; absent when not entered. */
+  cost?: number;
+};
+
+/** `method` is absent on an expense paid from the drawer. */
+export type Expense = { note: string; amount: number; method?: "momo" | "card" };
+
+/** A closed day, written once. `data` holds the figures as they were at closing. */
+export type DayClose = {
+  id: string;
+  closedAt: number;
+  data: {
+    since: number;
+    by: string;
+    /** The first close only sets the starting stock, so nothing counts as missing. */
+    first: boolean;
+    drinks: CloseDrink[];
+    /** Sales that take nothing from stock: food, coffee, fresh juice. Only the money earned. */
+    kitchen: { name: string; sold: number; total: number }[];
+    payments: Record<PaymentMethod, number>;
+    float: number;
+    cashCounted: number;
+    expenses: Expense[];
+    orderIds: string[];
+  };
 };
 
 export type CartLine = {
@@ -122,7 +160,7 @@ export type Order = {
 
 /** What this device did to an order, so only that is uploaded and another device's progress is not overwritten. */
 export type OrderChange = "new" | "prepStatus" | "printCount" | "status";
-export type OutboxRow = { id: string; table: "orders" | "movements" | "stock" | "stockLevels" | "products"; recordId: string; at: number; change?: OrderChange };
+export type OutboxRow = { id: string; table: "orders" | "movements" | "stock" | "stockLevels" | "products" | "dayCloses"; recordId: string; at: number; change?: OrderChange };
 /** A record that failed permanently; kept for retry and display on Account page. */
 export type FailedOutboxRow = { id: string; table: OutboxRow["table"]; recordId: string; at: number; error: string; attempts: number; lastAttempt: number; change?: OrderChange };
 export type Meta = { key: string; value: string | number };

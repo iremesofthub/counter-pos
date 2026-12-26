@@ -3,7 +3,7 @@ import type { Order, StockMovement, WastageTag } from "@/lib/types";
 export type ChangeKind = "purchase" | "wastage" | "count";
 
 /** The causes a wastage movement can carry; the report separates them by this. */
-export const WASTAGE_TAGS: WastageTag[] = ["expired", "damaged", "spilled", "other"];
+export const WASTAGE_TAGS: WastageTag[] = ["expired", "damaged", "spilled", "complimentary", "other"];
 
 /** The cause of a loss. Wastage movements must carry one. */
 export function wastageTag(raw: string | null | undefined): WastageTag {
@@ -11,6 +11,10 @@ export function wastageTag(raw: string | null | undefined): WastageTag {
   if (!tag) throw new Error("Choose why the stock was lost.");
   return tag;
 }
+
+/** The categories offered before a business has made its own. */
+export const STOCK_CATEGORIES = ["Liquor", "Wine", "Beer", "Soft drinks", "Packaged food", "Supplies"];
+export const NO_CATEGORY = "Other";
 
 /** A cost as typed. Blank or zero means no cost recorded, so it stays unset. */
 export function purchaseCost(raw: string | null | undefined): number | undefined {
@@ -20,6 +24,10 @@ export function purchaseCost(raw: string | null | undefined): number | undefined
   if (!Number.isFinite(n) || n < 0) throw new Error("Enter a cost of 0 or more.");
   return n > 0 ? round(n) : undefined;
 }
+
+/** What one unit costs when a whole bottle or box costs `packCost`. */
+export const unitCost = (packCost: number | undefined, packSize: number) =>
+  packCost === undefined ? undefined : round(packCost / packSize);
 
 /** True when a cost field was filled in as zero, so the form can warn without blocking Save. */
 export function isZeroCost(raw: string | null | undefined): boolean {
@@ -114,25 +122,21 @@ export function expiryLevel(expiryDate: string | undefined, now: number): "expir
 }
 
 /** What the admin reads in Reference / note. Sales and voids store the order id, so show the
- * order and receipt numbers instead; transfers show which way the stock moved. */
+ * order and receipt numbers instead. Transfers are history from when there was Kitchen stock. */
 export function movementReference(
-  m: Pick<StockMovement, "reason" | "ref" | "location" | "qty">,
+  m: Pick<StockMovement, "reason" | "ref">,
   ordersById?: ReadonlyMap<string, Pick<Order, "orderNo" | "receiptNo">>,
 ): string {
   if (m.reason === "sale" || m.reason === "void") {
     const order = ordersById?.get(m.ref);
     return order ? `Order #${order.orderNo} · ${order.receiptNo}` : "";
   }
-  if (m.reason === "transfer") {
-    const here = (m.location ?? "shop") === "shop" ? "Shop" : "Kitchen";
-    const there = here === "Shop" ? "Kitchen" : "Shop";
-    return m.qty < 0 ? `${here} → ${there}` : `${there} → ${here}`;
-  }
+  if (m.reason === "transfer") return "Moved between Shop and Kitchen";
   if (m.ref === "seed") return "";
   return m.ref;
 }
 
-export type Row = { id: string; name: string; unit: string; before: number; used: number; left: number; reorderLevel: number; state: ReturnType<typeof level>; expiry?: string; location: "shop" | "kitchen" };
+export type Row = { id: string; name: string; unit: string; before: number; used: number; left: number; reorderLevel: number; state: ReturnType<typeof level>; expiry?: string };
 export type SortKey = "name" | "unit" | "before" | "used" | "left" | "reorderLevel" | "state";
 
 const URGENCY = { out: 0, low: 1, ok: 2 };

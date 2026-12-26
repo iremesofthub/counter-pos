@@ -6,11 +6,11 @@ import { syncProfile } from "./profile";
 import { syncStaff } from "./staff";
 import { deletedStockIds, hideDeletedMovements, hideDeletedStock } from "./tombstones";
 import {
-  movementToRow, orderToRow, productToRow, rowToMovement, rowToOrder, rowToProduct, rowToStock, rowToStockLevel,
+  dayCloseToRow, rowToDayClose, movementToRow, orderToRow, productToRow, rowToMovement, rowToOrder, rowToProduct, rowToStock, rowToStockLevel,
   stockLevelToRow, stockToRow,
 } from "./rows";
 import { supabase } from "./supabase";
-import type { FailedOutboxRow, Order, OrderChange, OutboxRow, Product, StockItem, StockLevel, StockMovement } from "./types";
+import type { DayClose, FailedOutboxRow, Order, OrderChange, OutboxRow, Product, StockItem, StockLevel, StockMovement } from "./types";
 
 const PAGE = 500;
 /** Rows saved by a slow transaction can carry an earlier time, so fetch a little overlap. */
@@ -157,6 +157,17 @@ export async function push(client: SupabaseClient, business: string) {
       }
     }
 
+    const closeRows = batch.filter((r) => r.table === "dayCloses");
+    if (closeRows.length) {
+      try {
+        const closes = found(await db.day_closes.bulkGet(recordIds("dayCloses")));
+        if (closes.length) await send(client.from("day_closes").upsert(closes.map((c) => dayCloseToRow(business, c)), { ignoreDuplicates: true }));
+        await clearRows(closeRows);
+      } catch (e) {
+        await moveToFailed(closeRows, e as Error);
+      }
+    }
+
     // Orders and movements succeed or fail together, so a sale and its stock deduction stay consistent.
     const orderRows = batch.filter((r) => r.table === "orders");
     const movementRows = batch.filter((r) => r.table === "movements");
@@ -228,7 +239,7 @@ export function pullOrders(client: SupabaseClient, business: string): Promise<vo
 
 /** Every column but the picture. A new column in rows.ts must be listed here too, or it is not downloaded. */
 const PRODUCT_COLUMNS = "id, name, category, price, options, recipe, available, prepared, popular, sort, area, updated_at";
-const STOCK_COLUMNS = "id, name, unit, reorder_level, pack_name, pack_size, cost, expiry_date, updated_at";
+const STOCK_COLUMNS = "id, name, category, unit, reorder_level, pack_name, pack_size, cost, expiry_date, updated_at";
 
 type Row = Record<string, unknown>;
 
@@ -272,15 +283,18 @@ async function pull(client: SupabaseClient, business: string) {
   await pullOrders(client, business);
   const cursor = (await db.meta.get("pulledAt"))?.value;
   const since = sinceTime(cursor);
-  const [stock, products, movements, levels] = await Promise.all([
+  const [stock, products, movements, levels, closes] = await Promise.all([
     fetchWithPictures(client, "stock_items", business, STOCK_COLUMNS),
     fetchWithPictures(client, "products", business, PRODUCT_COLUMNS),
     fetchAll(client, "stock_movements", business, since),
     // stock_levels has no id or synced_at column; fetch the full table each sync.
     fetchAll(client, "stock_levels", business, undefined, ["stock_id", "location"]),
+    // One row a day, so the whole table stays small. Refused (and so empty) for kitchen and waiter accounts.
+    // A server without the table yet must not stop the rest of the sync.
+    fetchAll(client, "day_closes", business).catch(() => []),
   ]);
 
-  await db.transaction("rw", [db.stock, db.stock_levels, db.products, db.movements, db.outbox, db.failedOutbox, db.meta], async () => {
+  await db.transaction("rw", [db.stock, db.stock_levels, db.products, db.movements, db.day_closes, db.outbox, db.failedOutbox, db.meta], async () => {
     // Anything not yet uploaded must not be overwritten.
     const pending = await unsent();
     const fresh = <T extends { id: string }>(table: OutboxRow["table"], rows: T[]) =>
@@ -299,11 +313,16 @@ async function pull(client: SupabaseClient, business: string) {
       const now = rows.map((r) => [r.id as string, pending.has(`${table}:${r.id}`) ? seen[r.id as string] : r.updated_at]);
       await db.meta.put({ key, value: JSON.stringify(Object.fromEntries(now)) });
     }
+    await db.day_closes.bulkPut(fresh("dayCloses", closes.map(rowToDayClose)));
     await db.movements.bulkPut(hideDeletedMovements(fresh("movements", movements.map(rowToMovement)), deleted));
     await db.meta.put({ key: "pulledAt", value: newest(cursor, movements) });
   });
   keepPictures([...(await db.products.toArray()), ...(await db.stock.toArray())].map((r) => r.image));
 }
+
+/** The device table an outbox entry points into. */
+const localTable = (table: OutboxRow["table"]) =>
+  table === "stockLevels" ? "stock_levels" : table === "dayCloses" ? "day_closes" : table;
 
 export type FailedRecordStore = {
   list: () => Promise<FailedOutboxRow[]>;
@@ -332,6 +351,8 @@ async function uploadFailedRecord(
     await send(client.from("stock_items").upsert([stockToRow(business, record as StockItem)]));
   } else if (f.table === "stockLevels") {
     await send(client.from("stock_levels").upsert([stockLevelToRow(business, record as StockLevel)]));
+  } else if (f.table === "dayCloses") {
+    await send(client.from("day_closes").upsert([dayCloseToRow(business, record as DayClose)], { ignoreDuplicates: true }));
   } else if (f.table === "products") {
     await send(client.from("products").upsert([productToRow(business, record as Product)]));
   }
@@ -398,7 +419,7 @@ async function retryFailed(): Promise<void> {
   if (!business || !supabase) return;
   await retryFailedRecords(supabase, business, {
     list: () => db.failedOutbox.toArray(),
-    getRecord: (table, recordId) => db.table(table).get(recordId),
+    getRecord: (table, recordId) => db.table(localTable(table)).get(recordId),
     getOrderMovements: (orderId) => db.movements.where("ref").equals(orderId).toArray(),
     remove: async (id) => { await db.failedOutbox.delete(id); },
     update: async (id, changes) => { await db.failedOutbox.update(id, changes); },
@@ -471,7 +492,7 @@ export async function retryFailedRecord(id: string): Promise<void> {
   if (!f) return;
   const business = await linkedBusiness();
   if (!business || !supabase) return;
-  const record = await db.table(f.table).get(f.recordId);
+  const record = await db.table(localTable(f.table)).get(f.recordId);
   // Keep the failed entry until its record can actually be uploaded.
   if (!record) return;
   try {

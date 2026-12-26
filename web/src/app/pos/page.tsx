@@ -51,7 +51,7 @@ export default function Pos() {
   const products = data?.products ?? [];
   const stock = data?.stock ?? [];
   const movements = data?.movements ?? [];
-  const onHandByStock = onHand(movements.filter((m: { location?: string }) => (m.location ?? "shop") === "shop"));
+  const onHandByStock = onHand(movements);
 
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<Cart>(EMPTY_CART);

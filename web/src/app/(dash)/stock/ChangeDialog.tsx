@@ -5,7 +5,7 @@ import { Field, MoneyField, NumberField, SelectField, TextField } from "@/compon
 import type { StockItem, WastageTag } from "@/lib/types";
 import { recordChange } from "./actions";
 import { Dialog } from "./Dialog";
-import { WASTAGE_TAGS, packTotal, purchaseCost, type ChangeKind } from "./logic";
+import { WASTAGE_TAGS, packTotal, purchaseCost, unitCost, type ChangeKind } from "./logic";
 
 export const CHANGES: Record<ChangeKind, { button: string; title: string; field: string }> = {
   purchase: { button: "Purchase", title: "Record purchase", field: "Quantity received" },
@@ -14,11 +14,10 @@ export const CHANGES: Record<ChangeKind, { button: string; title: string; field:
 };
 
 const KIND_ICON: Record<ChangeKind, LucideIcon> = { purchase: PackagePlus, wastage: TriangleAlert, count: ClipboardList };
-const TAG_LABEL: Record<WastageTag, string> = { expired: "Expired", damaged: "Damaged", spilled: "Spilled", other: "Other" };
+const TAG_LABEL: Record<WastageTag, string> = { expired: "Expired", damaged: "Damaged", spilled: "Spilled", complimentary: "Given free", other: "Other" };
 
-/** The purchase / wastage / count form, shared by the stock list and the item page.
- * `location` is where the change happens. */
-export function ChangeDialog({ kind, item, onClose, location = "shop" }: { kind: ChangeKind; item: StockItem; onClose: () => void; location?: "shop" | "kitchen" }) {
+/** The purchase / wastage / count form, shared by the stock list and the item page. */
+export function ChangeDialog({ kind, item, onClose }: { kind: ChangeKind; item: StockItem; onClose: () => void }) {
   return (
     <Dialog title={`${CHANGES[kind].title}: ${item.name}`} onClose={onClose}
       onSave={(f) => recordChange(item.id, kind,
@@ -28,8 +27,8 @@ export function ChangeDialog({ kind, item, onClose, location = "shop" }: { kind:
         String(f.get("note")),
         {
           tag: kind === "wastage" ? (f.get("tag") as WastageTag | null) ?? undefined : undefined,
-          cost: kind === "purchase" ? purchaseCost(f.get("cost") as string | null) : undefined,
-          location,
+          cost: kind !== "purchase" ? undefined
+            : item.packSize ? unitCost(purchaseCost(f.get("packCost") as string | null), item.packSize) : purchaseCost(f.get("cost") as string | null),
         })}>
       {((kind === "purchase" || kind === "count") && item.packSize) ? (
         <>
@@ -54,8 +53,10 @@ export function ChangeDialog({ kind, item, onClose, location = "shop" }: { kind:
         </Field>
       )}
       {kind === "purchase" && (
-        <Field label="Cost per unit" optional hint="Kept as the current cost, so stock value, spend and profit stay current.">
-          <MoneyField name="cost" step="any" min="0" defaultValue={item.cost ?? ""} placeholder="Not entered" icon={Coins} />
+        <Field label={item.packSize ? `Cost of one ${item.packName || "Pack"}` : "Cost per unit"} optional
+          hint="Kept as the current cost, so stock value, spend and profit stay current.">
+          <MoneyField name={item.packSize ? "packCost" : "cost"} step="any" min="0"
+            defaultValue={item.cost === undefined ? "" : item.packSize ? Math.round(item.cost * item.packSize) : item.cost} placeholder="Not entered" icon={Coins} />
         </Field>
       )}
       <Field label="Note" optional>

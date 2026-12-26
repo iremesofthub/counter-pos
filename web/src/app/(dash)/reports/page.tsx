@@ -12,7 +12,6 @@ import { money } from "@/lib/calc";
 import { useConfig } from "@/lib/config";
 import { TYPE_LABEL } from "@/lib/features";
 import { db } from "@/lib/db";
-import { DayClose } from "./DayClose";
 import { bestSellers, dayOf, summarize, toCsv } from "./logic";
 
 function download(name: string, csv: string) {
@@ -99,8 +98,6 @@ export default function ReportsPage() {
               <div key={label} className="flex justify-between py-1"><span className="text-muted">{label}</span><span>{money(value)}</span></div>
             ))}
           </div>
-          {/* Keyed by day so a half-typed count never carries over to another date. */}
-          {day && <DayClose key={day} day={day} cashSales={summary.byMethod.cash} />}
         </div>
       </div>
 

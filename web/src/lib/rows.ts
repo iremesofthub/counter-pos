@@ -1,4 +1,4 @@
-import type { Order, Product, StockItem, StockLevel, StockMovement } from "./types";
+import type { DayClose, Order, Product, StockItem, StockLevel, StockMovement } from "./types";
 
 // Translation between the records on the device and the rows in the database.
 type Row = Record<string, unknown>;
@@ -66,7 +66,7 @@ export const rowToProduct = (r: Row): Product => ({
 });
 
 export const stockToRow = (business: string, s: StockItem): Row => ({
-  business_id: business, id: s.id, name: s.name, unit: s.unit, reorder_level: s.reorderLevel,
+  business_id: business, id: s.id, name: s.name, unit: s.unit, reorder_level: s.reorderLevel, category: s.category ?? null,
   image: s.image ?? null, pack_name: s.packName ?? null, pack_size: s.packSize ?? null,
   cost: s.cost ?? null, expiry_date: s.expiryDate ?? null,
   updated_at: new Date().toISOString(),
@@ -74,6 +74,7 @@ export const stockToRow = (business: string, s: StockItem): Row => ({
 
 export const rowToStock = (r: Row): StockItem => ({
   id: r.id as string, name: r.name as string, unit: r.unit as string, reorderLevel: Number(r.reorder_level),
+  ...(r.category != null && { category: r.category as string }),
   ...(r.image != null && { image: r.image as string }),
   ...(r.pack_name != null && { packName: r.pack_name as string }),
   ...(r.pack_size != null && { packSize: Number(r.pack_size) }),
@@ -92,4 +93,12 @@ export const rowToStockLevel = (r: Row): StockLevel => ({
   stockId: r.stock_id as string,
   location: r.location as StockLevel["location"],
   reorderLevel: Number(r.reorder_level),
+});
+
+export const dayCloseToRow = (business: string, c: DayClose): Row => ({
+  business_id: business, id: c.id, closed_at: iso(c.closedAt), data: c.data,
+});
+
+export const rowToDayClose = (r: Row): DayClose => ({
+  id: r.id as string, closedAt: Date.parse(r.closed_at as string), data: r.data as DayClose["data"],
 });

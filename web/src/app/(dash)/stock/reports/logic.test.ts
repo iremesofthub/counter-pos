@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CartLine, Order, Product, StockItem, StockMovement } from "@/lib/types";
 import {
-  activity, costedOnly, dayKey, menuSalesReport, monthKey, movementSummary, profitChange, profitHint, profitReport, rangeFor, salesProfitCsv,
+  activity, costedOnly, dayKey, fromStock, menuSalesReport, monthKey, movementSummary, profitChange, profitHint, profitReport, rangeFor, salesProfitCsv,
   salesProfitReport, spend, takenText, toCsv, wasteByTag, weekStart,
 } from "./logic";
 
@@ -212,7 +212,7 @@ describe("salesProfitReport", () => {
     const complete = salesProfitReport([
       makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 2500)]),
     ], products, stock, day);
-    expect(profitHint(complete)).toBe("After ingredient costs");
+    expect(profitHint(complete)).toBe("After stock costs");
 
     const partial = salesProfitReport([
       makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 2500), waterLine(1, 1000)]),
@@ -286,6 +286,30 @@ describe("salesProfitReport", () => {
     expect(report.rows[0]).toMatchObject({ sold: 4, cost: 700, costEach: 175, priceEach: 1000, grossProfit: 3300 });
   });
 
+  it("counts an item that takes nothing from stock as earned, with no cost warning", () => {
+    const stew = { ...products[0], id: "stew", name: "Stew", recipe: [], options: [] };
+    const report = salesProfitReport([
+      makeOrder("o1", at(2026, 12, 20, 9), [{ productId: "stew", name: "Stew", unitPrice: 7000, qty: 1, choices: [] }]),
+    ], [stew], [], day);
+    expect(report.rows[0]).toMatchObject({ costSet: true, cost: 0, grossProfit: 7000 });
+    expect(report.missingCostItems).toEqual([]);
+  });
+
+  it("keeps menu-only sales apart from stock sales, and both add up to what was paid", () => {
+    const stew = { ...products[0], id: "stew", name: "Stew", recipe: [], options: [] };
+    const all = [...products, stew];
+    const order = makeOrder("o9", at(2026, 12, 20, 9), [
+      waterLine(2, 1000, 400), { productId: "stew", name: "Stew", unitPrice: 8000, qty: 1, choices: [] },
+    ], { discount: 1000 });
+    const keep = fromStock(all);
+    const stock = salesProfitReport([order], all, [], day, keep);
+    const menu = menuSalesReport([order], day, (line) => !keep(line));
+    expect(stock.rows.map((r) => r.name)).toEqual(["Water"]);
+    expect(stock.rows[0].taken).toEqual([{ stockId: "water", qty: 2 }]);
+    expect(menu.rows.map((r) => r.name)).toEqual(["Stew"]);
+    expect(stock.totals.revenue + menu.totals.total).toBeCloseTo(9000);
+  });
+
   it("formats the recipe and exports the same columns with a Total row", () => {
     const report = salesProfitReport([
       makeOrder("o1", at(2026, 12, 20, 9), [latteLine(1, 2500), waterLine(1, 1000, 300)]),
@@ -294,9 +318,9 @@ describe("salesProfitReport", () => {
     expect(takenText(report.rows.find((r) => r.name === "Latte")!.taken, stock)).toBe("Beans 18 g, Milk 200 ml");
     expect(takenText([], stock)).toBe("—");
     expect(salesProfitCsv(report, stock).split("\r\n")).toEqual([
-      "Menu item,Takes from stock,Sold,Cost each,Price each,Revenue,Cost,Profit",
+      "Menu item,Taken from stock,Sold,Cost each,Average price,Revenue,Cost,Profit",
       'Latte,"Beans 18 g, Milk 200 ml",1,516,2500,2500,516,1984',
-      "Water,Water 1 pc,2,Cost not set,1000,2000,Cost not set,Cost not set",
+      "Water,Water 2 pc,2,Cost not set,1000,2000,Cost not set,Cost not set",
       "Total,,3,,,4500,516,1984",
     ]);
   });

@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import { PRODUCTS, STOCK, upgradeProduct } from "./seed";
-import type { FailedOutboxRow, Meta, Order, OutboxRow, Product, StockItem, StockLevel, StockMovement } from "./types";
+import type { DayClose, FailedOutboxRow, Meta, Order, OutboxRow, Product, StockItem, StockLevel, StockMovement } from "./types";
 
 // Each business on this device has its own database, so one business never sees another's data.
 // The first one keeps the original name.
@@ -17,6 +17,7 @@ export const db = new Dexie(dbName) as Dexie & {
   outbox: EntityTable<OutboxRow, "id">;
   failedOutbox: EntityTable<FailedOutboxRow, "id">;
   meta: EntityTable<Meta, "key">;
+  day_closes: EntityTable<DayClose, "id">;
 };
 
 db.version(1).stores({
@@ -65,6 +66,8 @@ db.version(11).stores({ suppliers: null, purchaseOrders: null, receipts: null })
     await tx.table(name).filter((r: { table: string }) => gone.has(r.table)).delete();
   }
 });
+// Version 12: closed days.
+db.version(12).stores({ day_closes: "id, closedAt" });
 db.on("versionchange", () => {
   db.close();
   if (typeof location !== "undefined") location.reload();

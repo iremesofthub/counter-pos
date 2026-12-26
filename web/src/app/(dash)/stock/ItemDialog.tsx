@@ -6,12 +6,11 @@ import { useState } from "react";
 import { DateField, Field, MoneyField, NumberField, SelectField, TextField } from "@/components/Field";
 import { ImageDropzone } from "@/components/ImageDropzone";
 import { db } from "@/lib/db";
-import type { Product, StockItem, StockLevel, StockMovement } from "@/lib/types";
-import { stockLevelId } from "@/lib/types";
+import type { Product, StockItem, StockMovement } from "@/lib/types";
 import { linkedProduct, priceLabels, stockMenuDraft } from "../menu/logic";
 import { saveItem } from "./actions";
 import { Dialog } from "./Dialog";
-import { amountText, isZeroCost, purchaseCost, round } from "./logic";
+import { STOCK_CATEGORIES, amountText, isZeroCost, purchaseCost, round } from "./logic";
 
 const UNITS = [["pc", "Pieces (bottles, cans, croissants)"], ["g", "Grams"], ["kg", "Kilograms"], ["ml", "Millilitres"], ["l", "Litres"]];
 
@@ -19,41 +18,35 @@ type PriceRow = { key: string; name: string; price: string };
 const newPriceRow = (name = "", price = ""): PriceRow => ({ key: crypto.randomUUID(), name, price });
 const priceOf = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 
-/** Loads the linked menu product and the quantity on hand at this location, then shows the form. */
-export function ItemDialog({ item, onClose, location = "shop" }: { item?: StockItem; onClose: () => void; location?: "shop" | "kitchen" }) {
+/** Loads the linked menu product and the quantity on hand, then shows the form. */
+export function ItemDialog({ item, onClose }: { item?: StockItem; onClose: () => void }) {
   const data = useLiveQuery(async () => {
-    const [products, movements, level] = await Promise.all([
+    const [products, movements] = await Promise.all([
       db.products.toArray(),
       item ? db.movements.where("stockId").equals(item.id).toArray() : Promise.resolve<StockMovement[]>([]),
-      item ? db.stock_levels.get(stockLevelId(item.id, location)) : Promise.resolve<StockLevel | undefined>(undefined),
     ]);
-    return { products, movements, level };
-  }, [item?.id, location]);
+    return { products, movements };
+  }, [item?.id]);
   if (!data) return null;
-  const { products, movements, level } = data;
+  const { products, movements } = data;
   const linked = item ? linkedProduct(item.id, products) : undefined;
-  const current = item
-    ? round(movements.filter((m) => (m.location ?? "shop") === location).reduce((sum, m) => sum + m.qty, 0))
-    : 0;
-  const reorderDefault = level?.reorderLevel ?? (location === "shop" ? item?.reorderLevel ?? 0 : 0);
+  const current = round(movements.reduce((sum, m) => sum + m.qty, 0));
   return (
     <ItemForm
       key={linked?.id ?? "new"}
       item={item}
-      location={location}
       onClose={onClose}
       products={products}
       linked={linked}
       openingDefault={current}
-      reorderDefault={reorderDefault}
+      reorderDefault={item?.reorderLevel ?? 0}
     />
   );
 }
 
 /** New or edited stock item: every field is visible, including packs, opening stock and the menu link. */
-function ItemForm({ item, location, onClose, products, linked, openingDefault, reorderDefault }: {
+function ItemForm({ item, onClose, products, linked, openingDefault, reorderDefault }: {
   item?: StockItem;
-  location: "shop" | "kitchen";
   onClose: () => void;
   products: Product[];
   linked?: Product;
@@ -64,9 +57,12 @@ function ItemForm({ item, location, onClose, products, linked, openingDefault, r
   const locked = Boolean(linked && !draft.editable);
   const [stockName, setStockName] = useState(item?.name ?? "");
   const [image, setImage] = useState(item?.image);
+  const [group, setGroup] = useState(item?.category ?? "");
   const [unit, setUnit] = useState(item?.unit ?? "pc");
   const [cost, setCost] = useState(item?.cost !== undefined ? String(item.cost) : "");
   const [opening, setOpening] = useState(item ? String(openingDefault) : "0");
+  // What was typed for a whole bottle; until then it is worked out from the unit cost.
+  const [packCost, setPackCost] = useState<string>();
   const [packName, setPackName] = useState(item?.packName ?? "");
   const [packSize, setPackSize] = useState(item?.packSize !== undefined ? String(item.packSize) : "");
   const [sell, setSell] = useState(Boolean(linked));
@@ -95,7 +91,7 @@ function ItemForm({ item, location, onClose, products, linked, openingDefault, r
     ? amountText(openingValue, { unit, packName: packLabel, packSize: validPackSize })
     : "";
   const openingHint = [
-    item ? "Quantity at this location. Changing it records a correction." : "Quantity this location starts with.",
+    item ? "Quantity on hand. Changing it records a correction." : "Quantity you start with.",
     openingBreakdown && `Equals ${openingBreakdown}${validPackSize ? ` (${openingValue.toLocaleString("en-US")} ${unit})` : ""}.`,
   ].filter(Boolean).join(" ");
 
@@ -130,14 +126,13 @@ function ItemForm({ item, location, onClose, products, linked, openingDefault, r
           : undefined;
         await saveItem(
           {
-            id: item?.id, name: String(f.get("name")), unit, reorderLevel: Number(f.get("reorderLevel")), image,
+            id: item?.id, name: String(f.get("name")), unit, category: group, reorderLevel: Number(f.get("reorderLevel")), image,
             packName: packName.trim() || undefined, packSize: validPackSize,
             cost: purchaseCost(cost),
             expiryDate: String(f.get("expiryDate") ?? "").trim() || undefined,
           },
           openingValue,
           menu,
-          location,
         );
       }}>
       <ImageDropzone label="Photo" optional noun="photo" target="Stock item" value={image ?? ""}
@@ -153,6 +148,10 @@ function ItemForm({ item, location, onClose, products, linked, openingDefault, r
           </SelectField>
         </Field>
       </div>
+      <Field label="Stock category" optional hint="Groups the report tables.">
+        <TextField list="stock-categories" value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Liquor" icon={Boxes} />
+        <datalist id="stock-categories">{STOCK_CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
+      </Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Opening stock" hint={openingHint}>
           <NumberField name="opening" step="any" min={item ? undefined : "0"} required value={opening} suffix={unit} icon={PackagePlus}
@@ -164,15 +163,18 @@ function ItemForm({ item, location, onClose, products, linked, openingDefault, r
         </Field>
       </div>
       <fieldset className="card space-y-2 p-3">
-        <legend className="px-1 text-[15px] font-semibold">Bought in packs (optional)</legend>
+        <legend className="px-1 text-[15px] font-semibold">Bottles and shots, or packs (optional)</legend>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Pack name">
-            <TextField name="packName" value={packName} placeholder="Box" icon={Boxes}
+          <Field label="Pack name (Bottle, Box)">
+            <TextField name="packName" value={packName} placeholder="Bottle" icon={Boxes}
               onChange={(e) => setPackName(e.target.value)} />
           </Field>
-          <Field label="Units in one pack">
+          <Field label="Shots, glasses or pieces in one">
             <NumberField name="packSize" step="any" min="0" value={packSize} placeholder="12" suffix={unit}
-              onChange={(e) => setPackSize(e.target.value)} />
+              onChange={(e) => {
+                setPackSize(e.target.value);
+                if (packCost && Number(e.target.value) > 0) setCost(String(round(Number(packCost) / Number(e.target.value))));
+              }} />
           </Field>
         </div>
         {validPackSize !== undefined ? (
@@ -186,9 +188,21 @@ function ItemForm({ item, location, onClose, products, linked, openingDefault, r
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <Field label="Cost per unit" optional hint="Used for stock value, spend and profit.">
-            <MoneyField name="cost" step="any" min="0" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Not entered" icon={Coins} />
-          </Field>
+          {validPackSize !== undefined ? (
+            <Field label={`Cost of one ${packLabel}`} optional hint={costValue !== undefined
+              ? `${costValue.toLocaleString("en-US")} RWF per ${unit}. Used for profit and loss.` : "What you pay for one. Used for profit and loss."}>
+              <MoneyField name="packCost" step="any" min="0" placeholder="Not entered" icon={Coins}
+                value={packCost ?? (cost ? String(Math.round(Number(cost) * validPackSize)) : "")}
+                onChange={(e) => {
+                  setPackCost(e.target.value);
+                  setCost(e.target.value.trim() === "" ? "" : String(round(Number(e.target.value) / validPackSize)));
+                }} />
+            </Field>
+          ) : (
+            <Field label="Cost per unit" optional hint="Used for stock value, spend and profit.">
+              <MoneyField name="cost" step="any" min="0" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Not entered" icon={Coins} />
+            </Field>
+          )}
           {warnZeroCost && (
             <p role="status" className="mt-1 flex items-start gap-1.5 text-xs font-medium leading-5 text-warn">
               <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />

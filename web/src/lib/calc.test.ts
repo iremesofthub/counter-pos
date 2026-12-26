@@ -165,3 +165,17 @@ describe("choice recipes and stock checks", () => {
     expect(cartStockCheck([lineBottle], [jameson], [bottle], onHand).ok).toBe(false);
   });
 });
+
+describe("cost of a choice with its own recipe", () => {
+  it("costs what the stock is taken by, not the base recipe", () => {
+    const products = [{
+      id: "j", recipe: [{ stockId: "jam", qty: 1 }],
+      options: [{ name: "Serve", choices: [{ name: "Bottle", price: 0, recipe: [{ stockId: "jam", qty: 25 }] }] }],
+    }] as unknown as Product[];
+    const items = [{ id: "jam", cost: 400 }] as unknown as StockItem[];
+    const bottle = { productId: "j", name: "Jameson", qty: 1, unitPrice: 80000, choices: ["Bottle"], selected: [{ group: "Serve", name: "Bottle", amount: 80000 }] };
+    const [line] = snapshotLines([bottle], products, items);
+    expect(line.ingredients).toEqual([{ stockId: "jam", qty: 25 }]);
+    expect(line.unitCost).toBe(10000);
+  });
+});

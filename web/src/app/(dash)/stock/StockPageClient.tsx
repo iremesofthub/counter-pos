@@ -1,7 +1,7 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowDownUp, ArrowDown, ArrowUp, Building, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Coins, Download, Package, PackageX, Plus, TriangleAlert } from "lucide-react";
+import { ArrowDownUp, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Coins, Download, Package, PackageX, Plus, Rows3, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ProductImage } from "@/components/ProductImage";
 import { SearchField, StatCard, StatRow } from "@/components/ui";
 import { ViewToggle, useView } from "@/components/ViewToggle";
-import { money } from "@/lib/calc";
+import { money, onHand } from "@/lib/calc";
 import { db } from "@/lib/db";
 import type { StockItem, StockMovement } from "@/lib/types";
 import { deleteItem } from "./actions";
@@ -19,16 +19,13 @@ import { ChangeDialog, CHANGES } from "./ChangeDialog";
 import { ItemDialog } from "./ItemDialog";
 import { ItemMenu } from "./ItemMenu";
 import { ProductForm } from "../menu/ProductForm";
-import { TransferDialog } from "./TransferDialog";
 import { amountText, beforeQty, daysUntil, expiryLevel, level, movementReference, qtyText, round, sortRows, stockCsv, usageCutoff, usedInWindow, type ChangeKind, type Row, type SortKey } from "./logic";
 
 const FILTERS = [["all", "All items"], ["attention", "Needs attention"], ["ok", "In stock"], ["out", "Out of stock"], ["low", "Low stock"], ["expiring", "Expiring"], ["expired", "Expired"]] as const;
 const COLUMNS: [SortKey, string][] = [["name", "Product"], ["unit", "Unit"], ["before", "Before"], ["used", "Used/Sold"], ["left", "Left"], ["reorderLevel", "Reorder point"], ["state", "Status"]];
 const PAGE = 10;
 
-type Location = "shop" | "kitchen";
-
-type Open = { type: "item"; item?: StockItem; location?: Location } | { type: "menu"; item: StockItem; location?: Location } | { type: "change"; kind: ChangeKind; item: StockItem; location?: Location } | { type: "transfer"; item: StockItem; location: Location };
+type Open = { type: "item"; item?: StockItem } | { type: "menu"; item: StockItem } | { type: "change"; kind: ChangeKind; item: StockItem };
 type StockRow = Row & { item: StockItem; image?: string };
 
 function download(name: string, csv: string) {
@@ -38,47 +35,27 @@ function download(name: string, csv: string) {
   URL.revokeObjectURL(url);
 }
 
-function locationStats(
-  location: Location,
-  items: StockItem[],
-  levels: { id: string; stockId: string; location: string; reorderLevel: number }[],
-  movements: StockMovement[],
-  now: number,
-) {
-  const levelsAt = new Map(levels.filter((l) => l.location === location).map((l) => [l.stockId, l.reorderLevel]));
-  const totals = new Map<string, number>();
-  const used = usedInWindow(
-    movements.filter((m) => (m.location ?? "shop") === location),
-    usageCutoff(now),
-  );
-  for (const m of movements) {
-    if ((m.location ?? "shop") !== location) continue;
-    totals.set(m.stockId, (totals.get(m.stockId) ?? 0) + m.qty);
-  }
-  const rows: StockRow[] = items.flatMap((item): StockRow[] => {
-    const hasLevel = levelsAt.has(item.id);
-    const hasMovement = totals.has(item.id);
-    if (!hasLevel && !hasMovement) return [];
+function stockStats(items: StockItem[], movements: StockMovement[], now: number) {
+  const used = usedInWindow(movements, usageCutoff(now));
+  const totals = onHand(movements);
+  const rows: StockRow[] = items.map((item) => {
     const left = round(totals.get(item.id) ?? 0);
     const usedQty = round(used.get(item.id) ?? 0);
-    const reorderLevel = hasLevel ? levelsAt.get(item.id)! : (location === "shop" ? item.reorderLevel : 0);
-    return [{
-      item, id: item.id, name: item.name, unit: item.unit, reorderLevel,
+    return {
+      item, id: item.id, name: item.name, unit: item.unit, reorderLevel: item.reorderLevel,
       before: beforeQty(left, usedQty), used: usedQty, left,
       image: item.image,
-      state: level(left, reorderLevel),
+      state: level(left, item.reorderLevel),
       expiry: item.expiryDate,
-      location,
-    }];
+    };
   });
   const stockValue = rows.reduce((sum, r) => sum + (r.item.cost !== undefined ? r.left * r.item.cost : 0), 0);
   const anyCost = rows.some((r) => r.item.cost !== undefined);
   return { rows, stockValue, anyCost, lowCount: rows.filter((r) => r.state === "low").length, outCount: rows.filter((r) => r.state === "out").length };
 }
 
-export function StockPageClient({ location: urlLocationProp }: { location?: string }) {
+export function StockPageClient() {
   const router = useRouter();
-  const urlLocation = (urlLocationProp as Location | null) ?? "shop";
   const [open, setOpen] = useState<Open | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [search, setSearch] = useState("");
@@ -93,19 +70,17 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
 
   const data = useLiveQuery(async () => {
     const now = Date.now();
-    const [items, levels, movements, products, orders] = await Promise.all([
+    const [items, movements, products, orders] = await Promise.all([
       db.stock.toArray(),
-      db.stock_levels.toArray(),
       db.movements.toArray(),
       db.products.toArray(),
       db.orders.toArray(),
     ]);
-    return { items, levels, movements, products, orders, now };
+    return { items, movements, products, orders, now };
   });
 
   const now = data?.now ?? 0;
   const items = data?.items ?? [];
-  const levels = data?.levels ?? [];
   const movements = data?.movements ?? [];
   const products = data?.products ?? [];
   const ordersById = new Map((data?.orders ?? []).map((o) => [o.id, o]));
@@ -118,99 +93,7 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
 
   const close = () => setOpen(null);
 
-  // ---- View 1: location picker -------------------------------------------------
-
-  if (!urlLocationProp) {
-    const shop = locationStats("shop", items, levels, movements, now);
-    const kitchen = locationStats("kitchen", items, levels, movements, now);
-
-    const openLocation = (loc: Location) => {
-      router.push(`/stock?location=${loc}`);
-      setPage(0);
-    };
-
-    return (
-      <>
-        <PageHeader title="Stock" description="Two locations — Shop and Kitchen." />
-
-        {error && <p role="alert" className="mb-3 text-bad">{error}</p>}
-
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <section className="card p-4" onClick={() => openLocation("shop")} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && openLocation("shop")} style={{ cursor: "pointer" }}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <Building size={24} className="shrink-0 text-accent" /> <span className="text-xl font-semibold">Shop</span>
-                </div>
-                <p className="text-xs text-muted">Till and counter stock</p>
-              </div>
-              <div className="text-right">
-                <div className="text-2xl font-semibold tabular-nums">{shop.rows.length}</div>
-                <div className="text-xs text-muted">items</div>
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <div className="card p-2">
-                <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Low stock</div>
-                <div className={`text-lg font-medium tabular-nums ${shop.lowCount > 0 ? "text-warn" : "text-muted"}`}>{shop.lowCount}</div>
-              </div>
-              <div className="card p-2">
-                <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Out of stock</div>
-                <div className={`text-lg font-medium tabular-nums ${shop.outCount > 0 ? "text-bad" : "text-muted"}`}>{shop.outCount}</div>
-              </div>
-            </div>
-            <div className="mt-3">
-              <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Stock value</div>
-              <div className="text-lg font-semibold tabular-nums">{shop.anyCost ? money(shop.stockValue) : "—"}</div>
-            </div>
-            <p className="mt-3 text-[13px]">{shop.rows.length ? `Open to see ${shop.rows.length} item${shop.rows.length === 1 ? "" : "s"}` : "No items yet at this location."}</p>
-          </section>
-
-          <section className="card p-4" onClick={() => openLocation("kitchen")} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && openLocation("kitchen")} style={{ cursor: "pointer" }}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <Package size={24} className="shrink-0 text-accent" /> <span className="text-xl font-semibold">Kitchen</span>
-                </div>
-                <p className="text-xs text-muted">Cooking and issued stock</p>
-              </div>
-              <div className="text-right">
-                <div className="text-2xl font-semibold tabular-nums">{kitchen.rows.length}</div>
-                <div className="text-xs text-muted">items</div>
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <div className="card p-2">
-                <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Low stock</div>
-                <div className={`text-lg font-medium tabular-nums ${kitchen.lowCount > 0 ? "text-warn" : "text-muted"}`}>{kitchen.lowCount}</div>
-              </div>
-              <div className="card p-2">
-                <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Out of stock</div>
-                <div className={`text-lg font-medium tabular-nums ${kitchen.outCount > 0 ? "text-bad" : "text-muted"}`}>{kitchen.outCount}</div>
-              </div>
-            </div>
-            <div className="mt-3">
-              <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Stock value</div>
-              <div className="text-lg font-semibold tabular-nums">{kitchen.anyCost ? money(kitchen.stockValue) : "—"}</div>
-            </div>
-            <p className="mt-3 text-[13px]">{kitchen.rows.length ? `Open to see ${kitchen.rows.length} item${kitchen.rows.length === 1 ? "" : "s"}` : "No items yet at this location."}</p>
-          </section>
-        </div>
-
-        <div className="mt-6 flex flex-wrap gap-2">
-          <button className="btn btn-primary" onClick={() => setOpen({ type: "item", location: "shop" })}><Plus size={14} />New item at Shop</button>
-          <button className="btn btn-primary" onClick={() => setOpen({ type: "item", location: "kitchen" })}><Plus size={14} />New item at Kitchen</button>
-        </div>
-
-        {open?.type === "item" && <ItemDialog item={open.item} location={open.location ?? "shop"} onClose={close} />}
-      </>
-    );
-  }
-
-  // ---- View 2: location-scoped table ------------------------------------------
-
-  const location = urlLocation;
-  const stats = locationStats(location, items, levels, movements, now);
+  const stats = stockStats(items, movements, now);
   const rows = stats.rows.map((r) => ({
     ...r,
     image: r.image ?? itemPhoto(r.item),
@@ -234,9 +117,6 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
   const visible = shown.slice(current * PAGE, (current + 1) * PAGE);
   const chosen = shown.filter((r) => picked.has(r.id));
   const allPicked = visible.length > 0 && visible.every((r) => picked.has(r.id));
-  const locationLabel = location === "shop" ? "Shop" : "Kitchen";
-  const locationIcon = location === "shop" ? <Building size={14} /> : <Package size={14} />;
-
   const pick = (ids: string[], on: boolean) => {
     const next = new Set(picked);
     for (const id of ids) {
@@ -261,41 +141,26 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
     }
   };
 
-  const history = [...movements]
-    .filter((m) => (m.location ?? "shop") === location)
-    .sort((a, b) => b.at - a.at)
-    .slice(0, 20);
-
-  const switchLocation = (next: Location) => {
-    router.push(`/stock?location=${next}`);
-    setPage(0);
-    setPicked(new Set());
-  };
-
-  const otherLocation = (loc: Location): Location => (loc === "shop" ? "kitchen" : "shop");
+  const history = [...movements].sort((a, b) => b.at - a.at).slice(0, 20);
 
   const actions = (item: StockItem) => [
-    ...(Object.keys(CHANGES) as ChangeKind[]).map((kind) => ({ label: CHANGES[kind].button, run: () => setOpen({ type: "change", kind, item, location }) })),
-    { label: `Transfer to ${otherLocation(location)}`, run: () => setOpen({ type: "transfer", item, location }) },
-    { label: "Add to menu", run: () => setOpen({ type: "menu", item, location }) },
-    { label: "Edit", run: () => setOpen({ type: "item", item, location }) },
+    ...(Object.keys(CHANGES) as ChangeKind[]).map((kind) => ({ label: CHANGES[kind].button, run: () => setOpen({ type: "change", kind, item }) })),
+    { label: "Add to menu", run: () => setOpen({ type: "menu", item }) },
+    { label: "Edit", run: () => setOpen({ type: "item", item }) },
     { label: "Delete", run: () => { void remove(item); }, danger: true },
   ];
 
   return (
     <>
-      <PageHeader title={`${locationLabel} Stock`} description={`Items at the ${locationLabel}.`}
+      <PageHeader title="Stock" description="Everything you keep, in one list."
         action={
           <div className="flex flex-wrap gap-2">
-            <button className="btn whitespace-nowrap" onClick={() => switchLocation(location === "shop" ? "kitchen" : "shop")}>
-              {locationIcon} Switch to {location === "shop" ? "Kitchen" : "Shop"}
-            </button>
-            <button className="btn" onClick={() => router.push("/stock")}><ChevronLeft size={14} /> Back</button>
             <button className="btn whitespace-nowrap" disabled={shown.length === 0}
-              onClick={() => download(`${location}-stock.csv`, stockCsv(chosen.length ? chosen : shown))}>
+              onClick={() => download("stock.csv", stockCsv(chosen.length ? chosen : shown))}>
               <Download size={14} />{chosen.length ? `Export ${chosen.length} selected` : "Export"}
             </button>
-            <button className="btn btn-primary whitespace-nowrap" onClick={() => setOpen({ type: "item", location })}><Plus size={14} />Add new item</button>
+            <Link className="btn whitespace-nowrap" href="/stock/add"><Rows3 size={14} />Add many at once</Link>
+            <button className="btn btn-primary whitespace-nowrap" onClick={() => setOpen({ type: "item" })}><Plus size={14} />Add new item</button>
           </div>
         } />
 
@@ -401,7 +266,7 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
               ))}
             </div>
           )}
-          {shown.length === 0 && <div className="p-8 text-center text-muted">{rows.length ? "No items match." : "No stock items yet at this location."}</div>}
+          {shown.length === 0 && <div className="p-8 text-center text-muted">{rows.length ? "No items match." : "No stock items yet."}</div>}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
             <span className="text-muted">Showing {shown.length ? current * PAGE + 1 : 0}-{current * PAGE + visible.length} of {shown.length}</span>
             <nav className="flex gap-1" aria-label="Pages">
@@ -440,11 +305,9 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
           )}
         </div>
 
-        {open?.type === "change" && open.item && <ChangeDialog kind={open.kind} item={open.item} location={location} onClose={close} />}
+        {open?.type === "change" && <ChangeDialog kind={open.kind} item={open.item} onClose={close} />}
 
-        {open?.type === "item" && <ItemDialog item={open.item} location={location} onClose={close} />}
-
-        {open?.type === "transfer" && <TransferDialog item={open.item} from={open.location} onClose={close} />}
+        {open?.type === "item" && <ItemDialog item={open.item} onClose={close} />}
 
         {open?.type === "menu" && (
           <ProductForm from={open.item} stock={items} categories={[...new Set(products.map((p) => p.category))]} onClose={close} />

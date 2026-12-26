@@ -120,7 +120,8 @@ export function snapshotLines(lines: CartLine[], products: Product[], items: Sto
   const stockById = new Map(items.map((i) => [i.id, i]));
   return lines.map((line) => {
     const product = productById.get(line.productId);
-    const ingredients = product?.recipe.map((ing) => ({ ...ing }));
+    // The same recipe the stock is taken by, so a Bottle costs a whole bottle, not one shot.
+    const ingredients = product && lineRecipe(line, products).map((ing) => ({ ...ing }));
     const costs = ingredients?.map((ing) => stockById.get(ing.stockId)?.cost);
     const unitCost = ingredients && ingredients.length > 0 && costs?.every(knownCost)
       ? roundCost(ingredients.reduce((sum, ing, index) => sum + ing.qty * (costs[index] as number), 0))
