@@ -59,6 +59,30 @@ function SectionHead({ icon: Icon, tone = "brand", title, hint, total, children 
   );
 }
 
+/** One series, so one color: the name under each bar says which is which. */
+function MoneyBars({ bars }: { bars: { label: string; value: number }[] }) {
+  const most = Math.max(...bars.map((b) => b.value));
+  const all = bars.reduce((sum, b) => sum + b.value, 0);
+  // There are two bars: the second takes what is left, so the two never add up to 101%.
+  const first = all > 0 ? Math.round((bars[0].value / all) * 100) : 0;
+  const percent = [first, all > 0 ? 100 - first : 0];
+  return (
+    <ul className="my-4 grid grid-cols-2" aria-label="Money from sales, stock products against menu only">
+      {bars.map((b, i) => (
+        <li key={b.label} className="group text-center" title={`${b.label}: ${money(b.value)}, ${percent[i]}% of sales`}>
+          <div className="flex h-36 flex-col items-center justify-end border-b border-line">
+            <span className="mb-1 text-xs font-semibold tabular-nums">{money(b.value)}</span>
+            {/* 80% at most, which leaves room for the figure above the tallest bar. */}
+            <span className="w-10 rounded-t bg-accent group-hover:opacity-80" style={{ height: `${most > 0 ? (b.value / most) * 80 : 0}%` }} aria-hidden />
+          </div>
+          <div className="mt-1.5 text-[13px]">{b.label}</div>
+          <div className="text-xs text-muted tabular-nums">{percent[i]}%</div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Empty({ children }: { children: React.ReactNode }) {
   return <div className="px-4 py-8 text-center text-muted">{children}</div>;
 }
@@ -123,7 +147,6 @@ export default function StockReportsPage() {
   const bestNames = bestQty > 0 ? sales.filter((r) => r.sold === bestQty).map((r) => r.name).sort((a, b) => a.localeCompare(b)) : [];
   const stockMoney = totals?.revenue ?? 0;
   const menuMoney = menuOnly?.totals.total ?? 0;
-  const stockShare = stockMoney + menuMoney > 0 ? (stockMoney / (stockMoney + menuMoney)) * 100 : 0;
   const comparison = report && prevReport ? profitChange(report, prevReport) : "";
 
   const exportCsv = () => {
@@ -297,19 +320,8 @@ export default function StockReportsPage() {
           <div className="px-4 py-4">
             <div className="text-xs text-muted">Total money from sales</div>
             <div className="text-2xl font-semibold tabular-nums">{money(stockMoney + menuMoney)}</div>
-            <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-tint" aria-hidden>
-              <div className="bg-accent" style={{ width: `${stockShare}%` }} />
-              <div className="bg-ok" style={{ width: `${stockMoney + menuMoney > 0 ? 100 - stockShare : 0}%` }} />
-            </div>
-            <dl className="mt-3 space-y-2 text-[13px]">
-              <div className="flex items-center gap-2">
-                <span className="size-2 rounded-full bg-accent" aria-hidden />
-                <dt>Stock products</dt><dd className="ml-auto tabular-nums">{money(stockMoney)}</dd>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="size-2 rounded-full bg-ok" aria-hidden />
-                <dt>Menu only</dt><dd className="ml-auto tabular-nums">{money(menuMoney)}</dd>
-              </div>
+            <MoneyBars bars={[{ label: "Stock products", value: stockMoney }, { label: "Menu only", value: menuMoney }]} />
+            <dl className="text-[13px]">
               <div className="flex items-center gap-2 border-t border-line pt-2 font-semibold">
                 <dt>Profit from stock</dt><dd className="ml-auto tabular-nums">{profitValue}</dd>
               </div>
