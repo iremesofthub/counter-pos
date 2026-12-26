@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FloorMap } from "@/components/FloorMap";
 import { PageHeader } from "@/components/PageHeader";
-import { useAccount } from "@/components/useMe";
+import { useAccount, useCurrent } from "@/components/useMe";
 import { areas, type FloorTable } from "@/lib/floor";
 import { loadSettings } from "@/lib/settings";
 import { supabase } from "@/lib/supabase";
@@ -30,6 +30,9 @@ function TableCard({ table, business, qr }: { table: Table; business: string; qr
 
 export default function Tables() {
   const business = useAccount()?.business;
+  const role = useCurrent()?.role;
+  // The server lets only the owner and manager change the menu settings.
+  const setsMenu = role === "owner" || role === "manager";
   const [tables, setTables] = useState<Table[]>();
   const [menu, setMenu] = useState<Menu>();
   const [codes, setCodes] = useState<Record<string, string>>({});
@@ -124,7 +127,7 @@ export default function Tables() {
         action={<button type="button" className="btn btn-primary" disabled={!tables?.length} onClick={() => setPrinting(tables!)}><Printer size={14} />Print all QR codes</button>} />
       {error && <p role="alert" className="card mb-3 p-3 text-bad">{error}</p>}
       {!tables || !menu ? <p className="text-muted">{error ? "Check the internet connection, then reload." : "Loading…"}</p> : (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className={`grid items-start gap-4 ${setsMenu ? "lg:grid-cols-[minmax(0,1fr)_340px]" : ""}`}>
           <section className="space-y-3">
             <div className="card flex flex-wrap items-end gap-3 p-3">
               <form className="flex items-end gap-2" onSubmit={async (e) => { e.preventDefault(); if (await add([name.trim()])) setName(""); }}>
@@ -142,6 +145,7 @@ export default function Tables() {
                 <button className="btn">Add numbered tables</button>
               </form>
             </div>
+            {!setsMenu && onlyThisComputer(address) && <p className="card p-3 text-warn">Phones cannot open these QR codes yet. Ask the owner or manager to save the app address on this page.</p>}
             {tables.length === 0 && <p className="card p-8 text-center text-muted">No tables yet. Add your first table above.</p>}
             {tables.length > 0 && (
               <div className="space-y-2">
@@ -194,7 +198,7 @@ export default function Tables() {
             </ul>
           </section>
 
-          <form className="card space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); saveMenu(); }}>
+          {setsMenu && <form className="card space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); saveMenu(); }}>
             <h2 className="text-[15px] font-semibold">Menu settings</h2>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={menu.enabled} onChange={(e) => set("enabled", e.target.checked)} />
@@ -221,7 +225,7 @@ export default function Tables() {
               <button className="btn btn-primary">Save</button>
               {saved && <span role="status" className="text-ok">Saved</span>}
             </div>
-          </form>
+          </form>}
         </div>
       )}
       {printing.length > 0 && menu && createPortal(

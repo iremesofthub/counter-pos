@@ -4,7 +4,7 @@
 
 import { readFileSync } from "node:fs";
 
-const PROJECT_REF = "fozvufrdyloehsqaglkg";
+const PROJECT_REF = "rmqqbtxhaqpmbvhxmczs";
 const WEB = process.argv[2] ?? process.env.RELEASE_WEB_URL ?? "http://localhost:3100";
 const results = [];
 const check = (name, pass, detail = "") => {

@@ -19,8 +19,8 @@ const THEME_OPTIONS = [
 
 const row = "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-medium hover:bg-tint";
 
-/** The signed-in person in the top bar, and the menu under their picture. */
-export function ProfileMenu() {
+/** The signed-in person in the top bar, and the menu under their picture. A screen can add its own rows. */
+export function ProfileMenu({ children }: { children?: React.ReactNode }) {
   const me = useCurrent();
   const plan = usePlan();
   const { branch } = useSettings();
@@ -75,6 +75,8 @@ export function ProfileMenu() {
           {(me?.unlockers.length ?? 0) > 1 && (
             <button type="button" className={row} onClick={() => { close(); lock(); }}><ArrowLeftRight size={18} />Switch user</button>
           )}
+
+          {children}
 
           <div className="my-1 flex items-center justify-between border-y border-line px-3 py-2.5 font-medium">
             Theme

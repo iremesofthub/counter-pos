@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, ChefHat, MonitorCheck, LayoutDashboard, Package, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
+import { Armchair, ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, ChefHat, MonitorCheck, LayoutDashboard, Package, PackageCheck, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -17,12 +17,15 @@ type Item = { href: string; label: string; icon: typeof Package; feature?: Featu
 
 // Shared screens have no feature, so they show once whatever the business types are.
 const NAV: { group: string; items: Item[] }[] = [
-  { group: "Sales", items: [{ href: "/", label: "Overview", icon: LayoutDashboard }, { href: "/pos", label: "Point of sale", icon: ShoppingCart }, { href: "/kitchen", label: "Kitchen display", icon: ChefHat, feature: "kitchen" }, { href: "/reception", label: "Reception display", icon: MonitorCheck, feature: "reception" }, { href: "/waiter", label: "Waiter", icon: BellRing, feature: "digital_menu" }] },
+  { group: "Sales", items: [{ href: "/", label: "Overview", icon: LayoutDashboard }, { href: "/pos", label: "Point of sale", icon: ShoppingCart }, { href: "/pickup", label: "Reception", icon: PackageCheck, feature: "reception" }, { href: "/kitchen", label: "Kitchen display", icon: ChefHat, feature: "kitchen" }, { href: "/reception", label: "Reception display", icon: MonitorCheck, feature: "reception" }, { href: "/waiter", label: "Waiter", icon: BellRing, feature: "digital_menu" }] },
   { group: "Stock", items: [{ href: "/stock", label: "Stock", icon: Package }, { href: "/stock/reports", label: "Stock reports", icon: TrendingUp }] },
-  { group: "Menu", items: [{ href: "/menu", label: "Menu", icon: BookOpen }] },
+  { group: "Menu", items: [{ href: "/menu", label: "Menu", icon: BookOpen }, { href: "/settings/tables", label: "Tables", icon: Armchair, feature: "digital_menu" }] },
   { group: "Reports", items: [{ href: "/reports", label: "Reports", icon: BarChart3 }] },
   { group: "Settings", items: [{ href: "/settings", label: "Settings", icon: SettingsIcon }] },
 ];
+
+/** The cashier already shown their first screen since the app was loaded. */
+let landed = "";
 
 /** `header` replaces the top bar's contents and `full` lets the page use the whole width; the sidebar is the same everywhere. */
 export function Shell({ children, header, full }: { children: React.ReactNode; header?: React.ReactNode; full?: boolean }) {
@@ -49,10 +52,11 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
   const router = useRouter();
   const canSetUp = me?.role === "owner";
   const missing = missingSetup(settings);
-  // The till opens straight on the point of sale; admin keeps Overview.
+  // The till opens straight on the point of sale; after that a cashier may open Overview.
   useEffect(() => {
-    if (pathname !== "/" || !me || me.role !== "cashier") return;
-    router.replace("/pos");
+    if (!me?.userId || me.role !== "cashier" || landed === me.userId) return;
+    landed = me.userId;
+    if (pathname === "/") router.replace("/pos");
   }, [pathname, me, router]);
   // Once per visit, someone who can fix a missing name or logo is taken to Settings from the Overview.
   useEffect(() => {
@@ -111,7 +115,7 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
           ))}
         </nav>
       </aside>
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
         <header data-app-bar className="sticky top-[var(--titlebar-height)] z-10 flex h-14 items-center gap-3 border-b border-line bg-bg px-4">
           <button className="btn max-md:hidden" onClick={() => setCollapsed(!collapsed)} aria-label="Collapse sidebar"><PanelLeft size={16} /></button>
           {/* The desktop window has no browser buttons. */}
@@ -128,7 +132,7 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
             </>
           )}
         </header>
-        <main className={full ? "p-4" : "mx-auto max-w-[1400px] p-4"}>{children}</main>
+        <main className={full ? "flex-1 p-4" : "mx-auto w-full max-w-[1400px] flex-1 p-4"}>{children}</main>
       </div>
     </div>
   );

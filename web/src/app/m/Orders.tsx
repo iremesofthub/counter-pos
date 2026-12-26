@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { money } from "@/lib/calc";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
-import { rpc, type GuestOrder, type OrderState } from "./api";
+import { callStaff, type GuestOrder, type OrderState } from "./api";
 
 const STEPS = [["sent", "Sent"], ["received", "Received"], ["preparing", "Preparing"], ["ready", "Ready"], ["served", "Served"]] as const;
 
@@ -21,7 +21,7 @@ const HEADLINE: Record<OrderState, string> = {
 const METHOD = { cash: "Cash", momo: "Mobile money", card: "Card" };
 
 /** How to pay an accepted order: call the waiter, or pay on the phone. */
-function Pay({ code, order }: { code: string; order: GuestOrder }) {
+function Pay({ code, order, waiter }: { code: string; order: GuestOrder; waiter: string }) {
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,7 +39,7 @@ function Pay({ code, order }: { code: string; order: GuestOrder }) {
   async function callWaiter() {
     setBusy(true);
     try {
-      await rpc("guest_call", { table_code: code, call_kind: "bill" });
+      await callStaff(code, "bill", waiter);
       setNote("A waiter is coming to take your payment.");
     } catch (e) {
       setNote((e as Error).message);
@@ -80,7 +80,7 @@ function Pay({ code, order }: { code: string; order: GuestOrder }) {
   );
 }
 
-export function Orders({ orders, payFirst, code }: { orders: GuestOrder[]; payFirst: boolean; code: string }) {
+export function Orders({ orders, payFirst, code, waiter }: { orders: GuestOrder[]; payFirst: boolean; code: string; waiter: string }) {
   return (
     <ul className="space-y-3">
       {orders.map((o) => {
@@ -118,7 +118,7 @@ export function Orders({ orders, payFirst, code }: { orders: GuestOrder[]; payFi
                 Receipt {o.receiptNo}{o.method && ` · ${METHOD[o.method]}`}{o.paidAt && ` · ${new Date(o.paidAt).toLocaleString()}`}
               </p>
             )}
-            {!over && !o.paid && o.state !== "sent" && !o.waiting && <Pay code={code} order={o} />}
+            {!over && !o.paid && o.state !== "sent" && !o.waiting && <Pay code={code} order={o} waiter={waiter} />}
             {!over && !o.paid && payFirst && <p className="text-muted">Your order is prepared once it is paid.</p>}
           </li>
         );

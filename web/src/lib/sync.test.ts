@@ -80,7 +80,6 @@ const order = (id: string): Order => ({
   type: "counter",
   lines: [{ productId: "coffee", name: "Coffee", unitPrice: 2500, qty: 1, choices: [] }],
   total: 2500,
-  tax: 0,
   method: "cash",
   tendered: 2500,
   cashier: "Test User",

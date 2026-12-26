@@ -6,7 +6,7 @@ function order(change: Partial<Order>): Order {
   return {
     id: "o", receiptNo: "AB-000001", orderNo: 1, type: "counter",
     lines: [{ productId: "latte", name: "Latte", unitPrice: 2500, qty: 2, choices: [] }],
-    total: 5000, tax: 763, method: "cash", tendered: 5000, cashier: "Cashier",
+    total: 5000, method: "cash", tendered: 5000, cashier: "Cashier",
     status: "paid", prepStatus: "served", createdAt: 0, printCount: 0, ...change,
   };
 }

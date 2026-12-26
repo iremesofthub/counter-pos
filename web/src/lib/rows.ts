@@ -6,7 +6,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 export const orderToRow = (business: string, o: Order): Row => ({
   business_id: business, id: o.id, receipt_no: o.receiptNo, order_no: o.orderNo, type: o.type,
-  table_no: o.table ?? null, lines: o.lines, total: o.total, tax: o.tax, method: o.method,
+  table_no: o.table ?? null, lines: o.lines, total: o.total, method: o.method,
   tendered: o.tendered, cashier: o.cashier, status: o.status, prep_status: o.prepStatus,
   created_at: iso(o.createdAt), print_count: o.printCount,
   discount: o.discount ?? null, note: o.note ?? null,
@@ -17,7 +17,7 @@ export const orderToRow = (business: string, o: Order): Row => ({
 export const rowToOrder = (r: Row): Order => ({
   id: r.id as string, receiptNo: r.receipt_no as string, orderNo: r.order_no as number,
   type: r.type as Order["type"], table: (r.table_no as string | null) ?? undefined,
-  lines: r.lines as Order["lines"], total: r.total as number, tax: r.tax as number,
+  lines: r.lines as Order["lines"], total: r.total as number,
   method: r.method as Order["method"], tendered: r.tendered as number, cashier: r.cashier as string,
   status: r.status as Order["status"], prepStatus: r.prep_status as Order["prepStatus"],
   createdAt: Date.parse(r.created_at as string), printCount: r.print_count as number,

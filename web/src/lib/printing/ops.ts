@@ -168,6 +168,7 @@ function cafeOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
   if (order.printCount > 0) centered("** COPY **", { bold: true });
 
   line(`Printed by: ${order.cashier.toUpperCase()}`);
+  if (order.table) line(`Table: ${order.table}`, { bold: true });
   line(rule);
 
   const w = tableWidths(order, columns);

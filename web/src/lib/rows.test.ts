@@ -7,7 +7,7 @@ describe("database rows", () => {
     const order: Order = {
       id: "o1", receiptNo: "AB12-000001", orderNo: 1, type: "dine-in", table: "4",
       lines: [{ productId: "latte", name: "Latte", unitPrice: 2500, qty: 2, choices: ["Large"] }],
-      total: 5000, tax: 763, method: "cash", tendered: 5000, cashier: "Cashier",
+      total: 5000, method: "cash", tendered: 5000, cashier: "Cashier",
       status: "paid", prepStatus: "new", createdAt: 1_797_700_000_000, printCount: 1,
       discount: 500, note: "no sugar",
     };
@@ -18,7 +18,7 @@ describe("database rows", () => {
     const order: Order = {
       id: "o2", receiptNo: "AB12-000002", orderNo: 2, type: "counter",
       lines: [{ productId: "latte", name: "Latte", unitPrice: 2500, qty: 1, choices: [] }],
-      total: 2500, tax: 0, method: "card", tendered: 2500, cashier: "Alex",
+      total: 2500, method: "card", tendered: 2500, cashier: "Alex",
       receivedBy: "Jane Doe", card: { last4: "4821", auth: "739201", ref: "458912" },
       status: "paid", prepStatus: "served", createdAt: 1_797_700_000_000, printCount: 0,
     };

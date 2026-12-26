@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncConfig } from "./config";
 import { db } from "./db";
+import { hostPictures, keepPictures } from "./pictures";
 import { syncProfile } from "./profile";
 import { syncStaff } from "./staff";
 import { deletedStockIds, hideDeletedMovements, hideDeletedStock } from "./tombstones";
@@ -119,7 +120,8 @@ export async function push(client: SupabaseClient, business: string) {
     const stockRows = batch.filter((r) => r.table === "stock");
     if (stockRows.length) {
       try {
-        const stock = found(await db.stock.bulkGet(recordIds("stock")));
+        const stock = await hostPictures(client, business, found(await db.stock.bulkGet(recordIds("stock"))), (id, was, image) =>
+          db.stock.where("id").equals(id).and((s) => s.image === was).modify({ image }));
         if (stock.length) await send(client.from("stock_items").upsert(stock.map((s) => stockToRow(business, s))));
         await clearRows(stockRows);
       } catch (e) {
@@ -145,7 +147,9 @@ export async function push(client: SupabaseClient, business: string) {
         if (limited) {
           for (const p of products) await send(client.from("products").update({ available: p.available }).eq("business_id", business).eq("id", p.id));
         } else if (products.length) {
-          await send(client.from("products").upsert(products.map((p) => productToRow(business, p))));
+          const hosted = await hostPictures(client, business, products, (id, was, image) =>
+            db.products.where("id").equals(id).and((p) => p.image === was).modify({ image }));
+          await send(client.from("products").upsert(hosted.map((p) => productToRow(business, p))));
         }
         await clearRows(productRows);
       } catch (e) {
@@ -298,6 +302,7 @@ async function pull(client: SupabaseClient, business: string) {
     await db.movements.bulkPut(hideDeletedMovements(fresh("movements", movements.map(rowToMovement)), deleted));
     await db.meta.put({ key: "pulledAt", value: newest(cursor, movements) });
   });
+  keepPictures([...(await db.products.toArray()), ...(await db.stock.toArray())].map((r) => r.image));
 }
 
 export type FailedRecordStore = {
