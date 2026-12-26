@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addLine, cartTotal, cartStockCheck, choiceNeed, formatReceiptNo, lineRecipe, onHand, reverseMovements, snapshotLines, stockUsage, usageCosts } from "./calc";
+import { addLine, cartTotal, cartStockCheck, choiceNeed, formatReceiptNo, lineRecipe, onHand, reverseMovements, snapshotLines, stockUsage, usageCosts, shortageText } from "./calc";
 import type { CartLine, Product, StockItem, StockMovement } from "./types";
 
 const latte: CartLine = { productId: "latte", name: "Latte", unitPrice: 2500, qty: 1, choices: ["Large"] };
@@ -177,5 +177,12 @@ describe("cost of a choice with its own recipe", () => {
     const [line] = snapshotLines([bottle], products, items);
     expect(line.ingredients).toEqual([{ stockId: "jam", qty: 25 }]);
     expect(line.unitCost).toBe(10000);
+  });
+});
+
+describe("shortageText", () => {
+  it("says sold out only when nothing is left", () => {
+    expect(shortageText({ stockId: "s", name: "Soda", have: 0, need: 1 })).toBe("Soda is sold out.");
+    expect(shortageText({ stockId: "s", name: "Soda", have: 25, need: 31 })).toBe("Not enough Soda: 25 left, 31 in this order.");
   });
 });

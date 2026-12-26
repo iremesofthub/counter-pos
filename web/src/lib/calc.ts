@@ -144,3 +144,9 @@ export function usageCosts(usage: Map<string, number>, items: StockItem[]): Map<
   }
   return costs;
 }
+
+/** What the till says when the cart needs more of a stock item than there is. */
+export function shortageText({ name, have, need }: StockShortage): string {
+  if (have <= 0) return `${name} is sold out.`;
+  return `Not enough ${name}: ${have.toLocaleString("en-US")} left, ${need.toLocaleString("en-US")} in this order.`;
+}

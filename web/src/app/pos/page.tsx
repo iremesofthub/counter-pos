@@ -5,7 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { usePrintReceipt } from "@/components/Print";
 import { Shell } from "@/components/Shell";
 import { useAccount, useCurrent } from "@/components/useMe";
-import { addLine, cartTotal, onHand } from "@/lib/calc";
+import { addLine, cartTotal, onHand, shortageText } from "@/lib/calc";
 import { cartStockCheck } from "@/lib/calc";
 import { useConfig } from "@/lib/config";
 import { DEFAULT_CONFIG, has } from "@/lib/features";
@@ -112,7 +112,7 @@ export default function Pos() {
       // A last-moment guard: re-check stock right before deducting.
       const guard = cartStockCheck(cart.lines, products, stock, onHandByStock);
       if (!guard.ok) {
-        setError(`${guard.shortage.name} is sold out (only ${guard.shortage.have} shot${guard.shortage.have === 1 ? "" : "s"} left, ${guard.shortage.need} needed).`);
+        setError(shortageText(guard.shortage));
         return;
       }
       // A dine-in order without a table is treated as a counter order so
@@ -271,7 +271,7 @@ export default function Pos() {
       )}
       {shortage && (
         <p role="alert" className="text-bad text-sm">
-          {shortage.name} is sold out — only {shortage.have} shot{shortage.have === 1 ? "" : "s"} left, {shortage.need} needed across the cart.
+          {shortageText(shortage)}
         </p>
       )}
       {paying && <PayDialog total={subtotal - discount} busy={busy} error={error} onPay={pay} onClose={() => { setPaying(false); setError(""); }} />}

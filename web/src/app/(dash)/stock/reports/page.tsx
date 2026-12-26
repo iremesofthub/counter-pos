@@ -1,7 +1,7 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { CircleAlert, Coffee, Download, Package, ShoppingBag, Sigma, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
+import { CircleAlert, Coffee, Download, Package, ShoppingBag, Sigma, TrendingDown, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { DateField } from "@/components/Field";
@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { money } from "@/lib/calc";
 import { db } from "@/lib/db";
 import {
-  costedOnly, dayKey, fromStock, menuSalesReport, monthKey, previous, profitChange, profitHint, rangeFor, reportCsv, salesProfitReport,
+  costedOnly, dayKey, fromStock, losses, menuSalesReport, monthKey, previous, profitChange, profitHint, rangeFor, reportCsv, salesProfitReport,
   takenText, weekStart, type PeriodKind,
 } from "./logic";
 
@@ -110,12 +110,13 @@ export default function StockReportsPage() {
   const value = kind === "day" ? dayValue : kind === "week" ? weekValue : monthValue;
 
   const data = useLiveQuery(async () => {
-    const [orders, products, stock] = await Promise.all([
+    const [orders, products, stock, movements] = await Promise.all([
       db.orders.toArray(),
       db.products.toArray(),
       db.stock.toArray(),
+      db.movements.toArray(),
     ]);
-    return { orders, products, stock };
+    return { orders, products, stock, movements };
   });
 
   // Until the device has read its clock the period is empty; nothing renders from it before then.
@@ -133,7 +134,8 @@ export default function StockReportsPage() {
   // The filter only changes the sales and profit table and its export; the cards keep all the money taken.
   const shown = report && hideUncosted ? costedOnly(report) : report;
   const hidden = (report?.rows.length ?? 0) - (shown?.rows.length ?? 0);
-  const hasRows = (report?.rows.length ?? 0) > 0 || (menuOnly?.rows.length ?? 0) > 0;
+  const lost = data && losses(data.movements, period, data.stock);
+  const hasRows = (report?.rows.length ?? 0) > 0 || (menuOnly?.rows.length ?? 0) > 0 || (lost?.rows.length ?? 0) > 0;
   const totals = report?.totals;
   const profitKnown = (report?.costedSold ?? 0) > 0;
   const profitValue = !report || report.totals.sold === 0 ? "—" : profitKnown ? money(report.totals.grossProfit) : "Not known yet";
@@ -151,7 +153,7 @@ export default function StockReportsPage() {
 
   const exportCsv = () => {
     if (!shown || !menuOnly || !data || !hasRows) return;
-    download(`stock-report-${kind}-${value}.csv`, reportCsv(shown, menuOnly, data.stock));
+    download(`stock-report-${kind}-${value}.csv`, reportCsv(shown, menuOnly, data.stock, lost));
   };
 
   return (
@@ -274,6 +276,46 @@ export default function StockReportsPage() {
         </p>
       </section>
 
+      <section className="card mt-3 overflow-hidden">
+        <SectionHead icon={TrendingDown} tone="bad" title="Losses" hint="Wasted, or missing when you counted"
+          total={money(lost?.total ?? 0)} />
+        {!lost || lost.rows.length === 0 ? (
+          <Empty>No stock was recorded lost in this period.</Empty>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead className="bg-tint">
+                <tr>
+                  <th>Stock item</th>
+                  <th>Why</th>
+                  <th className="text-right">Quantity</th>
+                  <th className="text-right">Value at cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lost.rows.map((row) => (
+                  <tr key={`${row.stockId}|${row.why}`} className="hover:bg-tint">
+                    <td className="font-medium">{row.name}</td>
+                    <td>{row.why}</td>
+                    <td className="whitespace-nowrap text-right tabular-nums">{row.qty.toLocaleString("en-US")} {row.unit}</td>
+                    <td className="whitespace-nowrap text-right font-semibold tabular-nums">
+                      {row.value === null ? <span className="rounded-md bg-warn/10 px-2 py-0.5 text-xs font-medium text-warn">Cost not set</span> : <span className="text-bad">{money(row.value)}</span>}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="border-t border-line bg-tint font-semibold">
+                  <td colSpan={3}>Total</td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{money(lost.total)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+        {(lost?.uncosted ?? 0) > 0 && (
+          <p className="border-t border-line px-4 py-2 text-xs text-warn">Losses without a cost price are not in the total.</p>
+        )}
+      </section>
+
       <div className="mt-3 grid items-start gap-3 lg:grid-cols-3">
         <section className="card overflow-hidden lg:col-span-2">
           <SectionHead icon={Coffee} tone="ok" title="Menu only" hint="Food, coffee and others: money earned, no stock cost"
@@ -325,6 +367,14 @@ export default function StockReportsPage() {
               <div className="flex items-center gap-2 border-t border-line pt-2 font-semibold">
                 <dt>Profit from stock</dt><dd className="ml-auto tabular-nums">{profitValue}</dd>
               </div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <dt>Losses at cost</dt><dd className="ml-auto tabular-nums">{money(lost?.total ?? 0)}</dd>
+              </div>
+              {profitKnown && (
+                <div className="mt-1.5 flex items-center gap-2 font-semibold">
+                  <dt>Profit after losses</dt><dd className="ml-auto tabular-nums">{money((totals?.grossProfit ?? 0) - (lost?.total ?? 0))}</dd>
+                </div>
+              )}
             </dl>
           </div>
         </section>

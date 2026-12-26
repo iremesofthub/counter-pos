@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CartLine, Order, Product, StockItem, StockMovement } from "@/lib/types";
 import {
   activity, costedOnly, dayKey, fromStock, menuSalesReport, monthKey, movementSummary, profitChange, profitHint, profitReport, rangeFor, salesProfitCsv,
-  salesProfitReport, spend, takenText, toCsv, wasteByTag, weekStart,
+  losses, salesProfitReport, spend, takenText, toCsv, wasteByTag, weekStart,
 } from "./logic";
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h, 0, 0, 0).getTime();
@@ -431,5 +431,28 @@ describe("toCsv", () => {
   it("escapes formulas, quotes and commas", () => {
     const csv = toCsv(["A", "B"], [["=1+1", 'x,"y"'], ["ok", 3]]);
     expect(csv).toBe('A,B\r\n\'=1+1,"x,""y"""\r\nok,3');
+  });
+});
+
+describe("losses", () => {
+  const items = [{ id: "soda", name: "Soda", unit: "pc", reorderLevel: 0, cost: 350 }, { id: "gin", name: "Gin", unit: "pc", reorderLevel: 0 }];
+  const period = { kind: "day" as const, from: 0, to: 100 };
+  const m = (id: string, stockId: string, qty: number, reason: "wastage" | "correction" | "sale", tag?: "expired", at = 1) =>
+    ({ id, stockId, qty, reason, tag, at, by: "A", ref: "", location: "shop" as const });
+
+  it("lists wastage by cause and what a count found missing, at cost", () => {
+    const { rows, total, uncosted } = losses([
+      m("1", "soda", -2, "wastage", "expired"), m("2", "soda", -1, "correction"), m("3", "gin", -3, "wastage"),
+      m("4", "soda", -5, "sale"), m("5", "soda", -9, "wastage", "expired", 200),
+    ], period, items);
+    expect(rows.map((r) => [r.name, r.why, r.qty, r.value])).toEqual([
+      ["Soda", "Expired", 2, 700], ["Soda", "Missing at count", 1, 350], ["Gin", "Other", 3, null],
+    ]);
+    expect(total).toBe(1050);
+    expect(uncosted).toBe(1);
+  });
+
+  it("does not call a miscount put right a loss", () => {
+    expect(losses([m("1", "soda", -4, "correction"), m("2", "soda", 4, "correction")], period, items).rows).toEqual([]);
   });
 });

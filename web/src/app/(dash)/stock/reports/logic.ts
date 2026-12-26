@@ -394,7 +394,7 @@ export function takenText(taken: Ingredient[], items: StockItem[]): string {
 const csvNumber = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The page's three tables in one file: stock, menu only, and what they add up to. */
-export function reportCsv(stock: SalesProfitReport, menu: ReturnType<typeof menuSalesReport>, items: StockItem[]): string {
+export function reportCsv(stock: SalesProfitReport, menu: ReturnType<typeof menuSalesReport>, items: StockItem[], lost?: ReturnType<typeof losses>): string {
   return [
     "Stock products: sales and profit", salesProfitCsv(stock, items), "",
     "Menu only: money earned",
@@ -402,6 +402,10 @@ export function reportCsv(stock: SalesProfitReport, menu: ReturnType<typeof menu
       ...menu.rows.map((r) => [r.name, r.options ?? "", csvNumber(r.price), r.sold, csvNumber(r.total)]),
       ["Total", "", "", menu.totals.sold, csvNumber(menu.totals.total)],
     ]),
+    ...(lost?.rows.length ? ["", "Losses", toCsv(["Stock item", "Why", "Quantity", "Unit", "Value at cost"], [
+      ...lost.rows.map((r) => [r.name, r.why, r.qty, r.unit, r.value === null ? "Cost not set" : csvNumber(r.value)]),
+      ["Total", "", "", "", csvNumber(lost.total)],
+    ])] : []),
   ].join("\r\n");
 }
 
@@ -454,6 +458,37 @@ export function wasteByTag(movements: StockMovement[], period: Period, items: St
     totalValue += value;
   }
   return { perTag, perItem, totalQty, totalValue };
+}
+
+export type LossRow = { stockId: string; name: string; unit: string; why: string; qty: number; value: number | null };
+
+/**
+ * Stock that left without being sold: recorded wastage, by cause, and what a count found missing.
+ * Counts are netted per item, so a miscount put right in the same period is not a loss.
+ * A value is null when no cost is recorded; the total holds only the known ones.
+ */
+export function losses(movements: StockMovement[], period: Period, items: StockItem[]): { rows: LossRow[]; total: number; uncosted: number } {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const found = new Map<string, { stockId: string; why: string; qty: number; value: number; costed: boolean }>();
+  for (const m of movements) {
+    if ((m.reason !== "wastage" && m.reason !== "correction") || m.at < period.from || m.at >= period.to) continue;
+    const why = m.reason === "correction" ? "Missing at count" : (m.tag ?? "other").replace(/^./, (c) => c.toUpperCase());
+    const key = `${m.stockId}|${why}`;
+    const row = found.get(key) ?? { stockId: m.stockId, why, qty: 0, value: 0, costed: true };
+    const cost = m.cost ?? byId.get(m.stockId)?.cost;
+    row.qty -= m.qty;
+    if (cost) row.value -= m.qty * cost;
+    else row.costed = false;
+    found.set(key, row);
+  }
+  const rows = [...found.values()]
+    .filter((r) => r.qty > 0)
+    .map((r) => ({
+      stockId: r.stockId, why: r.why, qty: Math.round(r.qty * 1000) / 1000, value: r.costed ? r.value : null,
+      name: byId.get(r.stockId)?.name ?? r.stockId, unit: byId.get(r.stockId)?.unit ?? "",
+    }))
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0) || a.name.localeCompare(b.name));
+  return { rows, total: rows.reduce((sum, r) => sum + (r.value ?? 0), 0), uncosted: rows.filter((r) => r.value === null).length };
 }
 
 /** Manual changes only — purchases recorded here, wastage and counts — newest first. Sales live in Spend & profit. */
