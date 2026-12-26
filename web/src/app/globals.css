@@ -100,6 +100,55 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   .field:disabled { background: var(--accent-tint); color: var(--muted); cursor: not-allowed; }
 }
 
+/* On-screen keyboard for touch screens (components/keyboard). */
+/* In the components layer, so a key's width can be set by a utility class. */
+@layer components {
+  .osk {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 110;
+    max-height: 65vh;
+    overflow-y: auto;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: color-mix(in oklab, var(--text) 7%, var(--bg));
+    box-shadow: 0 -12px 32px -16px rgb(0 0 0 / 0.35);
+    user-select: none;
+    touch-action: manipulation;
+    -webkit-app-region: no-drag;
+    animation: osk-in 160ms ease-out;
+  }
+  @keyframes osk-in { from { transform: translateY(40%); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .osk { animation: none; } }
+  .osk-row { display: flex; gap: 8px; }
+  .osk-key {
+    display: flex;
+    flex: 1 1 0%;
+    min-width: 0;
+    height: clamp(40px, 7.2vh, 58px);
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 2px 0 color-mix(in oklab, var(--text) 16%, transparent);
+    font-size: 22px;
+    font-weight: 500;
+    touch-action: none;
+  }
+  .osk-key:active { transform: translateY(2px); box-shadow: none; background: var(--accent-tint); }
+  .osk-key-digit { font-size: 19px; }
+  .osk-key-dark { background: color-mix(in oklab, var(--text) 13%, var(--surface)); }
+  .osk-key-accent { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast); font-size: 16px; font-weight: 600; }
+  .osk-key-accent:active { background: var(--accent-hover); }
+}
+/* The page and any dialog end where the keyboard begins. */
+html[data-osk] body { padding-bottom: var(--osk-height); }
+html[data-osk] .fixed.inset-0:not([aria-hidden]) { bottom: var(--osk-height); overflow-y: auto; }
+html[data-osk] .fixed.bottom-0 { bottom: var(--osk-height); }
+@media print { .osk { display: none; } }
+
 /* Café receipt: the printed thermal-paper look used by the receipt preview and printer. */
 .cafe-receipt {
   width: 100%;

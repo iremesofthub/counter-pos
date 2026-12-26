@@ -1,5 +1,6 @@
 "use client";
 
+import { Price } from "@/components/Price";
 import { Mail, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ViewToggle, useView } from "@/components/ViewToggle";
@@ -111,7 +112,7 @@ export function MenuPanel({ products, search, onSearch, onPick, onEnter }: {
                 {list && <span className="block text-xs font-normal text-muted">{p.category}</span>}
               </span>
               <span className={`flex items-center ${list ? "shrink-0 gap-3" : "mt-auto w-full justify-between gap-1 pt-1"}`}>
-                <span className="text-[13px] font-semibold">{soldOut ? <span className="text-bad">Sold out</span> : money(p.price)}</span>
+                <span className="text-[13px] font-semibold">{soldOut ? <span className="text-bad">Sold out</span> : <Price product={p} />}</span>
                 {soldOut ? (
                   <button type="button" className="btn btn-outline text-[11px] px-2 py-1" onClick={(e) => { e.stopPropagation(); notifyAdmin(p.name); }} aria-label={`Notify admin about ${p.name}`}>
                     <Mail size={12} className="mr-1" />Admin

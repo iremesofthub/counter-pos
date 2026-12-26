@@ -3,14 +3,14 @@
 import { ArrowRight, Bookmark, EllipsisVertical, Minus, Plus, Printer, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { BUSINESS } from "@/lib/brand";
-import { cartTotal, lineKey, money } from "@/lib/calc";
+import { cartDiscount, cartTotal, lineKey, money } from "@/lib/calc";
 import { lineOptionLabels } from "@/lib/options";
 import type { Draft } from "@/lib/drafts";
 import type { Order, OrderType, Product } from "@/lib/types";
 import { ProductImage } from "@/components/ProductImage";
 
-export type Cart = Omit<Draft, "id" | "at">;
-export const EMPTY_CART: Cart = { lines: [], type: "dine-in", table: "", note: "", discount: 0 };
+export type Cart = Omit<Draft, "id" | "at" | "discount">;
+export const EMPTY_CART: Cart = { lines: [], type: "dine-in", table: "", note: "" };
 
 export function OrderPanel({ tables, cart, products, done, drafts, error, onChange, onCharge, onSaveDraft, onResume, onDelete, onReprint, onSendToKitchen }: {
   tables: boolean; cart: Cart; products: Product[]; done: Order | null; drafts: Draft[]; error: string;
@@ -20,7 +20,8 @@ export function OrderPanel({ tables, cart, products, done, drafts, error, onChan
   const [menu, setMenu] = useState(false);
   const [noting, setNoting] = useState(false);
   const subtotal = cartTotal(cart.lines);
-  const total = subtotal - Math.min(cart.discount, subtotal);
+  const discount = cartDiscount(cart.lines);
+  const total = subtotal - discount;
   const empty = cart.lines.length === 0;
   const chip = "rounded-lg border border-line bg-ok/10 px-1 py-1 text-xs font-medium text-ok";
 
@@ -99,15 +100,9 @@ export function OrderPanel({ tables, cart, products, done, drafts, error, onChan
 
       <dl className="mt-2 space-y-2 border-t border-line pt-3 text-[13px]">
         <div className="flex justify-between"><dt>Subtotal</dt><dd>{money(subtotal)}</dd></div>
-        <div className="flex items-center justify-between">
-          <dt>Discount</dt>
-          <dd className="flex items-center gap-1 text-ok">
-            {BUSINESS.currency}
-            <input className="w-20 rounded-md border border-line bg-surface px-2 py-0.5 text-right text-ok" type="number" inputMode="numeric" min={0} step={1}
-              value={cart.discount || ""} placeholder="0" aria-label="Discount"
-              onChange={(e) => onChange({ discount: Math.max(0, Math.floor(Number(e.target.value))) })} />
-          </dd>
-        </div>
+        {discount > 0 && (
+          <div className="flex justify-between text-ok"><dt>Discount</dt><dd>-{money(discount)}</dd></div>
+        )}
         <div className="flex justify-between border-t border-line pt-3 text-base font-semibold"><dt>Total</dt><dd>{money(total)}</dd></div>
       </dl>
 

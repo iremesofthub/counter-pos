@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addLine, cartTotal, cartStockCheck, choiceNeed, formatReceiptNo, lineRecipe, onHand, reverseMovements, snapshotLines, stockUsage, usageCosts } from "./calc";
+import { addLine, cartTotal, cartStockCheck, choiceNeed, formatReceiptNo, lineRecipe, onHand, reverseMovements, snapshotLines, stockUsage, usageCosts, cartDiscount, unitDiscount } from "./calc";
 import type { CartLine, Product, StockItem, StockMovement } from "./types";
 
 const latte: CartLine = { productId: "latte", name: "Latte", unitPrice: 2500, qty: 1, choices: ["Large"] };
@@ -163,5 +163,17 @@ describe("choice recipes and stock checks", () => {
     const onHand = new Map([["jameson", 10]]);
     expect(cartStockCheck([lineShot], [jameson], [bottle], onHand)).toEqual({ ok: true });
     expect(cartStockCheck([lineBottle], [jameson], [bottle], onHand).ok).toBe(false);
+  });
+});
+
+describe("product discounts", () => {
+  it("never takes off more than the price", () => {
+    expect(unitDiscount({ discount: 500 }, 3000)).toBe(500);
+    expect(unitDiscount({ discount: 5000 }, 3000)).toBe(3000);
+    expect(unitDiscount({}, 3000)).toBe(0);
+  });
+  it("adds up each line's discount by its quantity", () => {
+    const line = { productId: "p", name: "Latte", unitPrice: 3000, choices: [] };
+    expect(cartDiscount([{ ...line, qty: 2, discount: 500 }, { ...line, qty: 3 }])).toBe(1000);
   });
 });

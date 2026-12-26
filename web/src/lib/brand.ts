@@ -1,5 +1,5 @@
-// Placeholder brand: the owner has not picked the product name yet.
-export const BRAND = "Counter";
+// The product's name, as the owner chose it.
+export const BRAND = "CULINA";
 
 export const BUSINESS = {
   name: "Demo Café",

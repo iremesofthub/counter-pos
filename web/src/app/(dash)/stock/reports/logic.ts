@@ -171,7 +171,7 @@ export function menuSalesReport(orders: Order[], period: Period): {
   const byVariant = new Map<string, { productId: string; name: string; options?: string; sold: number; total: number }>();
 
   for (const order of paid) {
-    const subtotal = order.lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
+    const subtotal = order.lines.reduce((sum, line) => sum + (line.unitPrice - (line.discount ?? 0)) * line.qty, 0);
     const net = Math.max(0, order.total);
     const share = subtotal > 0 ? net / subtotal : 0;
     for (const line of order.lines) {
@@ -180,7 +180,7 @@ export function menuSalesReport(orders: Order[], period: Period): {
       const row = byVariant.get(key) ?? { productId: line.productId, name: line.name, ...(options && { options }), sold: 0, total: 0 };
       row.name = line.name;
       row.sold += line.qty;
-      row.total += line.unitPrice * line.qty * share;
+      row.total += (line.unitPrice - (line.discount ?? 0)) * line.qty * share;
       byVariant.set(key, row);
     }
   }
@@ -244,7 +244,7 @@ export function salesProfitReport(
   const byProduct = new Map<string, Agg>();
 
   for (const order of paid) {
-    const subtotal = order.lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
+    const subtotal = order.lines.reduce((sum, line) => sum + (line.unitPrice - (line.discount ?? 0)) * line.qty, 0);
     const net = Math.max(0, order.total);
     const share = subtotal > 0 ? net / subtotal : 0;
 
@@ -256,7 +256,7 @@ export function salesProfitReport(
       };
       row.name = product?.name ?? line.name;
       row.sold += line.qty;
-      row.revenue += line.unitPrice * line.qty * share;
+      row.revenue += (line.unitPrice - (line.discount ?? 0)) * line.qty * share;
 
       const recipe = line.ingredients ?? product?.recipe;
       if (recipe) row.taken = recipe.map((ing) => ({ ...ing }));

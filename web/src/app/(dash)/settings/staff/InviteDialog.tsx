@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { Copy, Mail, MessageCircle, X } from "lucide-react";
 import { useState } from "react";
 import { ROLE_LABEL, type Role } from "@/lib/roles";
@@ -24,12 +25,14 @@ export function InviteDialog({ business, roles, onCreated, onClose }: {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const message = `Join ${name} on Counter as ${ROLE_LABEL[role].toLowerCase()}. This link works once and expires in 7 days: ${link}`;
+  const message = `Join ${name} on ${BRAND} as ${ROLE_LABEL[role].toLowerCase()}. This link works once and expires in 7 days: ${link}`;
 
   async function create() {
     setBusy(true);
     setError("");
-    const { data, error } = await supabase!.rpc("create_invite", { target: business, invite_role: role });
+    // The database has two create_invite functions; naming every argument picks one.
+    const { data, error } = await supabase!.rpc("create_invite",
+      { target: business, invite_role: role, invite_email_param: null, invite_password: null });
     setBusy(false);
     if (error) return setError(error.message);
     setLink(`${location.origin}/#join=${data}`);

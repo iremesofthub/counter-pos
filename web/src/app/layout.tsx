@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { CustomTitleBar } from "@/components/CustomTitleBar";
 import { Gates } from "@/components/Gates";
+import { TouchKeyboard } from "@/components/keyboard/TouchKeyboard";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { UpdateModal } from "@/components/UpdateModal";
 import { BRAND } from "@/lib/brand";
@@ -29,6 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <CustomTitleBar />
         <UpdateModal />
         <Gates>{children}</Gates>
+        <TouchKeyboard />
         <ServiceWorker />
       </body>
     </html>

@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { printOrder } from "@/lib/printing";
 import { defaultPrinter, isDesktopApp, loadPrinter } from "@/lib/printing/config";
 import { FRESH_MS, printNewTickets } from "@/lib/printing/watch";
+import { currentActor } from "@/lib/sales";
 import { useSettings } from "@/lib/settings";
 import type { Order } from "@/lib/types";
 import { Receipt } from "./Receipt";
@@ -95,7 +96,9 @@ export function PrintProvider({ children }: { children: React.ReactNode }) {
     setDialogOrder((current) => (current?.id === order.id ? null : current));
   }, []);
 
-  function print(next: Order) {
+  // The receipt names whoever is printing it now; the saved sale keeps who sold it.
+  async function print(order: Order) {
+    const next = { ...order, cashier: await currentActor().catch(() => order.cashier) };
     setDialogOrder(next);
     setJob((current) => ({ order: next, n: (current?.n ?? 0) + 1 }));
   }

@@ -1,11 +1,11 @@
 @echo off
-:: Counter Cashier - Installer Downloader & Runner
+:: CULINA - Installer Downloader & Runner
 :: Downloads the latest Windows installer from GitHub Releases and installs it.
 
 setlocal enabledelayedexpansion
 
 echo ========================================
-echo  Counter Cashier - Installer Downloader
+echo  CULINA - Installer Downloader
 echo ========================================
 echo.
 
@@ -80,18 +80,18 @@ echo [OK] Download complete: %INSTALLER_PATH% (%FILESIZE% bytes)
 echo.
 
 :: Run the installer
-echo Installing Counter Cashier...
+echo Installing CULINA...
 "%INSTALLER_PATH%"
 
 if errorlevel 1 (
     echo.
     echo [WARNING] The installer returned an error. It may still have installed.
-    echo If Counter Cashier does not start, run the installer manually.
+    echo If CULINA does not start, run the installer manually.
 ) else (
     echo.
-    echo [OK] Counter Cashier has been installed.
+    echo [OK] CULINA has been installed.
 )
 
 echo.
-echo You can now launch Counter Cashier from the Start Menu or desktop shortcut.
+echo You can now launch CULINA from the Start Menu or desktop shortcut.
 pause

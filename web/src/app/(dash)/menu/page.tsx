@@ -1,5 +1,6 @@
 "use client";
 
+import { Price } from "@/components/Price";
 import { useLiveQuery } from "dexie-react-hooks";
 import { BookOpen, ChefHat, CircleCheck, CircleOff, Pencil, Plus, Tags } from "lucide-react";
 import { useState } from "react";
@@ -78,7 +79,7 @@ export default function MenuPage() {
                   {recipe && <div className="truncate text-xs text-muted" title={recipe}>Uses {recipe}</div>}
                 </div>
                 <div className={`flex items-center gap-2 ${list ? "w-48 justify-between" : "mt-auto justify-between pt-2"}`}>
-                  <span className="text-[13px] font-semibold text-link">{money(p.price)}</span>
+                  <span className="text-[13px] font-semibold text-link"><Price product={p} /></span>
                   <span className={`text-xs font-medium ${p.available ? "text-ok" : "text-bad"}`}>{p.available ? "Available" : "Sold out"}</span>
                 </div>
                 {kitchen && (

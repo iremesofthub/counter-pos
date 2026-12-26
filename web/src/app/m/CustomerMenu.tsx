@@ -1,11 +1,12 @@
 "use client";
 
+import { Price } from "@/components/Price";
 import { BellRing, MessageCircle, Minus, Plus, ReceiptText, Wifi } from "lucide-react";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { OptionsDialog } from "@/app/pos/OptionsDialog";
 import { ProductImage } from "@/components/ProductImage";
 import { SearchField } from "@/components/ui";
-import { addLine, cartTotal, lineKey, money } from "@/lib/calc";
+import { addLine, cartTotal, cartDiscount, unitDiscount, lineKey, money } from "@/lib/calc";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { CartLine } from "@/lib/types";
 import { usePoll } from "@/lib/usePoll";
@@ -122,7 +123,7 @@ function TableMenu({ code }: { code: string }) {
     setPicking(undefined);
   };
   const choose = (p: MenuProduct) =>
-    p.options.length ? setPicking(p) : add({ productId: p.id, name: p.name, unitPrice: p.price, qty: 1, choices: [] });
+    p.options.length ? setPicking(p) : add({ productId: p.id, name: p.name, unitPrice: p.price, qty: 1, choices: [], ...(p.discount && { discount: unitDiscount(p, p.price) }) });
   const step = (key: string, by: number) =>
     keep((s) => ({ ...s, request: "", cart: s.cart.map((l) => (lineKey(l) === key ? { ...l, qty: Math.min(20, l.qty + by) } : l)).filter((l) => l.qty > 0) }));
 
@@ -247,7 +248,7 @@ function TableMenu({ code }: { code: string }) {
                     <ProductImage src={p.image ?? undefined} size={88} className="size-22 shrink-0" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-base font-semibold">{p.name}</span>
-                      <span className="block text-muted">{money(p.price)}</span>
+                      <span className="block text-muted"><Price product={p} /></span>
                       {!p.available && <span className="text-bad">Sold out</span>}
                       {p.available && p.options.length > 0 && <span className="text-xs text-muted">Choose options</span>}
                     </span>
@@ -264,7 +265,7 @@ function TableMenu({ code }: { code: string }) {
         <div className="mx-auto max-w-lg space-y-2">
           {count > 0 && (
             <button type="button" className="btn btn-primary min-h-12 w-full justify-between! px-4 text-base" onClick={() => open("cart")}>
-              <span>View order · {count}</span><span>{money(cartTotal(cart))}</span>
+              <span>View order · {count}</span><span>{money(cartTotal(cart) - cartDiscount(cart))}</span>
             </button>
           )}
           <div className="flex gap-2">
@@ -287,7 +288,7 @@ function TableMenu({ code }: { code: string }) {
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{l.name}</span>
                       {hasLineOptions(l) && <span className="block text-xs text-muted">{lineOptionLabels(l, ", ")}</span>}
-                      <span className="text-muted">{money(l.unitPrice * l.qty)}</span>
+                      <span className="text-muted">{money((l.unitPrice - (l.discount ?? 0)) * l.qty)}</span>
                     </span>
                     <button type="button" className="btn size-10" aria-label={`One less ${l.name}`} onClick={() => step(lineKey(l), -1)}><Minus size={16} /></button>
                     <span className="w-6 text-center font-semibold">{l.qty}</span>
@@ -299,7 +300,7 @@ function TableMenu({ code }: { code: string }) {
                 <span className="font-medium">Note for the kitchen</span>
                 <textarea className="field text-base" rows={2} maxLength={200} placeholder="No sugar, allergies…" value={saved.note} onChange={(e) => keep((s) => ({ ...s, note: e.target.value }))} />
               </label>
-              <p className="flex justify-between text-base font-semibold"><span>Total</span><span>{money(cartTotal(cart))}</span></p>
+              <p className="flex justify-between text-base font-semibold"><span>Total</span><span>{money(cartTotal(cart) - cartDiscount(cart))}</span></p>
               <p className="text-muted">{menu.payFirst ? "Please pay at the counter or to the waiter. Your order is prepared after payment." : "Pay after your meal, at the counter or to the waiter."}</p>
               {gone && <p role="alert" className="text-bad">{gone.name} is sold out. Remove it to order.</p>}
               {notice && <p role="alert" className="text-bad">{notice}</p>}

@@ -4,6 +4,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createBusiness, googleEnabled, signOut } from "@/lib/account";
 import { BRAND } from "@/lib/brand";
+import { Logo } from "./Logo";
 import { BUSINESS_TYPES, TYPE_LABEL, type BusinessType } from "@/lib/features";
 import { pinPassword, validPin } from "@/lib/pin";
 import { TEST_PASSWORD, TEST_ACCOUNTS } from "@/lib/impersonate";
@@ -30,9 +31,7 @@ export function Frame({
       <div className="card w-full max-w-sm space-y-4 p-5">
         {header ?? (
           <div className="flex items-center gap-2">
-            <span className="grid size-8 place-items-center rounded-md bg-accent font-bold text-accent-contrast">
-              {BRAND[0]}
-            </span>
+            <Logo className="size-8" />
             {title && <h1 className="text-lg font-semibold">{title}</h1>}
           </div>
         )}
@@ -103,9 +102,7 @@ export function SignIn({ invited }: { invited?: boolean }) {
         {/* Content overlay */}
         <div className="relative flex h-full flex-col justify-between p-10 text-white">
           <div className="flex items-center gap-3">
-            <span className="grid size-12 place-items-center rounded-xl bg-accent text-2xl font-bold text-accent-contrast shadow-lg">
-              {BRAND[0]}
-            </span>
+            <Logo className="size-14" />
             <span className="text-3xl font-bold tracking-tight drop-shadow-lg">{BRAND}</span>
           </div>
 
@@ -142,9 +139,7 @@ export function SignIn({ invited }: { invited?: boolean }) {
         <div className="w-full max-w-md space-y-6">
           {/* Mobile header */}
           <div className="flex items-center gap-2 lg:hidden">
-            <span className="grid size-10 place-items-center rounded-lg bg-accent text-xl font-bold text-accent-contrast">
-              {BRAND[0]}
-            </span>
+            <Logo className="size-12" />
             <span className="text-2xl font-bold text-gray-900">{BRAND}</span>
           </div>
 

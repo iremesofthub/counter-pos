@@ -223,7 +223,7 @@ export function pullOrders(client: SupabaseClient, business: string): Promise<vo
 }
 
 /** Every column but the picture. A new column in rows.ts must be listed here too, or it is not downloaded. */
-const PRODUCT_COLUMNS = "id, name, category, price, options, recipe, available, prepared, popular, sort, area, updated_at";
+const PRODUCT_COLUMNS = "id, name, category, price, discount, options, recipe, available, prepared, popular, sort, area, updated_at";
 const STOCK_COLUMNS = "id, name, unit, reorder_level, pack_name, pack_size, cost, expiry_date, updated_at";
 
 type Row = Record<string, unknown>;

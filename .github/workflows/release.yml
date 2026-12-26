@@ -92,4 +92,4 @@ jobs:
           # Same installer under a fixed name, for install-counter-cashier.bat.
           cp "$EXE" "$OUT/CounterCashier-Setup.exe"
           gh release create "v$V" "$EXE" "$EXE.blockmap" "$OUT/latest.yml" "$OUT/CounterCashier-Setup.exe" \
-            --target "$GITHUB_SHA" --title "Counter Cashier $V" --generate-notes --latest
+            --target "$GITHUB_SHA" --title "CULINA $V" --generate-notes --latest

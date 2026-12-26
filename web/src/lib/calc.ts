@@ -4,6 +4,16 @@ export function cartTotal(lines: CartLine[]): number {
   return lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
 }
 
+/** A product's discount on one unit sold at `unitPrice`, never more than the price. */
+export function unitDiscount(product: { discount?: number }, unitPrice: number): number {
+  return Math.min(product.discount ?? 0, unitPrice);
+}
+
+/** What the lines' discounts take off the cart. */
+export function cartDiscount(lines: CartLine[]): number {
+  return lines.reduce((sum, l) => sum + (l.discount ?? 0) * l.qty, 0);
+}
+
 export function lineKey(line: Pick<CartLine, "productId" | "choices" | "selected">): string {
   const pick = line.selected?.length
     ? line.selected.map((choice) => `${choice.group}:${choice.name}:${choice.amount}`).join(",")

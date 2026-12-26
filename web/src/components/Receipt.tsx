@@ -42,7 +42,7 @@ function ClassicReceipt({ order, settings }: { order: Order; settings: Settings 
       {rule}
       <Row left="Receipt" right={order.receiptNo} />
       <Row left="Date" right={new Date(order.createdAt).toLocaleString("en-GB")} />
-      <Row left="Served by" right={order.cashier} />
+      <Row left="Printed by" right={order.cashier} />
       {rule}
       {order.lines.map((line, i) => (
         <div key={i}>
@@ -125,7 +125,6 @@ function CafeReceipt({ order, settings }: { order: Order; settings: Settings }) 
   const address = settings.address.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const contact = [settings.branch.trim(), ...address, settings.phone.trim()].filter(Boolean);
   const subtotal = order.total + (order.discount ?? 0);
-  const receivedBy = order.receivedBy?.trim() || order.cashier;
   const card = order.card;
   return (
     <div className="cafe-receipt">
@@ -143,8 +142,7 @@ function CafeReceipt({ order, settings }: { order: Order; settings: Settings }) 
       </header>
 
       <div className="cafe-meta">
-        <div>Cashier: {order.cashier.toLocaleUpperCase()}</div>
-        <div>Received By: {receivedBy.toLocaleUpperCase()}</div>
+        <div>Printed by: {order.cashier.toLocaleUpperCase()}</div>
       </div>
       <div className="cafe-rule" role="presentation" />
 

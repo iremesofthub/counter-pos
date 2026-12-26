@@ -74,8 +74,8 @@ describe("cafe receipt", () => {
     expect(out).toContain("4720 Willow Creek Blvd");
     expect(out).toContain("Riverton, TX 78662");
     expect(out).toContain("(830) 955-0187");
-    expect(out).toContain("Cashier: ALEX");
-    expect(out).toContain("Received By: JANE DOE");
+    expect(out).toContain("Printed by: ALEX");
+    expect(out).not.toContain("JANE DOE");
     expect(out).toMatch(/^ITEM\s+QTY\s+PRICE\s+TOTAL$/m);
     expect(out).toMatch(/\s2 1,500 3,000$/m);
     expect(out).toContain("SUBTOTAL");

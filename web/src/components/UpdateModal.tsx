@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { Check, Download, RefreshCw, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { SHOW_UPDATE_EVENT, useIsElectron } from "@/lib/electron";
@@ -267,7 +268,7 @@ export function UpdateModal() {
           )}
         </div>
         <p id="update-modal-description" className="mt-1.5 text-[13px] leading-relaxed text-[#4B5563]">
-          Fetching Counter {version ? `v${version}` : "update"} in the background. You can keep selling while it downloads.
+          Fetching {BRAND} {version ? `v${version}` : "update"} in the background. You can keep selling while it downloads.
         </p>
         <div className="mt-5">
           <div className="mb-2 flex items-center justify-between text-[12px]">
@@ -336,7 +337,7 @@ export function UpdateModal() {
       </div>
 
       <p id="update-modal-description" className="mt-1.5 text-[13px] leading-relaxed text-[#4B5563]">
-        A new version of Counter is ready to install. Download it now and choose when to restart.
+        A new version of {BRAND} is ready to install. Download it now and choose when to restart.
       </p>
 
       {notes ? (

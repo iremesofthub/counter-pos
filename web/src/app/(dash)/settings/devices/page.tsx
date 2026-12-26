@@ -49,7 +49,7 @@ export default function DevicesPage() {
   return (
     <>
       <PageHeader title="Kitchen and waiter devices" description="Connect phones and tablets to this computer over the shop Wi-Fi." />
-      {status === null && <div className="card p-4">Open this page in the Counter Cashier app on the cashier computer.</div>}
+      {status === null && <div className="card p-4">Open this page in the CULINA app on the cashier computer.</div>}
       {status && (
         <div className="grid items-start gap-4 lg:grid-cols-2">
           <section className="card space-y-3 p-4">

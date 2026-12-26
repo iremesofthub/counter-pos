@@ -1,5 +1,6 @@
 "use client";
 
+import { unitDiscount } from "@/lib/calc";
 import { useState } from "react";
 import { money } from "@/lib/calc";
 import { choiceNeed } from "@/lib/calc";
@@ -93,6 +94,7 @@ export function OptionsDialog({ product, onAdd, onClose, stock, onHand }: {
             name: product.name,
             unitPrice,
             qty: 1,
+            ...(product.discount && { discount: unitDiscount(product, unitPrice) }),
             choices,
             ...(selected.length > 0 && { selected }),
           });

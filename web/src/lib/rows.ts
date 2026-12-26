@@ -50,6 +50,8 @@ export const rowToMovement = (r: Row): StockMovement => ({
 
 export const productToRow = (business: string, p: Product): Row => ({
   business_id: business, id: p.id, name: p.name, category: p.category, price: p.price,
+  // Sent only when there is one to set or clear, so other edits never depend on the column.
+  ...(p.discount !== undefined && { discount: p.discount }),
   options: p.options, recipe: p.recipe, available: p.available, prepared: p.prepared,
   image: p.image ?? null, popular: p.popular ?? null, sort: p.sort ?? null, area: p.area ?? null,
   updated_at: new Date().toISOString(),
@@ -59,6 +61,7 @@ export const rowToProduct = (r: Row): Product => ({
   id: r.id as string, name: r.name as string, category: r.category as string, price: r.price as number,
   options: r.options as Product["options"], recipe: r.recipe as Product["recipe"],
   available: r.available as boolean, prepared: r.prepared as boolean,
+  ...(!!r.discount && { discount: r.discount as number }),
   ...(r.image != null && { image: r.image as string }),
   ...(r.popular != null && { popular: r.popular as boolean }),
   ...(r.sort != null && { sort: r.sort as number }),

@@ -26,6 +26,8 @@ export type Product = {
   name: string;
   category: string;
   price: number;
+  /** Taken off each one sold, in RWF. Set by an owner or manager. */
+  discount?: number;
   options: OptionGroup[];
   recipe: Ingredient[];
   available: boolean;
@@ -79,6 +81,8 @@ export type CartLine = {
   name: string;
   unitPrice: number;
   qty: number;
+  /** Taken off each unit when it was added; `unitPrice` stays the full price. */
+  discount?: number;
   choices: string[];
   /** The chosen option labels and amounts, kept on the sale for tickets and reports. */
   selected?: SelectedChoice[];

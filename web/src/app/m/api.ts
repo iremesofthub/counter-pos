@@ -1,7 +1,7 @@
 import type { CartLine, OptionGroup } from "@/lib/types";
 
 export type MenuProduct = {
-  id: string; name: string; category: string; price: number; options: OptionGroup[];
+  id: string; name: string; category: string; price: number; discount?: number; options: OptionGroup[];
   image: string | null; popular: boolean; available: boolean;
 };
 export type GuestMenu = {

@@ -6,6 +6,7 @@ import { DB_KEY } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
 import type { Role } from "@/lib/roles";
 import { Join } from "./Join";
+import { Splash } from "./Logo";
 import { Register, SignIn } from "./SignIn";
 
 type User = { id: string; email: string };
@@ -100,7 +101,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (!supabase) return children;
   // The server cannot know who is signed in. Render the page out of sight, so Next.js can
   // still check it, and decide once this is running in the browser.
-  if (saved === null) return <div hidden>{children}</div>;
+  if (saved === null) return <><Splash /><div hidden>{children}</div></>;
   const account = readAccount(saved);
   // Require an active Supabase session, not just a remembered account, so the
   // app never opens straight to the POS without signing in first.
@@ -112,15 +113,14 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (member) return children;
   if (!user) return <SignIn invited={!!invite} />;
   if (needsBusiness) return <Register email={user.email} onCreated={(business) => open(user, business, "owner")} />;
+  if (!error) return <Splash note="Opening your business…" />;
   return (
     <div className="p-8 text-center">
-      <p className="text-muted">{error ? `Could not open your business: ${error}` : "Opening your business…"}</p>
-      {error && (
-        <div className="mt-4 flex justify-center gap-2">
-          <button className="btn btn-primary" onClick={() => location.reload()}>Try again</button>
-          <button className="btn" onClick={signOut}>Sign out</button>
-        </div>
-      )}
+      <p className="text-muted">Could not open your business: {error}</p>
+      <div className="mt-4 flex justify-center gap-2">
+        <button className="btn btn-primary" onClick={() => location.reload()}>Try again</button>
+        <button className="btn" onClick={signOut}>Sign out</button>
+      </div>
     </div>
   );
 }

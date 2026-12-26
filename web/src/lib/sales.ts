@@ -20,7 +20,7 @@ async function deviceCode(): Promise<string> {
 }
 
 /** The name of whoever is acting on this device right now. */
-const currentActor = () =>
+export const currentActor = () =>
   servedBy((typeof localStorage !== "undefined" && readAccount(localStorage.getItem(ACCOUNT_KEY))?.userId) || "");
 
 export type SaleInput = {

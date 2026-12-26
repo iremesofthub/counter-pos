@@ -16,7 +16,7 @@ export { PrintError } from "./transports";
 export async function sendOps(config: PrinterConfig, ops: Op[]): Promise<void> {
   const nativeBytes = escpos(ops) as Uint8Array<ArrayBuffer>;
   if (config.kind === "windows") {
-    if (!hasDesktopBridge()) throw new Error("Windows printer printing is only available in the Counter Cashier desktop app.");
+    if (!hasDesktopBridge()) throw new Error("Windows printer printing is only available in the CULINA desktop app.");
     const printerName = await resolveWindowsPrinterName(config.printerName);
     await desktopPrint(printerName, nativeBytes);
     return;
