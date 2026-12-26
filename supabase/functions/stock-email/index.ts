@@ -12,6 +12,7 @@
 // recipient address and report schedule.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { type Cell, reportSheets, xlsx } from "./excel.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -43,8 +44,11 @@ const json = (body: unknown, status = 200) =>
 
 // ---------------------------------------------------------------- Resend
 
+/** `content` is the file in base64. */
+type Attachment = { filename: string; content: string };
+
 async function sendEmail(p: {
-  to: string; subject: string; bodyHtml: string;
+  to: string; subject: string; bodyHtml: string; file?: Attachment;
 }): Promise<{ ok: boolean; detail: string }> {
   if (!RESEND_API_KEY) {
     return { ok: false, detail: "Resend is not configured on the server." };
@@ -60,6 +64,7 @@ async function sendEmail(p: {
       to: [p.to],
       subject: p.subject,
       html: p.bodyHtml,
+      ...(p.file && { attachments: [p.file] }),
     }),
   });
   const text = await res.text();
@@ -187,7 +192,7 @@ function windowFor(kind: Kind): { from: number; to: number; label: string } {
 type Movement = { stockId: string; qty: number; reason: string; tag: string | null; cost: number | null; at: number };
 type Item = { id: string; name: string; unit: string; reorderLevel: number; cost: number | null; expiryDate: string | null };
 
-async function buildReport(kind: Kind, businessId: string): Promise<{ subject: string; html: string }> {
+async function buildReport(kind: Kind, businessId: string): Promise<{ subject: string; html: string; file?: Attachment }> {
   const { from, to, label } = windowFor(kind);
   const inPeriod = (at: number) => at >= from && at < to;
 
@@ -218,8 +223,6 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
   // Ledger aggregates for the period.
   const perItem = new Map<string, { in: number; out: number; waste: number; adjust: number }>();
   let spend = 0;
-  let cogs = 0;
-  let missingCosts = false;
   const wasteByTag = new Map<string, { qty: number; value: number }>();
   for (const m of movements) {
     if (m.reason === "opening" || !inPeriod(m.at)) continue;
@@ -237,42 +240,6 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
     } else row.adjust += m.qty;
     perItem.set(m.stockId, row);
   }
-  for (const m of movements) {
-    if ((m.reason !== "sale" && m.reason !== "void") || !inPeriod(m.at)) continue;
-    const unit = costOf(m.stockId, m);
-    if (unit == null) { missingCosts = true; continue; }
-    cogs += -m.qty * unit;
-  }
-
-  // Sales for the period.
-  const products = new Map<string, { name: string; price: number; recipe: { stockId: string; qty: number }[] }>();
-  for (const p of productRows) {
-    products.set(String(p.id), {
-      name: str(p.name), price: Number(p.price),
-      recipe: Array.isArray(p.recipe) ? (p.recipe as Row[]).map((r) => ({ stockId: String(r.stockId), qty: Number(r.qty) })) : [],
-    });
-  }
-  let revenue = 0;
-  const sold = new Map<string, { qty: number; revenue: number; cost: number }>();
-  for (const o of orderRows) {
-    if (String(o.status) !== "paid" || !inPeriod(Date.parse(String(o.created_at)))) continue;
-    revenue += Number(o.total);
-    for (const line of (Array.isArray(o.lines) ? (o.lines as Row[]) : [])) {
-      const product = products.get(String(line.productId));
-      if (!product) continue;
-      const row = sold.get(String(line.productId)) ?? { qty: 0, revenue: 0, cost: 0 };
-      row.qty += Number(line.qty);
-      row.revenue += Number(line.unitPrice) * Number(line.qty);
-      for (const ing of product.recipe) {
-        const unit = items.get(ing.stockId)?.cost ?? null;
-        if (unit == null) missingCosts = true;
-        row.cost += ing.qty * (unit ?? 0) * Number(line.qty);
-      }
-      sold.set(String(line.productId), row);
-    }
-  }
-  const grossProfit = revenue - cogs;
-
   // On-hand for the whole ledger (low stock and value), not just the period.
   const onHand = new Map<string, number>();
   for (const m of movements) onHand.set(m.stockId, (onHand.get(m.stockId) ?? 0) + m.qty);
@@ -286,6 +253,12 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
     return days >= 0 && days <= 7;
   });
 
+  // The same three tables as the attached file, so the message and the file never disagree.
+  const sheets = reportSheets(orderRows, productRows, stockRows, from, to);
+  const [inStock, onMenu, conclusion] = sheets;
+  const show = (c: Cell, column: number, amounts: number[]) =>
+    typeof c === "number" ? (amounts.includes(column) ? money(c) : qty(c)) : escapeHtml(c ?? "");
+
   // ---- HTML (email-safe: tables and inline styles only)
   const th = "padding:6px 10px;text-align:left;font-size:12px;color:#666;border-bottom:1px solid #ddd;";
   const td = "padding:6px 10px;font-size:13px;border-bottom:1px solid #eee;";
@@ -295,9 +268,10 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
   const stat = (label2: string, value: string, color = "#1d1d1d") =>
     `<td style="padding:10px;border:1px solid #ddd;"><div style="font-size:12px;color:#666;">${label2}</div><div style="font-size:18px;font-weight:700;color:${color};">${value}</div></td>`;
 
+  const [stockSales, menuMoney, profit] = conclusion.rows.map((r) => r[1]);
   const headline = `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;"><tr>
-    ${stat("Sales", money(revenue))}${stat("Stock cost used", money(cogs))}
-    ${stat("Profit", money(grossProfit), grossProfit >= 0 ? "#1a7f4e" : "#b3261e")}${stat("Margin", revenue > 0 ? `${Math.round((grossProfit / revenue) * 100)}%` : "—")}
+    ${stat("Total sales", show(conclusion.total![1], 1, [1]))}${stat("Stock products", show(stockSales, 1, [1]))}
+    ${stat("Menu only", show(menuMoney, 1, [1]))}${stat("Profit from stock", show(profit, 1, [1]), typeof profit !== "number" ? "#a15c00" : profit >= 0 ? "#1a7f4e" : "#b3261e")}
   </tr></table>`;
 
   let sections = headline;
@@ -323,25 +297,40 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
         table(["Item", "Expires"], expiringSoon.map((i) => [escapeHtml(i.name), i.expiryDate ?? ""]));
     }
   }
-  const profitRows = [...sold.entries()].sort((a, b) => (b[1].revenue - b[1].cost) - (a[1].revenue - a[1].cost))
-    .map(([id, r]) => [escapeHtml(products.get(id)?.name ?? id), String(r.qty), money(r.revenue), money(r.cost), money(r.revenue - r.cost)]);
-  if (profitRows.length) {
-    sections += `<h3 style="font-size:14px;margin:16px 0 4px;">Profit per product</h3>` +
-      table(["Product", "Sold", "Revenue", "Ingredient cost", "Profit"], profitRows);
-  }
-  if (missingCosts) {
-    sections += `<p style="font-size:12px;color:#a15c00;">Some items have no cost set — profit counts them as 0. Set costs on the stock items for real figures.</p>`;
+  const heading = (title: string) => `<h3 style="font-size:14px;margin:16px 0 4px;">${title}</h3>`;
+  const nothing = (text: string) => `<p style="font-size:13px;color:#666;">${text}</p>`;
+  // "Taken from stock" stays in the file: it is too wide for a phone.
+  const stockColumns = [0, 2, 5, 6, 7];
+  sections += heading("Stock products: sales and profit") + (inStock.rows.length
+    ? table(stockColumns.map((i) => inStock.head[i]), [...inStock.rows, inStock.total!].map((r) => stockColumns.map((i) => show(r[i], i, [5, 6, 7]))))
+    : nothing("Nothing from stock was sold in this period."));
+  sections += heading("Menu only: money earned") + (onMenu.rows.length
+    ? table(["Menu item", "Sold", "Money"], [...onMenu.rows, onMenu.total!].map((r) =>
+      [escapeHtml(String(r[0])) + (r[1] ? ` (${escapeHtml(String(r[1]))})` : ""), show(r[2], 2, []), show(r[4], 4, [4])]))
+    : nothing("Nothing was sold from the menu only in this period."));
+  if (inStock.rows.some((r) => r[6] === "Cost not set")) {
+    sections += `<p style="font-size:12px;color:#a15c00;">Some stock items had no cost price when sold, so they are left out of the profit. Set cost prices on the Stock page.</p>`;
   }
 
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1d1d1d;max-width:640px;">
     <h2 style="font-size:18px;margin:0 0 4px;">${escapeHtml(name)}</h2>
     <p style="font-size:13px;color:#666;margin:0 0 12px;">${kind === "daily" ? "Daily summary" : kind === "weekly" ? "Weekly report" : "Monthly report"} · ${escapeHtml(label)}</p>
     ${sections}
-    <p style="font-size:11px;color:#999;margin-top:16px;">Profit = sales minus the cost of the stock they consumed. Sent by your stock system.</p>
+    <p style="font-size:11px;color:#999;margin-top:16px;">The attached Excel file holds these tables. Profit counts only stock products with a cost price. Sent by your stock system.</p>
   </div>`;
 
+  // The summary still goes out if the file cannot be made.
+  let file: Attachment | undefined;
+  try {
+    const bytes = xlsx(sheets);
+    const day = new Date(from + KIGALI_OFFSET_MS).toISOString().slice(0, 10);
+    file = { filename: `stock-report-${kind}-${day}.xlsx`, content: btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join("")) };
+  } catch (e) {
+    console.error("Could not make the Excel file:", e);
+  }
+
   const subjectKind = kind === "daily" ? "Daily summary" : kind === "weekly" ? "Weekly report" : "Monthly report";
-  return { subject: `${subjectKind} — ${name} (${label})`, html };
+  return { subject: `${subjectKind} — ${name} (${label})`, html, file };
 }
 
 async function runDigest(kind: Kind) {
@@ -352,7 +341,7 @@ async function runDigest(kind: Kind) {
   for (const row of targets) {
     const report = await buildReport(kind, String(row.business_id));
     const result = await sendEmail({
-      to: str(row.recipient), subject: report.subject, bodyHtml: report.html,
+      to: str(row.recipient), subject: report.subject, bodyHtml: report.html, file: report.file,
     });
     await admin.from("email_log").insert({
       business_id: row.business_id, kind, recipient: str(row.recipient),
