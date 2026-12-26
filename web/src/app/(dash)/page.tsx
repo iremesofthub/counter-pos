@@ -88,7 +88,7 @@ export default function Overview() {
         <StatCard label="Sales Today" value={money(now.sales)} icon={ShoppingBag}><Change now={now.sales} before={before.sales} percent /></StatCard>
         <StatCard label="Orders Today" value={String(now.orders)} icon={Receipt}><Change now={now.orders} before={before.orders} /></StatCard>
         <StatCard label="Low Stock Items" value={String(data?.low.length ?? 0)} icon={PackageX} tone={data?.low.length ? "bad" : "ok"}>
-          <Link href="/stock" className="text-link">View stock</Link>
+          {role && canOpen(role, "/stock") ? <Link href="/stock" className="text-link">View stock</Link> : "At or below reorder level"}
         </StatCard>
         <StatCard label="Waiting to Sync" value={String(data?.queued ?? 0)} icon={CloudUpload} tone="ok">Saved on this device</StatCard>
       </StatRow>

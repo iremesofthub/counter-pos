@@ -169,6 +169,7 @@ function cafeOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
 
   line(`Cashier: ${order.cashier.toUpperCase()}`);
   line(`Received By: ${(order.receivedBy?.trim() || order.cashier).toUpperCase()}`);
+  if (order.table) line(`Table: ${order.table}`, { bold: true });
   line(rule);
 
   const w = tableWidths(order, columns);

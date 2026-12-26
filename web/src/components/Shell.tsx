@@ -24,6 +24,9 @@ const NAV: { group: string; items: Item[] }[] = [
   { group: "Settings", items: [{ href: "/settings", label: "Settings", icon: SettingsIcon }] },
 ];
 
+/** The cashier already shown their first screen since the app was loaded. */
+let landed = "";
+
 /** `header` replaces the top bar's contents and `full` lets the page use the whole width; the sidebar is the same everywhere. */
 export function Shell({ children, header, full }: { children: React.ReactNode; header?: React.ReactNode; full?: boolean }) {
   const pathname = usePathname();
@@ -49,10 +52,11 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
   const router = useRouter();
   const canSetUp = me?.role === "owner";
   const missing = missingSetup(settings);
-  // The till opens straight on the point of sale; admin keeps Overview.
+  // The till opens straight on the point of sale; after that a cashier may open Overview.
   useEffect(() => {
-    if (pathname !== "/" || !me || me.role !== "cashier") return;
-    router.replace("/pos");
+    if (!me?.userId || me.role !== "cashier" || landed === me.userId) return;
+    landed = me.userId;
+    if (pathname === "/") router.replace("/pos");
   }, [pathname, me, router]);
   // Once per visit, someone who can fix a missing name or logo is taken to Settings from the Overview.
   useEffect(() => {

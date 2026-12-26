@@ -145,6 +145,7 @@ function CafeReceipt({ order, settings }: { order: Order; settings: Settings }) 
       <div className="cafe-meta">
         <div>Cashier: {order.cashier.toLocaleUpperCase()}</div>
         <div>Received By: {receivedBy.toLocaleUpperCase()}</div>
+        {order.table && <div><strong>Table: {order.table}</strong></div>}
       </div>
       <div className="cafe-rule" role="presentation" />
 

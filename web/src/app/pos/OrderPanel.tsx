@@ -8,6 +8,7 @@ import { lineOptionLabels } from "@/lib/options";
 import type { Draft } from "@/lib/drafts";
 import type { Order, OrderType, Product } from "@/lib/types";
 import { ProductImage } from "@/components/ProductImage";
+import { TablePicker } from "./TablePicker";
 
 export type Cart = Omit<Draft, "id" | "at">;
 export const EMPTY_CART: Cart = { lines: [], type: "dine-in", table: "", note: "", discount: 0 };
@@ -30,7 +31,7 @@ export function OrderPanel({ tables, cart, products, done, drafts, error, onChan
 
   return (
     <aside className="card flex min-w-0 flex-col p-3 lg:sticky lg:top-[calc(var(--titlebar-height)+72px)] lg:max-h-[calc(100vh-var(--titlebar-height)-88px)] lg:overflow-y-auto" aria-label="Current order">
-      <div className="flex items-center gap-1">
+      <div className="relative flex items-center gap-1">
         <h2 className="mr-auto whitespace-nowrap text-[15px] font-semibold">Current Order</h2>
         <select className={chip} value={cart.type} onChange={(e) => onChange({ type: e.target.value as OrderType })} aria-label="Order type">
           {tables && <option value="dine-in">Dine-in</option>}
@@ -38,7 +39,7 @@ export function OrderPanel({ tables, cart, products, done, drafts, error, onChan
           <option value="counter">Counter</option>
         </select>
         {cart.type === "dine-in" && (
-          <input className={`w-12 ${chip}`} value={cart.table} onChange={(e) => onChange({ table: e.target.value })} placeholder="Table" aria-label="Table number" />
+          <TablePicker value={cart.table} onChange={(table) => onChange({ table })} className={chip} />
         )}
         <div className="relative">
           <button type="button" className="rounded-md p-1 hover:bg-tint" aria-label="Order actions" aria-expanded={menu} onClick={() => setMenu(!menu)}><EllipsisVertical size={16} /></button>
