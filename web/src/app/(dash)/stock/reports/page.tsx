@@ -221,7 +221,7 @@ export default function StockReportsPage() {
                 <th className="text-right">Price each</th>
                 <th className="text-right">Revenue</th>
                 <th className="text-right">Cost</th>
-                <th className="text-right">Profit before VAT</th>
+                <th className="text-right">Profit</th>
               </tr>
             </thead>
             <tbody>
@@ -274,7 +274,7 @@ export default function StockReportsPage() {
         <p className="border-t border-line px-4 py-2 text-xs text-muted">
           Paid orders only; open and voided orders are left out. Revenue is what customers paid after discounts.
           Cost is the recipe cost recorded when each sale was made; an item with any sale lacking a cost shows
-          Cost not set and is left out of total Cost and Profit before VAT.
+          Cost not set and is left out of total Cost and Profit.
         </p>
       </div>
     </>

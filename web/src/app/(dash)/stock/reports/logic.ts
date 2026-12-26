@@ -341,8 +341,8 @@ export function costedOnly(report: SalesProfitReport): SalesProfitReport {
 /** The profit card's hint, which says how much of the period's sales the figure is based on. */
 export function profitHint(report: SalesProfitReport): string {
   if (report.totals.sold === 0) return "No sales in this period";
-  if (!report.missingCosts) return "Before VAT, after ingredient costs";
-  return `Before VAT, based on ${report.costedSold} of ${report.totals.sold} items sold`;
+  if (!report.missingCosts) return "After ingredient costs";
+  return `Based on ${report.costedSold} of ${report.totals.sold} items sold`;
 }
 
 /** The change against the previous period, only when both periods have complete costs. */
@@ -370,7 +370,7 @@ const csvNumber = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The same table as the page, with its Total row, ready for Excel. */
 export function salesProfitCsv(report: SalesProfitReport, items: StockItem[]): string {
-  const header = ["Menu item", "Takes from stock", "Sold", "Cost each", "Price each", "Revenue", "Cost", "Profit before VAT"];
+  const header = ["Menu item", "Takes from stock", "Sold", "Cost each", "Price each", "Revenue", "Cost", "Profit"];
   const rows: (string | number)[][] = report.rows.map((row) => [
     row.name,
     takenText(row.taken, items),

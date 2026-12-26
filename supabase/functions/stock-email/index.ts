@@ -297,7 +297,7 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
 
   const headline = `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;"><tr>
     ${stat("Sales", money(revenue))}${stat("Stock cost used", money(cogs))}
-    ${stat("Profit before VAT", money(grossProfit), grossProfit >= 0 ? "#1a7f4e" : "#b3261e")}${stat("Margin", revenue > 0 ? `${Math.round((grossProfit / revenue) * 100)}%` : "—")}
+    ${stat("Profit", money(grossProfit), grossProfit >= 0 ? "#1a7f4e" : "#b3261e")}${stat("Margin", revenue > 0 ? `${Math.round((grossProfit / revenue) * 100)}%` : "—")}
   </tr></table>`;
 
   let sections = headline;
@@ -337,7 +337,7 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
     <h2 style="font-size:18px;margin:0 0 4px;">${escapeHtml(name)}</h2>
     <p style="font-size:13px;color:#666;margin:0 0 12px;">${kind === "daily" ? "Daily summary" : kind === "weekly" ? "Weekly report" : "Monthly report"} · ${escapeHtml(label)}</p>
     ${sections}
-    <p style="font-size:11px;color:#999;margin-top:16px;">Profit before VAT = sales minus the cost of the stock they consumed. Sent by your stock system.</p>
+    <p style="font-size:11px;color:#999;margin-top:16px;">Profit = sales minus the cost of the stock they consumed. Sent by your stock system.</p>
   </div>`;
 
   const subjectKind = kind === "daily" ? "Daily summary" : kind === "weekly" ? "Weekly report" : "Monthly report";
