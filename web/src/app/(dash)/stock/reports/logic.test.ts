@@ -197,15 +197,13 @@ describe("salesProfitReport", () => {
     expect(empty.bestQty).toBe(0);
   });
 
-  it("lists menu items missing a cost, including unsold ones", () => {
-    const noWaterCost = stock.map((item) => item.id === "water" ? { ...item, cost: undefined } : item);
-    const unsold = salesProfitReport([], products, noWaterCost, day);
-    expect(unsold.missingCostItems).toEqual([{ productId: "water", name: "Water" }]);
+  it("lists only stock items missing a cost, never menu items that are not stocked", () => {
+    expect(salesProfitReport([], products, stock, day).missingCostItems).toEqual([]);
 
-    const sold = salesProfitReport([
-      makeOrder("o1", at(2026, 12, 20, 9), [waterLine(1, 1000)]),
-    ], products, stock, day);
-    expect(sold.missingCostItems).toEqual([{ productId: "water", name: "Water" }]);
+    const noWaterCost = stock.map((item) => item.id === "water" ? { ...item, cost: undefined } : item);
+    const notStocked = [...products, { ...products[0], id: "tea", name: "Tea", recipe: [] }];
+    const report = salesProfitReport([], notStocked, noWaterCost, day);
+    expect(report.missingCostItems).toEqual([{ stockId: "water", name: noWaterCost.find((i) => i.id === "water")!.name }]);
   });
 
   it("describes profit only when costs are known", () => {

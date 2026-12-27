@@ -205,7 +205,7 @@ export type SalesProfitTotals = {
   excludedRevenue: number;
 };
 
-export type MissingCostItem = { productId: string; name: string };
+export type MissingCostItem = { stockId: string; name: string };
 
 export type SalesProfitReport = {
   rows: SalesProfitRow[];
@@ -217,7 +217,7 @@ export type SalesProfitReport = {
   /** The best-selling menu item names, all of them when quantities tie. */
   bestSellers: string[];
   bestQty: number;
-  /** Menu items with no recipe or an ingredient without a positive cost. */
+  /** Stock items without a positive cost. */
   missingCostItems: MissingCostItem[];
 };
 
@@ -232,7 +232,6 @@ export function salesProfitReport(
 ): SalesProfitReport {
   const inPeriod = (at: number) => at >= period.from && at < period.to;
   const productById = new Map(products.map((p) => [p.id, p]));
-  const costOf = new Map(items.map((i) => [i.id, i.cost]));
   const paid = orders
     .filter((o) => o.status === "paid" && inPeriod(o.createdAt))
     .sort((a, b) => a.createdAt - b.createdAt);
@@ -297,20 +296,15 @@ export function salesProfitReport(
   const bestSellers = bestQty > 0
     ? rows.filter((row) => row.sold === bestQty).map((row) => row.name).sort((a, b) => a.localeCompare(b))
     : [];
+  const costOf = new Map(items.map((i) => [i.id, i.cost]));
   const costKnown = (stockId: string) => {
     const cost = costOf.get(stockId);
     return typeof cost === "number" && Number.isFinite(cost) && cost > 0;
   };
-  const gaps = new Map<string, string>();
-  for (const product of products) {
-    if (product.recipe.length === 0 || product.recipe.some((ing) => !costKnown(ing.stockId))) {
-      gaps.set(product.id, product.name);
-    }
-  }
-  for (const row of rows) if (!row.costSet) gaps.set(row.productId, row.name);
-  const missingCostItems = [...gaps].map(([productId, name]) => ({ productId, name }))
+  // Only what is counted in stock: menu items that are not stocked are counted differently.
+  const missingCostItems = items.filter((item) => !costKnown(item.id))
+    .map((item) => ({ stockId: item.id, name: item.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
-
   return {
     rows,
     totals: { sold, revenue, cost, grossProfit, excludedRevenue },
