@@ -2,12 +2,11 @@
 
 import { loginName } from "@/lib/login";
 import { useLiveQuery } from "dexie-react-hooks";
-import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { ACCOUNT_KEY, readAccount, signOut } from "@/lib/account";
 import { useCurrent } from "@/components/useMe";
-import { usePlan } from "@/lib/config";
+import { usePlan, useSuspended, useSuspendedReason } from "@/lib/config";
 import { db } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
 import { syncNow, retryFailedRecord } from "@/lib/sync";
@@ -15,10 +14,11 @@ import { syncNow, retryFailedRecord } from "@/lib/sync";
 export default function AccountPage() {
   const account = readAccount(useSyncExternalStore(() => () => {}, () => localStorage.getItem(ACCOUNT_KEY), () => null));
   const plan = usePlan();
+  const suspended = useSuspended();
+  const reason = useSuspendedReason();
   const me = useCurrent();
   // Someone who only borrowed the till with a PIN cannot sign it out.
   const mine = !!me && me.userId === account?.userId;
-  const [superadmin, setSuperadmin] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const status = useLiveQuery(async () => ({
@@ -27,10 +27,6 @@ export default function AccountPage() {
     waiting: await db.outbox.count(),
     failed: await db.failedOutbox.toArray(),
   }));
-
-  useEffect(() => {
-    supabase?.rpc("is_superadmin").then(({ data }) => setSuperadmin(data === true));
-  }, []);
 
   async function sync() {
     setBusy(true);
@@ -53,6 +49,11 @@ export default function AccountPage() {
           <>
             <p>Signed in as <strong>{loginName(account.email)}</strong></p>
             {plan && <p>Plan: <strong>{plan.name}</strong></p>}
+            {suspended && (
+              <p role="status" className="text-bad">
+                This business is suspended{reason && `: ${reason}`}. Nothing uploads until it is back; changes stay on this device.
+              </p>
+            )}
             <p className="text-muted">
               {status?.waiting ?? 0} changes waiting to upload.
               {status?.syncedAt ? ` Last sync ${new Date(Number(status.syncedAt)).toLocaleTimeString("en-GB")}.` : " Not synced yet."}
@@ -60,7 +61,6 @@ export default function AccountPage() {
             <div className="flex flex-wrap gap-2">
               <button className="btn btn-primary" disabled={busy} onClick={sync}>Sync now</button>
               {mine && <button className="btn" onClick={signOut}>Sign out</button>}
-              {mine && superadmin && <Link href="/superadmin" className="btn">Superadmin</Link>}
             </div>
           </>
         )}

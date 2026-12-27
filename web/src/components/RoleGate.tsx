@@ -3,11 +3,14 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOut } from "@/lib/account";
+import { useSuspended } from "@/lib/config";
 import { checkPin } from "@/lib/pin";
+import { isPlatformPath, useSuperadmin } from "@/lib/platform";
 import { canOpen, home, ROLE_LABEL } from "@/lib/roles";
 import { unlock, type Person } from "@/lib/staff";
 import { supabase } from "@/lib/supabase";
 import { Frame } from "./SignIn";
+import { SuspendedScreen } from "./SuspendedScreen";
 import { useCurrent } from "./useMe";
 
 const TRIES = 5;
@@ -61,12 +64,18 @@ function LockScreen({ people }: { people: Person[] }) {
   );
 }
 
-/** Asks for a PIN when several people share the till, and keeps each role to its own screens. */
+/**
+ * Asks for a PIN when several people share the till, keeps each role to its own screens and the
+ * Platform to the superadmin, and closes a suspended business's screens.
+ */
 export function RoleGate({ children }: { children: React.ReactNode }) {
   const me = useCurrent();
   const path = usePathname();
   const router = useRouter();
-  const blocked = !!supabase && !!me && !me.locked && !canOpen(me.role, path);
+  const superadmin = useSuperadmin();
+  const suspended = useSuspended();
+  const platform = isPlatformPath(path);
+  const blocked = !!supabase && !!me && !me.locked && (!canOpen(me.role, path) || (platform && superadmin === false));
   const to = me && blocked ? home(me.role) : "";
 
   useEffect(() => {
@@ -76,5 +85,10 @@ export function RoleGate({ children }: { children: React.ReactNode }) {
   if (!supabase) return children;
   if (!me) return <div hidden>{children}</div>;
   if (me.locked) return <LockScreen people={me.unlockers} />;
-  return blocked ? null : children;
+  if (blocked) return null;
+  if (platform) return superadmin ? children : <div hidden>{children}</div>;
+  // Account stays open, so someone can still sign out or see what is waiting to upload.
+  if (path === "/account" || path.startsWith("/account/")) return children;
+  if (suspended === undefined) return <div hidden>{children}</div>;
+  return suspended ? <SuspendedScreen /> : children;
 }

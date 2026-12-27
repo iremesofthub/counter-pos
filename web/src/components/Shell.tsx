@@ -1,12 +1,13 @@
 "use client";
 
-import { Armchair, ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, ChefHat, MonitorCheck, LayoutDashboard, Package, PackageCheck, PackagePlus, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
+import { Armchair, ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, Building2, CreditCard, ChefHat, MonitorCheck, LayoutDashboard, Package, PackageCheck, PackagePlus, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BRAND } from "@/lib/brand";
 import { useConfig } from "@/lib/config";
 import { has, type FeatureKey } from "@/lib/features";
+import { isPlatformPath, useSuperadmin } from "@/lib/platform";
 import { canOpen } from "@/lib/roles";
 import { loadSettings, missingSetup, useSettings } from "@/lib/settings";
 import { HeaderTools } from "./HeaderTools";
@@ -24,6 +25,11 @@ const NAV: { group: string; items: Item[] }[] = [
   { group: "Settings", items: [{ href: "/settings", label: "Settings", icon: SettingsIcon }] },
 ];
 
+/** What the sidebar lists in the superadmin's Platform view. */
+const PLATFORM_NAV: typeof NAV = [
+  { group: "Platform", items: [{ href: "/superadmin", label: "Overview", icon: LayoutDashboard }, { href: "/superadmin/businesses", label: "Businesses", icon: Building2 }, { href: "/superadmin/plans", label: "Plans", icon: CreditCard }] },
+];
+
 /** The cashier already shown their first screen since the app was loaded. */
 let landed = "";
 
@@ -34,6 +40,10 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
   const config = useConfig();
   const me = useCurrent();
   const desktop = useIsElectron();
+  const superadmin = useSuperadmin();
+  const platform = isPlatformPath(pathname) && superadmin === true;
+  // One business is opened from the list, so the list stays highlighted.
+  const current = pathname === "/superadmin/business" ? "/superadmin/businesses" : pathname;
   const shown = (item: Item) =>
     (!item.feature || (config !== undefined && has(config, item.feature))) && (!me || canOpen(me.role, item.href));
   const [collapsed, setCollapsed] = useState(true);
@@ -101,12 +111,12 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
             : corner}
         </div>
         <nav className="space-y-4 p-2">
-          {NAV.filter(({ items }) => items.some(shown)).map(({ group, items }) => (
+          {(platform ? PLATFORM_NAV : NAV).filter(({ items }) => items.some(shown)).map(({ group, items }) => (
             <div key={group}>
               <div className={`px-2 pb-1 text-xs font-medium text-muted max-md:hidden ${open ? "" : "hidden"}`}>{group}</div>
               {items.filter(shown).map(({ href, label, icon: Icon }) => (
                 <Link key={href} href={href} title={label}
-                  className={`flex items-center gap-2 rounded-lg px-3 h-[34px] text-[13px] font-medium ${pathname === href ? "bg-tint" : "hover:bg-tint"}`}>
+                  className={`flex items-center gap-2 rounded-lg px-3 h-[34px] text-[13px] font-medium ${current === href ? "bg-tint" : "hover:bg-tint"}`}>
                   <Icon size={16} className="shrink-0" />
                   <span className={`max-md:hidden ${open ? "" : "hidden"}`}>{label}</span>
                 </Link>
@@ -127,7 +137,7 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
           )}
           {header ?? (
             <>
-              <span className="truncate font-medium">{settings.name} · {settings.branch}</span>
+              {!platform && <span className="truncate font-medium">{settings.name} · {settings.branch}</span>}
               <HeaderTools />
             </>
           )}

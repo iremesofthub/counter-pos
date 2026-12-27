@@ -6,7 +6,7 @@ describe("roles", () => {
     const screens = [
       "/", "/pos", "/new-product", "/reception", "/pickup", "/waiter", "/kitchen", "/account", "/account/edit", "/stock", "/menu", "/reports",
       "/settings", "/settings/staff", "/settings/features", "/settings/tables", "/settings/printer",
-      "/superadmin",
+      "/superadmin", "/superadmin/businesses", "/superadmin/business", "/superadmin/plans",
     ];
     const owner = screens.filter((path) => canOpen("owner", path));
     const manager = screens.filter((path) => canOpen("manager", path));
@@ -17,7 +17,7 @@ describe("roles", () => {
     // The admin roles never work the staff screens (owner's decision, 21 Dec 2026).
     const staffScreens = ["/pos", "/new-product", "/reception", "/pickup", "/waiter", "/kitchen"];
     expect(owner).toEqual(screens.filter((path) => !staffScreens.includes(path)));
-    expect(manager).toEqual(screens.filter((path) => path !== "/superadmin" && !staffScreens.includes(path)));
+    expect(manager).toEqual(screens.filter((path) => !path.startsWith("/superadmin") && !staffScreens.includes(path)));
     expect(cashier).toEqual(["/", "/pos", "/new-product", "/reception", "/pickup", "/account", "/account/edit", "/settings/tables"]);
     expect(waiter).toEqual(["/pos", "/waiter", "/account", "/account/edit"]);
     expect(kitchen).toEqual(["/kitchen", "/account", "/account/edit"]);

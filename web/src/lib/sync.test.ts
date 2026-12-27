@@ -614,3 +614,35 @@ describe("downloading pictures", () => {
   });
 });
 
+
+describe("a suspended business", () => {
+  beforeEach(() => fake.reset());
+
+  const queueSale = () => {
+    fake.data.orders.o1 = order("o1") as unknown as Record<string, unknown>;
+    fake.outbox.push({ id: "q1", table: "orders", recordId: "o1", at: 1 });
+  };
+  const refusing = (suspended: boolean) => ({
+    from: () => ({ upsert: async () => ({ error: { message: "row-level security" }, status: 403 }) }),
+    rpc: async () => ({ data: { suspended }, error: null }),
+  }) as unknown as SupabaseClient;
+
+  it("keeps a refused sale in the queue instead of setting it aside", async () => {
+    queueSale();
+    Object.assign(fake.db.meta, { put: async (row: { key: string }) => void fake.meta.set(row.key, row) });
+
+    await expect(push(refusing(true), "business-1")).rejects.toThrow("suspended");
+
+    expect(fake.outbox.map((r) => r.id)).toEqual(["q1"]);
+    expect(fake.failed.size).toBe(0);
+  });
+
+  it("still sets a refused record aside when the business is not suspended", async () => {
+    queueSale();
+
+    await push(refusing(false), "business-1");
+
+    expect(fake.outbox).toEqual([]);
+    expect([...fake.failed.keys()]).toEqual(["q1"]);
+  });
+});

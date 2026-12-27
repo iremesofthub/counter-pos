@@ -1,144 +1,80 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Ban, Building2, Gift, ShoppingCart, TrendingUp, Wallet } from "lucide-react";
+import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
-import { PaymentForm } from "./PaymentForm";
-import { Plans, type Plan } from "./Plans";
-import { TYPE_LABEL, type BusinessType } from "@/lib/features";
-import { canImpersonate, impersonate, TEST_PASSWORD, TEST_ACCOUNTS, isTestOwner } from "@/lib/impersonate";
+import { StatCard, StatRow } from "@/components/ui";
+import { canImpersonate } from "@/lib/impersonate";
 import { today } from "@/lib/plan";
-import { supabase } from "@/lib/supabase";
+import { addDays, day, Empty, Failed, Loading, loadOverview, num, planStatus, rwf, Section, useLoad, type Row } from "./shared";
+import { TestAccounts } from "./TestAccounts";
 
-type Row = {
-  id: string; name: string; types: BusinessType[]; created_at: string; full_access: boolean; owner_email: string | null;
-  plan_id: string | null; paid_until: string | null;
-  staff: number; products: number; stock_items: number; orders: number; sales: number; last_sale: string | null;
-};
+const DAY = 86_400_000;
 
-const day = (value: string) => new Date(value).toLocaleDateString("en-GB");
+/** No sale for a week. A business that joined within the week is not late yet. */
+function isQuiet(r: Row) {
+  if (r.suspended_at) return false;
+  const since = Date.parse(r.last_sale ?? r.created_at);
+  return since < Date.now() - 7 * DAY;
+}
 
-/** One-click sign-in as a TEST person, to try each role without a password. */
-function TestAccounts() {
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
-
-  async function go(email: string) {
-    setBusy(email);
-    setError("");
-    try {
-      await impersonate(email, TEST_PASSWORD);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setBusy("");
-    }
-  }
-
-  const PAGES: Record<string, string> = {
-    Cashier: "Overview, Point of sale, Kitchen (view-only), Reception",
-    Kitchen: "Kitchen display only",
-    Waiter: "Waiter only",
-    Manager: "Business screens (Stock, Menu, Reports, Settings) — no staff screens",
-  };
-
+function BusinessList({ rows, detail, empty }: { rows: Row[]; detail: (r: Row) => string; empty: string }) {
+  if (rows.length === 0) return <Empty>{empty}</Empty>;
   return (
-    <section className="card mb-4 space-y-3 p-4">
-      <div>
-        <h2 className="text-[15px] font-semibold">Test accounts</h2>
-        <p className="text-muted">
-          Sign in as a TEST person with one click, no password. Use “Exit impersonation” at the bottom of the screen to come back to your account.
-        </p>
-      </div>
-      {error && <p role="alert" className="text-bad">{error}</p>}
-      <div className="flex flex-wrap gap-2">
-        {TEST_ACCOUNTS.map((a) => (
-          <button key={a.email} type="button" className="btn" disabled={!!busy} onClick={() => go(a.email)}>
-            {busy === a.email ? "Signing in…" : `${a.name} · ${a.role}`}
-          </button>
-        ))}
-      </div>
-    </section>
+    <ul>
+      {rows.map((r) => (
+        <li key={r.id} className="border-b border-line last:border-0">
+          <Link href={`/superadmin/business?id=${r.id}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 hover:bg-tint">
+            <span className="min-w-0 break-words font-medium">{r.name}</span>
+            <span className="text-muted">{detail(r)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-export default function SuperadminPage() {
-  const [rows, setRows] = useState<Row[]>();
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [paying, setPaying] = useState<Row>();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState("");
-
-  // The server answers only the superadmin, so this screen needs no check of its own.
-  const load = useCallback(async () => {
-    if (!supabase) return;
-    const [list, offered] = await Promise.all([
-      supabase.rpc("superadmin_businesses"),
-      supabase.from("plans").select("id, name, monthly_price, features, multi_type, is_free").order("created_at"),
-    ]);
-    setError(list.error?.message ?? offered.error?.message ?? "");
-    // The published app keeps the TEST business out of the list.
-    if (!list.error) setRows((list.data as Row[]).filter((r) => canImpersonate || !isTestOwner(r.owner_email)));
-    if (!offered.error) setPlans(offered.data as Plan[]);
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the state is set after the server answers
-    load();
-  }, [load]);
-
-  async function setFullAccess(row: Row, on: boolean) {
-    setBusy(row.id);
-    const { error } = await supabase!.rpc("set_full_access", { target: row.id, allow: on });
-    if (error) setError(error.message);
-    else await load();
-    setBusy("");
-  }
-
-  const planName = (r: Row) => {
-    const paid = plans.find((p) => p.id === r.plan_id);
-    if (paid && r.paid_until && r.paid_until >= today()) return `${paid.name}, to ${day(r.paid_until)}`;
-    const free = plans.find((p) => p.is_free)?.name ?? "Free";
-    return paid && r.paid_until ? `${free} (${paid.name} ended ${day(r.paid_until)})` : free;
-  };
+export default function PlatformOverviewPage() {
+  const { data, error, reload } = useLoad(loadOverview);
+  const now = today();
+  const rows = data?.rows ?? [];
+  const kinds = rows.map((r) => planStatus(r, data?.plans ?? [], now).kind);
+  const count = (kind: string) => kinds.filter((k) => k === kind).length;
+  const quiet = rows.filter(isQuiet);
+  const ending = rows
+    .filter((r) => !r.full_access && r.plan_id && r.paid_until && r.paid_until >= now && r.paid_until <= addDays(now, 14))
+    .sort((a, b) => a.paid_until!.localeCompare(b.paid_until!));
+  const sum = (key: "sales" | "sales_30d" | "orders") => rows.reduce((total, r) => total + Number(r[key]), 0);
 
   return (
     <>
-      <PageHeader crumb="Superadmin" title="All businesses" description="Every business in the system. Full access gives all paid features without a subscription." />
-      {canImpersonate && <TestAccounts />}
-      {error && <p role="alert" className="card mb-4 p-4 text-bad">{error}</p>}
-      {rows && (
-        <div className="card overflow-x-auto">
-          <table className="table w-full">
-            <thead>
-              <tr><th>Business</th><th>Plan</th><th>Full access</th><th>Owner</th><th>Types</th><th>Joined</th><th>Staff</th><th>Products</th><th>Stock items</th><th>Orders</th><th>Sales (RWF)</th><th>Last sale</th></tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td className="whitespace-nowrap font-medium">{r.name}</td>
-                  <td className="whitespace-nowrap">
-                    {planName(r)} <button type="button" className="btn ml-2" onClick={() => setPaying(r)}>Record payment</button>
-                  </td>
-                  <td>
-                    <input type="checkbox" aria-label={`Full access for ${r.name}`} checked={r.full_access} disabled={busy === r.id}
-                      onChange={(e) => setFullAccess(r, e.target.checked)} />
-                  </td>
-                  <td>{r.owner_email}</td>
-                  <td>{r.types.map((t) => TYPE_LABEL[t]).join(", ")}</td>
-                  <td>{day(r.created_at)}</td>
-                  <td>{r.staff}</td>
-                  <td>{r.products}</td>
-                  <td>{r.stock_items}</td>
-                  <td>{r.orders}</td>
-                  <td>{r.sales.toLocaleString("en-US")}</td>
-                  <td>{r.last_sale ? day(r.last_sale) : "None"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <PageHeader title="Platform overview" description="How every business in the system is doing." action={<Link href="/superadmin/businesses" className="btn">All businesses</Link>} />
+      {error && <Failed message={error} retry={reload} />}
+      {!data ? (!error && <Loading />) : (
+        <div className="space-y-4">
+          <StatRow>
+            <StatCard label="Businesses" value={num(rows.length)} icon={Building2}>{count("full")} with full access</StatCard>
+            <StatCard label="Paying" value={num(count("paid"))} icon={Wallet} tone="ok">on a paid plan now</StatCard>
+            <StatCard label="Free" value={num(count("free"))} icon={Gift}>on the free plan</StatCard>
+            <StatCard label="Suspended" value={num(rows.filter((r) => r.suspended_at).length)} icon={Ban} tone="bad">cannot use the system</StatCard>
+          </StatRow>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <StatCard large label="Sales in the last 30 days" value={rwf(sum("sales_30d"))} icon={TrendingUp} tone="ok">All businesses together</StatCard>
+            <StatCard large label="Sales since the start" value={rwf(sum("sales"))} icon={ShoppingCart}>{num(sum("orders"))} paid orders</StatCard>
+          </div>
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <Section title={`Quiet for 7 days (${quiet.length})`}>
+              <BusinessList rows={quiet} empty="Every business has sold something this week." detail={(r) => (r.last_sale ? `Last sale ${day(r.last_sale)}` : "No sale yet")} />
+            </Section>
+            <Section title={`Plans ending within 14 days (${ending.length})`}>
+              <BusinessList rows={ending} empty="No paid plan ends in the next 14 days." detail={(r) => `Paid to ${day(r.paid_until!)}`} />
+            </Section>
+          </div>
+          {canImpersonate && <TestAccounts />}
         </div>
       )}
-      {paying && <PaymentForm key={paying.id} business={paying} plans={plans.filter((p) => !p.is_free)} onClose={() => setPaying(undefined)} onSaved={() => { setPaying(undefined); load(); }} />}
-      <Plans plans={plans} onSaved={load} />
+      {/* The TEST tools stay reachable while building, even if the list cannot be read. */}
+      {!data && error && canImpersonate && <TestAccounts />}
     </>
   );
 }

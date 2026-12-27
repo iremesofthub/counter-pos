@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { syncConfig } from "./config";
+import { checkSuspended, syncConfig } from "./config";
 import { db } from "./db";
 import { hostPictures, keepPictures } from "./pictures";
 import { syncProfile } from "./profile";
@@ -22,6 +22,7 @@ const LOST = /failed to fetch|fetch failed|networkerror|load failed|aborterror|t
 /** Answers that mean "try again": no connection, sign-in being renewed, busy or unreachable server. */
 const lostStatus = (status?: number) => status !== undefined && ([0, 401, 408, 429, 502, 503, 504].includes(status) || status >= 520);
 class Unreachable extends Error {}
+const SUSPENDED = "This business is suspended. Changes stay on this device until it is back.";
 /** Transient network errors that should just retry without counting as failed. */
 const TRANSIENT_CODES = new Set(["ECONNRESET", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "503", "504", "502", "408", "429"]);
 
@@ -119,6 +120,11 @@ async function sendOrder(client: SupabaseClient, business: string, o: Order, cha
 
 export async function push(client: SupabaseClient, business: string) {
   const limited = await limitedRole();
+  // A suspended account is refused everything. That says nothing about the records, so they stay queued.
+  const failed = async (rows: OutboxRow[], error: Error) => {
+    if (!isTransient(error) && (await checkSuspended(client, business))) throw new Error(SUSPENDED);
+    await moveToFailed(rows, error);
+  };
   for (;;) {
     const batch = await db.outbox.orderBy("at").limit(PAGE).toArray();
     if (batch.length === 0) break;
@@ -138,7 +144,7 @@ export async function push(client: SupabaseClient, business: string) {
         if (stock.length) await send(client.from("stock_items").upsert(stock.map((s) => stockToRow(business, s))));
         await clearRows(stockRows);
       } catch (e) {
-        await moveToFailed(stockRows, e as Error);
+        await failed(stockRows, e as Error);
       }
     }
 
@@ -149,7 +155,7 @@ export async function push(client: SupabaseClient, business: string) {
         if (levels.length) await send(client.from("stock_levels").upsert(levels.map((l) => stockLevelToRow(business, l))));
         await clearRows(levelRows);
       } catch (e) {
-        await moveToFailed(levelRows, e as Error);
+        await failed(levelRows, e as Error);
       }
     }
 
@@ -166,7 +172,7 @@ export async function push(client: SupabaseClient, business: string) {
         }
         await clearRows(productRows);
       } catch (e) {
-        await moveToFailed(productRows, e as Error);
+        await failed(productRows, e as Error);
       }
     }
 
@@ -186,7 +192,7 @@ export async function push(client: SupabaseClient, business: string) {
         }
         await clearRows([...orderRows, ...movementRows]);
       } catch (e) {
-        await moveToFailed([...orderRows, ...movementRows], e as Error);
+        await failed([...orderRows, ...movementRows], e as Error);
       }
     }
   }
@@ -423,7 +429,8 @@ async function run(): Promise<boolean> {
   const { data } = await supabase.auth.getSession();
   const business = await linkedBusiness();
   if (!data.session || !business) return false;
-  await syncConfig(supabase, String(business), data.session.user.id);
+  // Stops before anything is uploaded: the server would refuse it, or silently change nothing.
+  if (!(await syncConfig(supabase, String(business), data.session.user.id))) return false;
   await syncStaff(supabase, String(business));
   await requeueLost();
   await requeueRefusedOrders();
@@ -464,7 +471,8 @@ export async function sendNow(): Promise<void> {
   if (!client) return;
   const { data } = await client.auth.getSession();
   const business = await linkedBusiness();
-  if (data.session && business) await withOrders(() => push(client, business));
+  if (!data.session || !business || (await checkSuspended(client, business))) return;
+  await withOrders(() => push(client, business));
 }
 
 let pullWaiting = false;
@@ -487,6 +495,7 @@ export async function retryFailedRecord(id: string): Promise<void> {
   const record = await db.table(f.table).get(f.recordId);
   // Keep the failed entry until its record can actually be uploaded.
   if (!record) return;
+  if (await checkSuspended(supabase, business)) throw new Error(SUSPENDED);
   try {
     const movements = f.table === "orders" ? await db.movements.where("ref").equals(f.recordId).toArray() : [];
     await uploadFailedRecord(supabase, business, f, record, movements);

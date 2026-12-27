@@ -8,6 +8,7 @@ import { ImageDropzone } from "@/components/ImageDropzone";
 import { FieldFrame } from "@/components/Field";
 import { PageHeader } from "@/components/PageHeader";
 import { Receipt } from "@/components/Receipt";
+import { SupportActivity } from "@/components/SupportActivity";
 import { toLogo } from "@/lib/photo";
 import { loadPrinter, savePrinter } from "@/lib/printing/config";
 import { DEFAULT_RECEIPT_TEMPLATE, RECEIPT_TEMPLATES, type ReceiptTemplate } from "@/lib/receipt-templates";
@@ -254,6 +255,7 @@ export default function SettingsPage() {
           )}
         </aside>
       </div>
+      {(role === "owner" || role === "manager") && <SupportActivity />}
     </>
   );
 }

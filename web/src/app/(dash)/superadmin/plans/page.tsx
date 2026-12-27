@@ -1,40 +1,42 @@
 "use client";
 
 import { useState } from "react";
+import { PageHeader } from "@/components/PageHeader";
 import { feature, FEATURE_KEYS, type FeatureKey } from "@/lib/features";
-import { supabase } from "@/lib/supabase";
-
-export type Plan = { id: string; name: string; monthly_price: number | null; features: FeatureKey[]; multi_type: boolean; is_free: boolean };
+import { call, Failed, loadPlans, Loading, useLoad, type Plan } from "../shared";
 
 function PlanCard({ plan, onSaved }: { plan?: Plan; onSaved: () => void }) {
   const [name, setName] = useState(plan?.name ?? "");
   const [price, setPrice] = useState(String(plan?.monthly_price ?? ""));
   const [features, setFeatures] = useState<FeatureKey[]>(plan?.features ?? []);
   const [many, setMany] = useState(plan?.multi_type ?? false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ ok: boolean; text: string }>();
   const [busy, setBusy] = useState(false);
 
   async function save() {
     setBusy(true);
-    setNotice("");
-    const { error } = await supabase!.rpc("save_plan", {
-      target: plan?.id ?? null, plan_name: name, price: price === "" ? null : Number(price), plan_features: features, many_types: many,
-    });
-    setBusy(false);
-    setNotice(error ? error.message : "Saved");
-    if (error) return;
-    if (!plan) {
-      setName("");
-      setPrice("");
-      setFeatures([]);
-      setMany(false);
+    setNotice(undefined);
+    try {
+      await call("save_plan", {
+        target: plan?.id ?? null, plan_name: name, price: price === "" ? null : Number(price), plan_features: features, many_types: many,
+      });
+      setNotice({ ok: true, text: "Saved" });
+      if (!plan) {
+        setName("");
+        setPrice("");
+        setFeatures([]);
+        setMany(false);
+      }
+      onSaved();
+    } catch (e) {
+      setNotice({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
-    onSaved();
+    setBusy(false);
   }
 
   return (
     <form className="card space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <h3 className="font-semibold">{plan ? plan.name : "New plan"}{plan?.is_free && " (never ends)"}</h3>
+      <h2 className="font-semibold">{plan ? plan.name : "New plan"}{plan?.is_free && " (never ends)"}</h2>
       <label className="block space-y-1">
         <span className="font-medium">Name</span>
         <input className="field" required value={name} onChange={(e) => setName(e.target.value)} />
@@ -60,21 +62,24 @@ function PlanCard({ plan, onSaved }: { plan?: Plan; onSaved: () => void }) {
       </fieldset>
       <div className="flex items-center gap-2">
         <button className="btn btn-primary" disabled={busy || !name.trim()}>{plan ? "Save plan" : "Add plan"}</button>
-        {notice && <span role="status" className={notice === "Saved" ? "text-ok" : "text-bad"}>{notice}</span>}
+        {notice && <span role="status" className={notice.ok ? "text-ok" : "text-bad"}>{notice.text}</span>}
       </div>
     </form>
   );
 }
 
-export function Plans({ plans, onSaved }: { plans: Plan[]; onSaved: () => void }) {
-  if (plans.length === 0) return null;
+export default function PlansPage() {
+  const { data, error, reload } = useLoad(loadPlans);
   return (
-    <section className="mt-6 space-y-3">
-      <h2 className="text-[15px] font-semibold">Plans</h2>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {plans.map((p) => <PlanCard key={p.id} plan={p} onSaved={onSaved} />)}
-        <PlanCard onSaved={onSaved} />
-      </div>
-    </section>
+    <>
+      <PageHeader title="Plans" description="What each subscription includes and what it costs." />
+      {error && <Failed message={error} retry={reload} />}
+      {!data ? (!error && <Loading />) : (
+        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {data.map((p) => <PlanCard key={p.id} plan={p} onSaved={reload} />)}
+          <PlanCard onSaved={reload} />
+        </div>
+      )}
+    </>
   );
 }

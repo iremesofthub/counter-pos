@@ -2,7 +2,7 @@ import { FEATURE_KEYS, feature, type Config, type FeatureKey } from "./features"
 
 /** A plan decides which of the chosen features are on. It never changes or deletes the choice. */
 export type PlanTerms = { name: string; features: FeatureKey[]; multiType: boolean };
-export type PlanState = { fullAccess: boolean; until: string | null; paid: PlanTerms | null; free: PlanTerms };
+export type PlanState = { fullAccess: boolean; until: string | null; paid: PlanTerms | null; free: PlanTerms; suspended?: boolean; suspendedReason?: string };
 
 export type CurrentPlan = PlanTerms & { paid: boolean };
 

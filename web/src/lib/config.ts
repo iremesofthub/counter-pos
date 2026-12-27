@@ -20,6 +20,36 @@ async function loadPlan(): Promise<CurrentPlan | null> {
   return row ? currentPlan(JSON.parse(String(row.value)), today()) : null;
 }
 
+const isSuspended = async () => {
+  const row = await db.meta.get("plan");
+  return !!row && JSON.parse(String(row.value))?.suspended === true;
+};
+
+/** True while the business is suspended, as last heard from the server; undefined until read. */
+export function useSuspended(): boolean | undefined {
+  return useLiveQuery(isSuspended);
+}
+
+/** What the superadmin gave as the reason; empty when there is none. */
+export function useSuspendedReason(): string {
+  return useLiveQuery(async () => {
+    const row = await db.meta.get("plan");
+    return row ? String(JSON.parse(String(row.value))?.suspendedReason ?? "") : "";
+  }) ?? "";
+}
+
+/** Asks the server, and keeps the answer on the device. False when it cannot say. */
+export async function checkSuspended(client: SupabaseClient, business: string): Promise<boolean> {
+  try {
+    const { data, error } = await client.rpc("business_plan", { target: business });
+    if (error || data?.suspended !== true) return false;
+    await db.meta.put({ key: "plan", value: JSON.stringify(data) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** What is on: the owner's choice, limited by the plan. Undefined until read, so switched-off screens never flash. */
 export function useConfig(): Config | undefined {
   return useLiveQuery(async () => withinPlan(await loadConfig(), await loadPlan()));
@@ -79,11 +109,15 @@ export async function loadChanges(): Promise<Change[]> {
   }));
 }
 
-/** Part of every sync: the server's choice wins, unless it has none yet. */
-export async function syncConfig(client: SupabaseClient, business: string, userId: string): Promise<void> {
+/**
+ * Part of every sync: the server's choice wins, unless it has none yet. Returns false when the
+ * business is suspended, and then nothing else may be synced.
+ */
+export async function syncConfig(client: SupabaseClient, business: string, userId: string): Promise<boolean> {
   const plan = await client.rpc("business_plan", { target: business });
   if (plan.error) throw new Error(plan.error.message);
   await db.meta.put({ key: "plan", value: JSON.stringify(plan.data) });
+  if (plan.data?.suspended === true) return false;
   const [membership, row] = await Promise.all([
     client.from("memberships").select("role").eq("business_id", business).eq("user_id", userId).maybeSingle(),
     client.from("businesses").select("types, features, config_at").eq("id", business).single(),
@@ -98,4 +132,5 @@ export async function syncConfig(client: SupabaseClient, business: string, userI
     const sent = await client.rpc("set_business_config", { target: business, new_types: local.types, new_features: local.features });
     if (sent.error) throw new Error(sent.error.message);
   }
+  return true;
 }
