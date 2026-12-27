@@ -137,16 +137,16 @@ export default function StockReportsPage() {
         <KpiCard label="Needs your action"
           value={missingItems.length ? `${missingItems.length} item${missingItems.length === 1 ? "" : "s"}` : "All good"}
           icon={CircleAlert} tone={missingItems.length ? "warn" : "ok"}
-          hint={missingItems.length ? "Missing costs — profit is incomplete" : "Every menu item has a cost"} />
+          hint={missingItems.length ? "Stock items without a cost" : "Every stock item has a cost"} />
       </div>
 
       {missingItems.length > 0 && (
         <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-warn/30 bg-warn/5 px-3 py-2 text-xs">
           <span className="mr-1 inline-flex items-center gap-1.5 font-medium text-warn">
-            <CircleAlert size={14} />Missing costs — add them to complete profit:
+            <CircleAlert size={14} />Stock items without a cost — add them to complete profit:
           </span>
           {missingItems.map((item) => (
-            <Link key={item.productId} className="rounded-md bg-warn/10 px-2 py-0.5 font-medium text-link hover:underline" href={`/menu#${item.productId}`}>
+            <Link key={item.stockId} className="rounded-md bg-warn/10 px-2 py-0.5 font-medium text-link hover:underline" href={`/stock/${item.stockId}`}>
               {item.name}
             </Link>
           ))}
