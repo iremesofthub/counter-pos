@@ -2,6 +2,7 @@
 
 import { ChefHat, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
+import { usePrintReceipt } from "@/components/Print";
 import { db } from "@/lib/db";
 import { pair, printTest } from "@/lib/printing";
 import { cleanAddress, defaultPrinter, ERROR_KEY, isDesktopApp, KIND_LABEL, loadPrinter, preselectPrinterName, savePrinter, type PrinterConfig, type PrinterKind, type Slot } from "@/lib/printing/config";
@@ -9,7 +10,16 @@ import { listDesktopPrinters } from "@/lib/printing/desktop";
 import { supports } from "@/lib/printing/transports";
 import { RECEIPT_TEMPLATES, type ReceiptTemplate } from "@/lib/receipt-templates";
 import { loadSettings } from "@/lib/settings";
+import type { Order } from "@/lib/types";
 import { ConnectionHelp } from "./ConnectionHelp";
+
+/** A made-up order, so the chosen receipt design can be seen on paper. It is never saved. */
+const TEST_ORDER: Omit<Order, "createdAt"> = {
+  id: "test-print", receiptNo: "TEST-000000", orderNo: 0, type: "dine-in", table: "1",
+  lines: [{ productId: "test", name: "Test item", unitPrice: 1000, qty: 1, choices: [] }],
+  total: 1000, method: "cash", tendered: 1000, cashier: "", status: "paid", prepStatus: "served", printCount: 0,
+  note: "TEST PRINT, not a sale",
+};
 
 const DIRECT = ["usb", "serial", "bluetooth"] as const;
 const NO_ADDRESS = "Type the printer's network address, like 192.168.1.50.";
@@ -31,6 +41,7 @@ function status(config: PrinterConfig, slot: Slot): { text: string; ready: boole
 
 export function PrinterForm({ slot }: { slot: Slot }) {
   const copy = COPY[slot];
+  const print = usePrintReceipt();
   const [form, setForm] = useState<PrinterConfig>(() => defaultPrinter(slot, false));
   const [stored, setStored] = useState<PrinterConfig>();
   const [desktop, setDesktop] = useState(false);
@@ -251,6 +262,14 @@ export function PrinterForm({ slot }: { slot: Slot }) {
             await db.meta.delete(ERROR_KEY[slot]);
             setLastError("");
             return "Sent. A test page should be coming out of the printer.";
+          })}>Print a test page</button>
+        )}
+        {slot === "receipt" && form.kind === "browser" && (
+          <button type="button" className="btn" disabled={!ready || busy} onClick={() => run(async () => {
+            // Saved first: the print window uses the design stored on this device.
+            await save();
+            print({ ...TEST_ORDER, createdAt: Date.now() });
+            return "A test receipt is opening in the print window.";
           })}>Print a test page</button>
         )}
         {unsaved && <span className="text-sm text-muted">Changes not saved yet.</span>}
