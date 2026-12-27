@@ -1,7 +1,7 @@
 "use client";
 
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowDownUp, ArrowDown, ArrowUp, Building, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Coins, Download, Package, PackageX, Plus, TriangleAlert } from "lucide-react";
+import { ArrowDownUp, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Coins, Download, Package, PackageX, Plus, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -76,7 +76,7 @@ function locationStats(
   return { rows, stockValue, anyCost, lowCount: rows.filter((r) => r.state === "low").length, outCount: rows.filter((r) => r.state === "out").length };
 }
 
-export function StockPageClient({ location: urlLocationProp }: { location?: string }) {
+export function StockPageClient() {
   const router = useRouter();
   const [open, setOpen] = useState<Open | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
@@ -117,67 +117,6 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
 
   const close = () => setOpen(null);
 
-  // ---- View 1: location picker -------------------------------------------------
-
-  if (!urlLocationProp) {
-    const shop = locationStats("shop", items, levels, movements, now);
-
-    const openLocation = (loc: Location) => {
-      router.push(`/stock?location=${loc}`);
-      setPage(0);
-    };
-
-    return (
-      <>
-        <PageHeader title="Stock" description="Stock at the Shop." />
-
-        {error && <p role="alert" className="mb-3 text-bad">{error}</p>}
-
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <section className="card p-4" onClick={() => openLocation("shop")} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && openLocation("shop")} style={{ cursor: "pointer" }}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <Building size={24} className="shrink-0 text-accent" /> <span className="text-xl font-semibold">Shop</span>
-                </div>
-                <p className="text-xs text-muted">Till and counter stock</p>
-              </div>
-              <div className="text-right">
-                <div className="text-2xl font-semibold tabular-nums">{shop.rows.length}</div>
-                <div className="text-xs text-muted">items</div>
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <div className="card p-2">
-                <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Low stock</div>
-                <div className={`text-lg font-medium tabular-nums ${shop.lowCount > 0 ? "text-warn" : "text-muted"}`}>{shop.lowCount}</div>
-              </div>
-              <div className="card p-2">
-                <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Out of stock</div>
-                <div className={`text-lg font-medium tabular-nums ${shop.outCount > 0 ? "text-bad" : "text-muted"}`}>{shop.outCount}</div>
-              </div>
-            </div>
-            <div className="mt-3">
-              <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Stock value</div>
-              <div className="text-lg font-semibold tabular-nums">{shop.anyCost ? money(shop.stockValue) : "—"}</div>
-            </div>
-            <p className="mt-3 text-[13px]">{shop.rows.length ? `Open to see ${shop.rows.length} item${shop.rows.length === 1 ? "" : "s"}` : "No items yet at this location."}</p>
-          </section>
-
-        </div>
-
-        <div className="mt-6 flex flex-wrap gap-2">
-          <button className="btn btn-primary" onClick={() => setOpen({ type: "item", location: "shop" })}><Plus size={14} />New item at Shop</button>
-        </div>
-
-        {open?.type === "item" && <ItemDialog item={open.item} location={open.location ?? "shop"} onClose={close} />}
-      </>
-    );
-  }
-
-  // ---- View 2: location-scoped table ------------------------------------------
-
-  // Any ?location= opens the Shop, including old Kitchen links.
   const location: Location = "shop";
   const stats = locationStats(location, items, levels, movements, now);
   const rows = stats.rows.map((r) => ({
@@ -242,10 +181,9 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
 
   return (
     <>
-      <PageHeader title="Shop Stock" description="Items at the Shop."
+      <PageHeader title="Stock" description="Items, quantities and recent changes."
         action={
           <div className="flex flex-wrap gap-2">
-            <button className="btn" onClick={() => router.push("/stock")}><ChevronLeft size={14} /> Back</button>
             <button className="btn whitespace-nowrap" disabled={shown.length === 0}
               onClick={() => download(`${location}-stock.csv`, stockCsv(chosen.length ? chosen : shown))}>
               <Download size={14} />{chosen.length ? `Export ${chosen.length} selected` : "Export"}
