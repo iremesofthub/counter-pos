@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
+import type { CloseSheet } from "@/app/(dash)/close/logic";
 import { PRODUCTS, STOCK, upgradeProduct } from "./seed";
 import type { FailedOutboxRow, Meta, Order, OutboxRow, Product, StockItem, StockLevel, StockMovement } from "./types";
 
@@ -17,6 +18,7 @@ export const db = new Dexie(dbName) as Dexie & {
   outbox: EntityTable<OutboxRow, "id">;
   failedOutbox: EntityTable<FailedOutboxRow, "id">;
   meta: EntityTable<Meta, "key">;
+  close_sheets: EntityTable<CloseSheet, "id">;
 };
 
 db.version(1).stores({
@@ -65,6 +67,8 @@ db.version(11).stores({ suppliers: null, purchaseOrders: null, receipts: null })
     await tx.table(name).filter((r: { table: string }) => gone.has(r.table)).delete();
   }
 });
+// Version 12: the cashier's close-of-day sheets.
+db.version(12).stores({ close_sheets: "id, at" });
 db.on("versionchange", () => {
   db.close();
   if (typeof location !== "undefined") location.reload();

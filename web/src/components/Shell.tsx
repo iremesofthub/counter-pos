@@ -1,6 +1,6 @@
 "use client";
 
-import { Armchair, ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, Building2, CreditCard, ChefHat, MonitorCheck, LayoutDashboard, Package, PackageCheck, PackagePlus, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
+import { Armchair, ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, ClipboardCheck, Building2, CreditCard, ChefHat, MonitorCheck, LayoutDashboard, Package, PackageCheck, PackagePlus, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -21,7 +21,7 @@ const NAV: { group: string; items: Item[] }[] = [
   { group: "Sales", items: [{ href: "/", label: "Overview", icon: LayoutDashboard }, { href: "/pos", label: "Point of sale", icon: ShoppingCart }, { href: "/new-product", label: "Add product", icon: PackagePlus }, { href: "/pickup", label: "Reception", icon: PackageCheck, feature: "reception" }, { href: "/kitchen", label: "Kitchen display", icon: ChefHat, feature: "kitchen" }, { href: "/reception", label: "Reception display", icon: MonitorCheck, feature: "reception" }, { href: "/waiter", label: "Waiter", icon: BellRing, feature: "digital_menu" }] },
   { group: "Stock", items: [{ href: "/stock", label: "Stock", icon: Package }, { href: "/stock/reports", label: "Stock reports", icon: TrendingUp }] },
   { group: "Menu", items: [{ href: "/menu", label: "Menu", icon: BookOpen }, { href: "/settings/tables", label: "Tables", icon: Armchair, feature: "digital_menu" }] },
-  { group: "Reports", items: [{ href: "/reports", label: "Reports", icon: BarChart3 }] },
+  { group: "Reports", items: [{ href: "/close", label: "Close day", icon: ClipboardCheck }, { href: "/reports", label: "Reports", icon: BarChart3 }] },
   { group: "Settings", items: [{ href: "/settings", label: "Settings", icon: SettingsIcon }] },
 ];
 

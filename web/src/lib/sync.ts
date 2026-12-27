@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { syncCloseSheets } from "./close-sync";
 import { checkSuspended, syncConfig } from "./config";
 import { db } from "./db";
 import { syncDrafts } from "./drafts-sync";
@@ -440,6 +441,8 @@ async function run(): Promise<boolean> {
   await retryFailed();
   // Drafts are a convenience: trouble with them must never hold up sales. They are tried again next time.
   await syncDrafts(client, business).catch(() => {});
+  // Unsent close-of-day sheets stay marked and go with a later sync.
+  await syncCloseSheets(client, business).catch(() => {});
   await pull(supabase, business);
   await syncProfile(supabase, String(business));
   await db.meta.put({ key: "syncedAt", value: Date.now() });
