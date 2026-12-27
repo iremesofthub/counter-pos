@@ -130,6 +130,47 @@ describe("cafe receipt", () => {
   });
 });
 
+describe("proforma invoice receipt", () => {
+  const settings = {
+    ...DEFAULT_SETTINGS, name: "TEST Cafe", address: "KAYONZA- EASTERN PROVINCE", addressLine2: "MUKARANGE/KAYONZA",
+    tin: "149575797", momoCode: "0543080", momoName: "C A BASHANA GENERAL EN", ebmPhone: "0788000000",
+  };
+  const order: Order = {
+    ...ORDER, table: "22", total: 6000, method: "cash", tendered: 0, cashier: "Isimbi", status: "open",
+    lines: [
+      { productId: "a", name: "Cafe Latte Medium", unitPrice: 4000, qty: 1, choices: [] },
+      { productId: "b", name: "Butter Croisant", unitPrice: 2000, qty: 1, choices: [] },
+    ],
+    createdAt: new Date(2026, 11, 27, 13, 5).getTime(),
+  };
+  const texts = (o: Order, s = settings, columns = 42) =>
+    receiptOps(o, s, { columns, cut: false, drawer: false, template: "proforma" }).filter((op): op is Extract<Op, { t: "text" }> => op.t === "text");
+
+  it("prints the same lines as the paper original", () => {
+    expect(texts(order).map((t) => t.s).slice(1)).toEqual([
+      "KAYONZA- EASTERN PROVINCE", "MUKARANGE/KAYONZA", "PHONE: ", "TIN:149575797",
+      "MOMO PAY: 0543080 C A BASHANA GENERAL EN", "", "*****", "PROFORMA INVOICE", "",
+      "-".repeat(41), "Item                 Qty          Total", "-".repeat(41),
+      "CAFE LATTE MEDIUM", "                      1             4000",
+      "BUTTER CROISANT", "                      1             2000",
+      "-".repeat(41), "                      TOTAL         6000", "", "-".repeat(41), "",
+      "Table 22", "Served by:ISIMBI", "", "", "*** Thanks ***", "",
+      "12/27/2026                  13:05", "NB:if EBM is not working,contact:  0788000000",
+    ]);
+  });
+
+  it("leaves out empty details and shows a discount", () => {
+    const out = texts({ ...order, table: undefined, total: 5500, discount: 500 }, { ...settings, tin: "", momoCode: "", ebmPhone: "" }).map((t) => t.s).join("\n");
+    expect(out).not.toMatch(/TIN|MOMO|EBM|Table/);
+    expect(out).toContain("SUBTOTAL");
+    expect(out).toContain("-500");
+  });
+
+  it("fits 58 mm paper", () => {
+    for (const t of texts(order, settings, 32)) expect(t.s.length).toBeLessThanOrEqual(t.small ? 42 : 32);
+  });
+});
+
 describe("kitchen ticket", () => {
   const texts = (ops: Op[]) => ops.filter((o): o is Extract<Op, { t: "text" }> => o.t === "text");
   it("shows where, what and the note, with no prices", () => {

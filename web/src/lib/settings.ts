@@ -14,7 +14,16 @@ export type Settings = {
   wifiPassword: string;
   /** Small data URL; empty shows the name alone. */
   logo: string;
+  /** These are printed by the Proforma invoice receipt; empty ones are left out. */
+  addressLine2: string;
+  tin: string;
+  momoCode: string;
+  momoName: string;
+  /** Who the customer calls when the EBM receipt machine is down. */
+  ebmPhone: string;
 };
+
+export const RECEIPT_INFO = ["addressLine2", "tin", "momoCode", "momoName", "ebmPhone"] as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   name: BUSINESS.name,
@@ -25,6 +34,11 @@ export const DEFAULT_SETTINGS: Settings = {
   wifiName: "",
   wifiPassword: "",
   logo: "",
+  addressLine2: "",
+  tin: "",
+  momoCode: "",
+  momoName: "",
+  ebmPhone: "",
 };
 
 export async function loadSettings(): Promise<Settings> {

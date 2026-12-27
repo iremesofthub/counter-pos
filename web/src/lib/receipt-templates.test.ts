@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_RECEIPT_TEMPLATE, normalizeReceiptTemplate, RECEIPT_TEMPLATES } from "./receipt-templates";
 
 describe("receipt templates", () => {
-  it("offers classic and cafe templates", () => {
-    expect(RECEIPT_TEMPLATES.map((template) => template.id)).toEqual(["classic", "cafe"]);
+  it("offers classic, cafe and proforma templates", () => {
+    expect(RECEIPT_TEMPLATES.map((template) => template.id)).toEqual(["classic", "cafe", "proforma"]);
     expect(RECEIPT_TEMPLATES.every((template) => template.label && template.description)).toBe(true);
   });
 

@@ -6,7 +6,7 @@ import { BUSINESS } from "@/lib/brand";
 import { money } from "@/lib/calc";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import { trimLogoDataUrl } from "@/lib/photo";
-import { receiptQrText } from "@/lib/printing/ops";
+import { receiptOps, receiptQrText } from "@/lib/printing/ops";
 import type { ReceiptTemplate } from "@/lib/receipt-templates";
 import type { Settings } from "@/lib/settings";
 import type { Order } from "@/lib/types";
@@ -219,7 +219,31 @@ function CafeReceipt({ order, settings }: { order: Order; settings: Settings }) 
   );
 }
 
+/** The printer's own lines in a typewriter face, so what is seen is what the roll prints. */
+function ProformaReceipt({ order, settings }: { order: Order; settings: Settings }) {
+  const logo = useTrimmedLogo(settings.logo);
+  const lines = receiptOps(order, settings, {
+    columns: 42, cut: false, drawer: false, template: "proforma",
+    // The logo is drawn here; an empty picture keeps the lines from printing the name instead.
+    ...(logo && { logo: { t: "image", w: 0, h: 0, px: new Uint8Array() } }),
+  }).filter((op) => op.t === "text");
+  return (
+    <div className="proforma-receipt">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a data URL, and printing needs a plain image */}
+      {logo && <img className="proforma-logo" src={logo} alt={`${settings.name} logo`} />}
+      <div className="proforma-lines">
+        {lines.map((op, i) => (
+          <div key={i} className={[op.align === "center" && "proforma-center", op.bold && "proforma-bold", op.italic && "proforma-note"].filter(Boolean).join(" ") || undefined}>
+            {op.s || "\u00a0"}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Receipt({ order, settings, template = "classic" }: { order: Order; settings: Settings; template?: ReceiptTemplate }) {
+  if (template === "proforma") return <ProformaReceipt order={order} settings={settings} />;
   return template === "cafe"
     ? <CafeReceipt order={order} settings={settings} />
     : <ClassicReceipt order={order} settings={settings} />;

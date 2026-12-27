@@ -7,7 +7,8 @@ import type { Order } from "../types";
 
 /** What a receipt is made of, before it is turned into the language of one printer. */
 export type Op =
-  | { t: "text"; s: string; bold?: boolean; big?: boolean; align?: "left" | "center" | "right" }
+  // small: the printer's narrow font. italic: only the on-screen and browser print show it.
+  | { t: "text"; s: string; bold?: boolean; big?: boolean; small?: boolean; italic?: boolean; align?: "left" | "center" | "right" }
   | { t: "feed"; n: number }
   | { t: "cut" }
   | { t: "drawer" }
@@ -73,7 +74,87 @@ export function receiptQrText(order: Order, settings: Settings): string {
 
 /** The same content as the on-screen Receipt, as printer operations. */
 export function receiptOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
-  return (o.template ?? "classic") === "cafe" ? cafeOps(order, settings, o) : classicOps(order, settings, o);
+  if (o.template === "proforma") return proformaOps(order, settings, o);
+  return o.template === "cafe" ? cafeOps(order, settings, o) : classicOps(order, settings, o);
+}
+
+/**
+ * The bill handed to the table before the official EBM receipt. The browser receipt shows
+ * these same lines, so the screen, the print window and a thermal printer all match.
+ */
+function proformaOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
+  const { columns } = o;
+  type Text = Extract<Op, { t: "text" }>;
+  const ops: Op[] = [];
+  const line = (s: string, extra: Partial<Text> = {}) => ops.push({ t: "text", s: plain(s), ...extra });
+  const centered = (s: string, extra: Partial<Text> = {}) => wrap(s, columns).forEach((part) => line(part, { align: "center", ...extra }));
+  const blank = () => line("");
+  const rule = () => line("-".repeat(columns - 1));
+  const amount = (n: number) => String(Math.round(n));
+  // Where the Qty column starts, and where the amounts end.
+  const qtyAt = Math.floor(columns / 2);
+  const end = columns - 2;
+  const cells = (left: string, middle: string, value: string, valueEnd = end) =>
+    `${left.padEnd(qtyAt)}${middle}`.padEnd(valueEnd - value.length) + value;
+  const summary = (label: string, value: string) => line(cells("", ` ${label}`, value));
+
+  if (o.logo) ops.push(o.logo);
+  else if (settings.name.trim()) centered(settings.name.trim(), { bold: true });
+  [...settings.address.split(/\r?\n/), settings.addressLine2].map((s) => s.trim()).filter(Boolean).forEach((s) => centered(s));
+  // The label stays when there is no number, as on the paper original.
+  line(`PHONE: ${settings.phone.trim()}`, { align: "center" });
+  if (settings.tin.trim()) centered(`TIN:${settings.tin.trim()}`);
+  if (settings.momoCode.trim()) centered(`MOMO PAY: ${settings.momoCode.trim()} ${settings.momoName.trim()}`);
+  if (order.printCount > 0) centered("** COPY **", { bold: true });
+  blank();
+  centered("*****");
+  centered("PROFORMA INVOICE", { bold: true });
+  blank();
+  rule();
+  line(cells("Item", "Qty", "Total", end - 1));
+  rule();
+  for (const l of order.lines) {
+    wrap(l.name.toUpperCase(), columns).forEach((s) => line(s));
+    if (hasLineOptions(l)) wrap(lineOptionLabels(l, ", "), columns - 2).forEach((c) => line(`  ${c}`));
+    line(cells("", ` ${l.qty}`, amount(l.unitPrice * l.qty)));
+  }
+  if (order.note) wrap(`Note: ${order.note}`, columns).forEach((n) => line(n));
+  rule();
+  if (order.discount) {
+    summary("SUBTOTAL", amount(order.total + order.discount));
+    summary("DISCOUNT", `-${amount(order.discount)}`);
+  }
+  summary("TOTAL", amount(order.total));
+  blank();
+  rule();
+  blank();
+  if (order.table) line(`Table ${order.table}`);
+  line(`Served by:${order.cashier.toUpperCase()}`);
+  if (settings.wifiOn) {
+    blank();
+    centered(`Wi-Fi: ${settings.wifiName}`);
+    if (settings.wifiPassword) centered(`Password: ${settings.wifiPassword}`);
+    if (o.wifi) ops.push(o.wifi);
+  }
+  blank();
+  blank();
+  centered("*** Thanks ***");
+  blank();
+  const at = new Date(order.createdAt);
+  const date = at.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
+  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  line(date.padEnd(Math.floor((columns * 2) / 3)) + time);
+  if (settings.ebmPhone.trim()) {
+    // One line, as on the original roll: the narrow font fits a third more letters.
+    const note = `NB:if EBM is not working,contact:  ${settings.ebmPhone.trim()}`;
+    const room = Math.floor((columns * 4) / 3);
+    (note.length <= room ? [note] : wrap(note, room)).forEach((s) => line(s, { bold: true, italic: true, small: true }));
+  }
+
+  ops.push({ t: "feed", n: 3 });
+  if (o.drawer && order.method === "cash" && order.status !== "open") ops.push({ t: "drawer" });
+  if (o.cut) ops.push({ t: "cut" });
+  return ops;
 }
 
 function classicOps(order: Order, settings: Settings, o: PrintOptions): Op[] {

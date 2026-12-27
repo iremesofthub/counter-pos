@@ -28,10 +28,12 @@ const ALIGN = { left: 0, center: 1, right: 2 };
 export function escpos(ops: Op[]): Uint8Array {
   const out: number[] = [ESC, 0x40]; // reset
   let align = 0;
+  let small = false;
   for (const op of ops) {
     if (op.t === "text") {
       const want = ALIGN[op.align ?? "left"];
       if (want !== align) out.push(ESC, 0x61, (align = want));
+      if (!!op.small !== small) out.push(ESC, 0x4d, (small = !!op.small) ? 1 : 0);
       out.push(ESC, 0x45, op.bold ? 1 : 0, GS, 0x21, op.big ? 0x11 : 0);
       for (const ch of op.s) out.push(ch.charCodeAt(0) & 0x7f);
       out.push(0x0a);
@@ -54,9 +56,11 @@ export function eposXml(ops: Op[]): string {
   const parts: string[] = [];
   for (const op of ops) {
     if (op.t === "text") {
+      if (op.small) parts.push(`<text font="font_b"/>`);
       parts.push(
         `<text align="${op.align ?? "left"}"/><text em="${!!op.bold}"/><text width="${op.big ? 2 : 1}" height="${op.big ? 2 : 1}"/><text>${xml(op.s)}&#10;</text>`,
       );
+      if (op.small) parts.push(`<text font="font_a"/>`);
     } else if (op.t === "image") {
       parts.push(`<text align="center"/><image width="${op.w}" height="${op.h}" color="color_1" mode="mono">${rgbaBase64(op)}</image>`);
     } else if (op.t === "feed") parts.push(`<feed line="${op.n}"/>`);
@@ -75,7 +79,7 @@ export function starXml(ops: Op[]): string {
   for (const op of ops) {
     if (op.t === "text") {
       const size = op.big ? ` width="2" height="2"` : "";
-      parts.push(`<alignment position="${op.align ?? "left"}"/><text emphasis="${!!op.bold}"${size}>${xml(op.s)}\n</text>`);
+      parts.push(`<alignment position="${op.align ?? "left"}"/><text emphasis="${!!op.bold}"${size}${op.small ? ` font="font_b"` : ""}>${xml(op.s)}\n</text>`);
     } else if (op.t === "image") {
       parts.push(`<alignment position="center"/><bitmap width="${op.w}" height="${op.h}">${rgbaBase64(op)}</bitmap>`);
     } else if (op.t === "feed") parts.push(`<feed line="${op.n}"/>`);

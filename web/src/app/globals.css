@@ -246,6 +246,21 @@ html[data-osk] .fixed.bottom-0 { bottom: var(--osk-height); }
 .cafe-thanks { margin-top: 10px; text-align: center; font-size: 12.5px; letter-spacing: 0.012em; }
 .cafe-qr { display: block; width: 24mm; height: 24mm; margin: 8px auto 0; }
 
+/* Proforma invoice: a plain till-roll, 42 letters wide, laid out by the printer's own lines. */
+.proforma-receipt {
+  padding: 12px 0 16px;
+  background: #fff;
+  color: #000;
+  font-family: Consolas, "Lucida Console", "DejaVu Sans Mono", Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+.proforma-logo { display: block; max-width: 40%; max-height: 80px; margin: 0 auto 10px; object-fit: contain; filter: grayscale(1) contrast(1.4); }
+.proforma-lines { width: 42ch; margin: 0 auto; white-space: pre; }
+.proforma-center { text-align: center; }
+.proforma-bold { font-weight: 700; }
+.proforma-note { font-style: italic; font-size: 0.9em; text-align: center; }
+
 #print-root { display: none; }
 /* Electron frameless window: drag the title bar, click its controls. */
 .titlebar-drag { -webkit-app-region: drag; }
@@ -292,5 +307,7 @@ html[data-osk] .fixed.bottom-0 { bottom: var(--osk-height); }
     print-color-adjust: exact;
   }
   #print-root .cafe-logo { max-height: 22mm; }
+  #print-root .proforma-receipt { padding: 3mm 0 4mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #print-root .proforma-logo { max-height: 21mm; }
   #print-root .cafe-qr { width: 26mm; height: 26mm; }
 }

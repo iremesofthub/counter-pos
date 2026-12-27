@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, ChevronDown, CircleAlert, MapPin, MapPinned, Phone, Store, Wifi } from "lucide-react";
+import { Building2, ChevronDown, CircleAlert, MapPin, MapPinned, Phone, ReceiptText, Store, Wifi } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -35,6 +35,18 @@ const CAFE_SAMPLE: Omit<Order, "createdAt"> = {
   total: 4200, method: "card", tendered: 4200,
   card: { last4: "4821", auth: "739201", ref: "458912" },
 };
+
+const PROFORMA_SAMPLE: Omit<Order, "createdAt"> = {
+  ...SAMPLE,
+  table: "22",
+  lines: [
+    { productId: "cafe-latte", name: "Cafe Latte Medium", unitPrice: 4000, qty: 1, choices: [] },
+    { productId: "croissant", name: "Butter Croisant", unitPrice: 2000, qty: 1, choices: [] },
+  ],
+  total: 6000, tendered: 6000,
+};
+
+const SAMPLES: Record<ReceiptTemplate, Omit<Order, "createdAt">> = { classic: SAMPLE, cafe: CAFE_SAMPLE, proforma: PROFORMA_SAMPLE };
 
 function PhoneField({ value, disabled, touched, onChange, onBlur }: {
   value: string;
@@ -160,6 +172,13 @@ export default function SettingsPage() {
     </label>
   );
 
+  const receiptText = (key: "addressLine2" | "tin" | "momoCode" | "momoName" | "ebmPhone", label: string, placeholder: string, maxLength: number) => (
+    <label className="block space-y-1">
+      <span className="block text-sm font-medium">{label}<span className="ml-1.5 text-xs font-normal text-muted">Optional</span></span>
+      <input className="field" value={form[key]} disabled={!ownsProfile} placeholder={placeholder} maxLength={maxLength} onChange={(e) => set(key, e.target.value)} />
+    </label>
+  );
+
   const heading = (Icon: typeof Store, title: string) => (
     <h2 className="flex items-center gap-2 text-[15px] font-semibold">
       <span className="grid size-8 place-items-center rounded-lg bg-accent/10 text-link"><Icon size={16} /></span>{title}
@@ -219,7 +238,18 @@ export default function SettingsPage() {
             </p>
           </section>
           <section className="card space-y-3 p-4">
-            {heading(Wifi, "Guest Wi-Fi")}
+            {heading(ReceiptText, "Proforma invoice details")}
+            <p className="text-xs text-muted">Printed by the Proforma invoice receipt, with your logo, address and phone.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {receiptText("addressLine2", "Second address line", "Sector / District", 80)}
+              {receiptText("tin", "TIN", "Tax identification number", 30)}
+              {receiptText("momoCode", "MoMo Pay code", "Merchant code", 20)}
+              {receiptText("momoName", "MoMo Pay name", "Name the customer sees", 60)}
+              {receiptText("ebmPhone", "Contact when EBM is not working", "07…", 30)}
+            </div>
+          </section>
+          <section className="card space-y-3 p-4">
+            {heading(Wifi,"Guest Wi-Fi")}
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={form.wifiOn} onChange={(e) => set("wifiOn", e.target.checked)} />
               Print guest Wi-Fi on receipts
@@ -249,8 +279,8 @@ export default function SettingsPage() {
             </select>
           </div>
           {loadedAt > 0 && (
-            <div className="rounded-lg border border-line bg-white p-2 font-mono text-xs leading-snug text-black">
-              <Receipt order={{ ...(receiptTemplate === "cafe" ? CAFE_SAMPLE : SAMPLE), cashier: me?.name ?? "", createdAt: loadedAt }} settings={form} template={receiptTemplate} />
+            <div className="overflow-x-auto rounded-lg border border-line bg-white p-2 font-mono text-xs leading-snug text-black">
+              <Receipt order={{ ...SAMPLES[receiptTemplate],cashier: me?.name ?? "", createdAt: loadedAt }} settings={form} template={receiptTemplate} />
             </div>
           )}
         </aside>
