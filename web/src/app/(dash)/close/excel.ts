@@ -30,17 +30,17 @@ export function sheetXml(sheet: CloseSheet, business: string): string {
   const body = rows.map((line, i) => {
     const r = first + i;
     const note = difference(line);
-    const remarks = [line.remarks, note && `(${note})`].filter(Boolean).join(" ");
+    const remarks = [line.remarks, note && `(${note})`, line.lost && `(${line.lost} recorded as loss)`, line.changed && `(${line.changed})`].filter(Boolean).join(" ");
     return row(r, [
       number(`A${r}`, STYLE.number, i + 1),
       text(`B${r}`, STYLE.text, line.name),
       number(`C${r}`, STYLE.number, line.opening),
       number(`D${r}`, STYLE.number, line.stockIn),
       number(`E${r}`, STYLE.number, line.total, `C${r}+D${r}`),
-      number(`F${r}`, STYLE.number, line.stockOut, `E${r}-G${r}`),
-      number(`G${r}`, STYLE.counted, line.closing),
+      number(`F${r}`, STYLE.number, line.stockOut),
+      line.closing === null ? text(`G${r}`, STYLE.counted, "") : number(`G${r}`, STYLE.counted, line.closing),
       number(`H${r}`, STYLE.money, line.price),
-      number(`I${r}`, STYLE.money, line.value, `ROUND(G${r}*H${r},0)`),
+      line.closing === null ? text(`I${r}`, STYLE.money, "") : number(`I${r}`, STYLE.money, line.value, `ROUND(G${r}*H${r},0)`),
       text(`J${r}`, STYLE.text, remarks),
     ].join(""), remarks.length > 36 ? undefined : 20);
   });
@@ -48,7 +48,7 @@ export function sheetXml(sheet: CloseSheet, business: string): string {
   const sheetData = [
     row(1, text("A1", STYLE.title, business.toUpperCase()), 26),
     row(2, text("A2", STYLE.title, "CLOSE OF DAY STOCK SHEET"), 22),
-    row(3, text("A3", STYLE.meta, `Date: ${longDate(date)}`) + text("F3", STYLE.meta, `Counted by: ${by} at ${time}`), 20),
+    row(3, text("A3", STYLE.meta, `Date: ${longDate(date)}`) + text("F3", STYLE.meta, `Saved by: ${by} at ${time}`), 20),
     row(5, HEAD.map((h, i) => text(`${COLUMNS[i]}5`, STYLE.head, h)).join(""), 32),
     ...body,
     row(total, [...COLUMNS].map((c) => {

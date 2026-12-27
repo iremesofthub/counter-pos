@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Product, StockItem, StockMovement } from "@/lib/types";
 import { sheetXlsx, sheetXml } from "./excel";
-import { countRow, difference, openRows, type CloseSheet } from "./logic";
+import { buildRow, difference, entryOf, latestPerDay, openRows, type CloseSheet, type OpenRow } from "./logic";
+
+const line = (opening: number, stockIn: number, stockOut: number, price: number, name = "water"): OpenRow =>
+  ({ stockId: name, name, opening, stockIn, stockOut, price, lost: 0 });
 
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).getTime();
 const item = (id: string): StockItem => ({ id, name: id, unit: "pc", reorderLevel: 0 });
@@ -31,33 +34,49 @@ describe("close sheet", () => {
       move("water", -30, "sale", at(27, 9)),
       move("water", 1, "void", at(27, 10)),
     ], [], at(27, 22));
-    expect(water).toMatchObject({ opening: 20, stockIn: 48, total: 68, expected: 39 });
+    expect(water).toMatchObject({ opening: 20, stockIn: 48, stockOut: 29, lost: 0 });
   });
 
-  it("opens with the last count of an earlier day, and ignores today's own sheets and corrections", () => {
-    const yesterday: CloseSheet = { id: "a", at: at(26, 22), data: { date: "2026-12-26", by: "A", rows: [countRow({ stockId: "water", name: "water", opening: 24, stockIn: 0, total: 24, price: 1000, expected: 20 }, 18)] } };
-    const today: CloseSheet = { id: "b", at: at(27, 15), data: { ...yesterday.data, date: "2026-12-27" } };
+  it("opens with the last count of an earlier day, past an uncounted one, and ignores today's sheets and corrections", () => {
+    const counted: CloseSheet = { id: "a", at: at(25, 22), data: { date: "2026-12-25", by: "A", rows: [buildRow(line(24, 0, 4, 1000), { closing: 18 })] } };
+    const uncounted: CloseSheet = { id: "c", at: at(26, 8), data: { date: "2026-12-26", by: "A", rows: [buildRow(line(18, 0, 0, 1000))] } };
+    const today: CloseSheet = { id: "b", at: at(27, 15), data: { ...counted.data, date: "2026-12-27" } };
     const [water] = openRows([item("water")], products, [
       move("water", 24, "opening", at(20)),
       move("water", -2, "correction", at(27, 7)),
       move("water", -5, "sale", at(27, 9)),
-    ], [yesterday, today], at(27, 22));
-    expect(water).toMatchObject({ opening: 18, stockIn: 0, total: 18, expected: 13 });
+      move("water", -1, "wastage", at(27, 9)),
+    ], [counted, uncounted, today], at(27, 22));
+    expect(water).toMatchObject({ opening: 18, stockIn: 0, stockOut: 5, lost: 1 });
   });
 
-  it("works out stock out, value and what is missing from the count", () => {
-    const row = countRow({ stockId: "water", name: "Water", opening: 24, stockIn: 48, total: 72, price: 500, expected: 44 }, 42, " two broken ");
-    expect(row).toMatchObject({ stockOut: 30, value: 21000, remarks: "two broken" });
+  it("works out total, value and what is missing from what was written", () => {
+    const row = buildRow({ ...line(24, 48, 28, 500), lost: 2 }, { closing: 40, remarks: " two broken " });
+    expect(row).toMatchObject({ total: 72, stockOut: 28, expected: 42, value: 20000, remarks: "two broken", changed: "", typed: {} });
     expect(difference(row)).toBe("2 missing");
     expect(difference({ closing: 44, expected: 44 })).toBe("");
     expect(difference({ closing: 45, expected: 44 })).toBe("1 more than expected");
+  });
+
+  it("keeps figures written over the system's, says so, and can be edited again", () => {
+    const row = buildRow(line(20, 0, 5, 500), { opening: 22, stockIn: 0, price: 600 });
+    expect(row).toMatchObject({ total: 22, closing: null, value: 0, expected: 17, typed: { opening: 22, price: 600 } });
+    expect(row.changed).toBe("Changed: opening (system: 20), price (system: 500)");
+    expect(difference(row)).toBe("");
+    // Later sales still reach the figures nobody wrote over.
+    expect(buildRow(line(20, 0, 9, 500), entryOf(row))).toMatchObject({ opening: 22, stockOut: 9, price: 600 });
+  });
+
+  it("shows a day by its latest save", () => {
+    const save = (id: string, day: number, hour: number): CloseSheet => ({ id, at: at(day, hour), data: { date: `2026-12-${day}`, by: "A", rows: [] } });
+    expect(latestPerDay([save("a", 26, 8), save("b", 27, 20), save("c", 26, 22), save("d", 27, 7)]).map((s) => s.id)).toEqual(["b", "c"]);
   });
 });
 
 describe("excel file", () => {
   const sheet: CloseSheet = {
     id: "1", at: at(27, 22),
-    data: { date: "2026-12-27", by: "Jane", rows: [countRow({ stockId: "w", name: "=1+1 <Water>", opening: 24, stockIn: 48, total: 72, price: 500, expected: 44 }, 42)] },
+    data: { date: "2026-12-27", by: "Jane", rows: [buildRow(line(24, 48, 28, 500, "=1+1 <Water>"), { closing: 42 })] },
   };
 
   it("has the date, the columns, live formulas and the difference", () => {
@@ -66,7 +85,7 @@ describe("excel file", () => {
     expect(xml).toContain("CAFE &amp; CO");
     expect(xml).toContain("CLOSING VALUE (RWF)");
     expect(xml).toContain("<f>C6+D6</f><v>72</v>");
-    expect(xml).toContain("<f>E6-G6</f><v>30</v>");
+    expect(xml).toContain('<c r="F6" s="5"><v>28</v></c>');
     expect(xml).toContain("<f>SUM(I6:I6)</f><v>21000</v>");
     expect(xml).toContain("(2 missing)");
     // A name starting with "=" stays text.
