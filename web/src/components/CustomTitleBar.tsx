@@ -1,23 +1,9 @@
 "use client";
 
-import { Wifi, WifiOff } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import { BRAND } from "@/lib/brand";
 import { useIsElectron } from "@/lib/electron";
 import { Logo } from "./Logo";
-
-function subscribeOnline(callback: () => void) {
-  window.addEventListener("online", callback);
-  window.addEventListener("offline", callback);
-  return () => {
-    window.removeEventListener("online", callback);
-    window.removeEventListener("offline", callback);
-  };
-}
-
-export function useOnline(): boolean {
-  return useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
-}
 
 /**
  * The desktop window's bar on screens without the app header (sign in, kitchen, waiter).
@@ -26,24 +12,6 @@ export function useOnline(): boolean {
  */
 export function CustomTitleBar() {
   const isElectron = useIsElectron();
-  const online = useOnline();
-  const [version, setVersion] = useState<string | null>(null);
-
-  useEffect(() => {
-    const api = isElectron ? window.electronAPI : undefined;
-    if (!api) return;
-    let cancelled = false;
-    api
-      .getAppVersion()
-      .then((value) => {
-        if (!cancelled && value) setVersion(value);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [isElectron]);
-
   // The window buttons follow the app's light or dark theme.
   useEffect(() => {
     const api = isElectron ? window.electronAPI : undefined;
@@ -66,11 +34,6 @@ export function CustomTitleBar() {
     >
       <Logo className="size-[22px]" />
       <span className="truncate text-[13px] font-semibold">{BRAND}</span>
-      {version && <span className="text-xs text-muted tabular-nums">v{version}</span>}
-      <span className={`ml-auto inline-flex items-center gap-1.5 text-xs font-medium ${online ? "text-muted" : "text-bad"}`}>
-        {online ? <Wifi size={12} /> : <WifiOff size={12} />}
-        {online ? "Online" : "Offline"}
-      </span>
     </header>
   );
 }

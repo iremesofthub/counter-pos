@@ -64,7 +64,14 @@ export function SignIn({ invited }: { invited?: boolean }) {
     setBusy(false);
   }
 
-  const withGoogle = () => attempt(() => supabase!.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin } }));
+  const withGoogle = () => attempt(async () => {
+    const open = window.electronAPI?.openSignIn;
+    const { data, error } = await supabase!.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin, skipBrowserRedirect: !!open } });
+    if (error || !open) return { error };
+    if (await open(data.url)) setNotice("Finish signing in with Google in your browser. CULINA opens here when you are done.");
+    else location.assign(data.url);
+    return { error: null };
+  });
   const signIn = () => attempt(async () => {
     // A 4-6 digit PIN is sent as the account's PIN password; anything longer is a normal password.
     const asPin = validPin(password) ? pinPassword(password) : password;

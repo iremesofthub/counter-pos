@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { PaymentForm } from "./PaymentForm";
 import { Plans, type Plan } from "./Plans";
 import { TYPE_LABEL, type BusinessType } from "@/lib/features";
-import { canImpersonate, impersonate, TEST_PASSWORD, TEST_ACCOUNTS } from "@/lib/impersonate";
+import { canImpersonate, impersonate, TEST_PASSWORD, TEST_ACCOUNTS, isTestOwner } from "@/lib/impersonate";
 import { today } from "@/lib/plan";
 import { supabase } from "@/lib/supabase";
 
@@ -75,7 +75,8 @@ export default function SuperadminPage() {
       supabase.from("plans").select("id, name, monthly_price, features, multi_type, is_free").order("created_at"),
     ]);
     setError(list.error?.message ?? offered.error?.message ?? "");
-    if (!list.error) setRows(list.data as Row[]);
+    // The published app keeps the TEST business out of the list.
+    if (!list.error) setRows((list.data as Row[]).filter((r) => canImpersonate || !isTestOwner(r.owner_email)));
     if (!offered.error) setPlans(offered.data as Plan[]);
   }, []);
 

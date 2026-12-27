@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onUpdateError: (callback) => subscribe("update:error", callback),
   checkForUpdate: () => ipcRenderer.invoke("update:check"),
   pendingUpdate: () => ipcRenderer.invoke("update:pending"),
+  openSignIn: (url) => ipcRenderer.invoke("auth:sign-in", url),
   startUpdate: () => ipcRenderer.invoke("update:start"),
   installUpdate: () => ipcRenderer.invoke("update:install"),
   minimizeWindow: () => ipcRenderer.invoke("window:minimize"),

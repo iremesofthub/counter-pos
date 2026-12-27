@@ -12,6 +12,8 @@ const fetchWithTimeout: typeof fetch = (input, init) =>
 export const supabase = url && key
   ? createClient(url, key, {
       global: { fetch: fetchWithTimeout },
+      // The desktop app gets Google's answer back from the browser as a code, which only it can use.
+      ...(typeof window !== "undefined" && window.electronAPI?.openSignIn && { auth: { flowType: "pkce" as const } }),
       // Notice a dead live connection sooner, and come back within a few seconds.
       realtime: { heartbeatIntervalMs: 10_000, reconnectAfterMs: (tries: number) => Math.min(tries * 500, 5_000) },
     })

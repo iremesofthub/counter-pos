@@ -29,6 +29,8 @@ export type ElectronAPI = {
   /** Optional: an app installed before the button has a preload without these two. */
   checkForUpdate?: () => Promise<UpdateCheck>;
   pendingUpdate?: () => Promise<string | null>;
+  /** Opens Google sign-in in the computer's browser. False where it has to stay in the window. */
+  openSignIn?: (url: string) => Promise<boolean>;
   startUpdate: () => Promise<void>;
   installUpdate: () => Promise<void>;
   minimizeWindow: () => Promise<void>;
