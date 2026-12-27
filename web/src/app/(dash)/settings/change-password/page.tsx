@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { useAccount } from "@/components/useMe";
+import { pinPassword, validPin } from "@/lib/pin";
 import { supabase } from "@/lib/supabase";
 
 export default function ChangePasswordPage() {
@@ -17,8 +18,8 @@ export default function ChangePasswordPage() {
     setNotice("");
     
     // Validate passwords
-    if (newPassword.length < 8) {
-      setNotice("New password must be at least 8 characters");
+    if (!validPin(newPassword) && newPassword.length < 8) {
+      setNotice("Enter a 4 to 6 digit PIN, or a password of 8 characters or more");
       return;
     }
     
@@ -32,7 +33,7 @@ export default function ChangePasswordPage() {
     try {
       // Update password via Supabase Auth
       const { error } = await supabase!.auth.updateUser({
-        password: newPassword
+        password: validPin(newPassword) ? pinPassword(newPassword) : newPassword
       });
       
       if (error) {
@@ -71,7 +72,7 @@ export default function ChangePasswordPage() {
           <div className="space-y-2">
             <h2 className="text-lg font-semibold">Update your password</h2>
             <p className="text-sm text-muted">
-              Choose a strong password with at least 8 characters.
+              Use a 4 to 6 digit PIN or a longer password.
             </p>
           </div>
           
@@ -81,8 +82,7 @@ export default function ChangePasswordPage() {
               <input
                 className="field"
                 type="password"
-                placeholder="At least 8 characters"
-                minLength={8}
+                placeholder="4 to 6 digit PIN or password"
                 required
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -95,7 +95,6 @@ export default function ChangePasswordPage() {
                 className="field"
                 type="password"
                 placeholder="Re-enter your new password"
-                minLength={8}
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -128,8 +127,7 @@ export default function ChangePasswordPage() {
         <section className="card space-y-2 p-4">
           <h3 className="font-medium">Password requirements</h3>
           <ul className="space-y-1 text-sm text-muted">
-            <li>• At least 8 characters long</li>
-            <li>• Use a mix of letters, numbers, and symbols</li>
+            <li>• A PIN of 4 to 6 digits, or at least 8 characters</li>
             <li>• Avoid using common words or phrases</li>
           </ul>
         </section>

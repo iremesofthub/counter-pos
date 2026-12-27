@@ -222,7 +222,7 @@ export function SignIn({ invited }: { invited?: boolean }) {
                   className="field py-3 pr-12 text-base bg-white text-gray-900 placeholder-gray-400 border-gray-300"
                   type={show ? "text" : "password"}
                   autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                  placeholder={mode === "signup" ? "4-6 digit PIN, or 8+ characters" : "4-6 digit PIN or your password"}
+                  placeholder={mode === "signup" ? "4 to 6 digit PIN" : "4-6 digit PIN or your password"}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
