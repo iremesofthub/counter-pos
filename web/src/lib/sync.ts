@@ -78,6 +78,19 @@ async function limitedRole(): Promise<boolean> {
   return role === "kitchen" || role === "waiter";
 }
 
+/**
+ * A cashier may add a product for review but not change one, so theirs is inserted and left alone
+ * if it is already there. Columns a row does not carry keep their defaults rather than becoming null.
+ */
+async function sendProducts(client: SupabaseClient, business: string, products: Product[]) {
+  const cashier = (await db.meta.get("role"))?.value === "cashier";
+  const added = cashier ? products.filter((p) => p.review === "pending") : [];
+  const rest = products.filter((p) => !added.includes(p));
+  const table = () => client.from("products");
+  if (added.length) await send(table().upsert(added.map((p) => productToRow(business, p)), { ignoreDuplicates: true, defaultToNull: false }));
+  if (rest.length) await send(table().upsert(rest.map((p) => productToRow(business, p)), { defaultToNull: false }));
+}
+
 const PREP = ["new", "preparing", "ready", "served"];
 
 /**
@@ -149,7 +162,7 @@ export async function push(client: SupabaseClient, business: string) {
         } else if (products.length) {
           const hosted = await hostPictures(client, business, products, (id, was, image) =>
             db.products.where("id").equals(id).and((p) => p.image === was).modify({ image }));
-          await send(client.from("products").upsert(hosted.map((p) => productToRow(business, p))));
+          await sendProducts(client, business, hosted);
         }
         await clearRows(productRows);
       } catch (e) {
@@ -227,7 +240,7 @@ export function pullOrders(client: SupabaseClient, business: string): Promise<vo
 }
 
 /** Every column but the picture. A new column in rows.ts must be listed here too, or it is not downloaded. */
-const PRODUCT_COLUMNS = "id, name, category, price, discount, options, recipe, available, prepared, popular, sort, area, updated_at";
+const PRODUCT_COLUMNS = "id, name, category, price, discount, options, recipe, available, prepared, popular, sort, area, review, added_by, updated_at";
 const STOCK_COLUMNS = "id, name, unit, reorder_level, pack_name, pack_size, cost, expiry_date, updated_at";
 
 type Row = Record<string, unknown>;
@@ -333,7 +346,7 @@ async function uploadFailedRecord(
   } else if (f.table === "stockLevels") {
     await send(client.from("stock_levels").upsert([stockLevelToRow(business, record as StockLevel)]));
   } else if (f.table === "products") {
-    await send(client.from("products").upsert([productToRow(business, record as Product)]));
+    await sendProducts(client, business, [record as Product]);
   }
 }
 

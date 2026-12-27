@@ -70,7 +70,7 @@ export function cleanProduct(input: Product): Product {
 
 /** Menu names stay unique, the same rule Save on the menu uses. */
 export function uniqueProduct(product: Product, existing: Product[]): void {
-  const twin = existing.find((p) => p.id !== product.id && p.name.toLowerCase() === product.name.toLowerCase());
+  const twin = existing.find((p) => p.id !== product.id && p.review !== "rejected" && p.name.toLowerCase() === product.name.toLowerCase());
   if (twin) throw new Error(`“${twin.name}” already exists.`);
 }
 
