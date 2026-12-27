@@ -19,16 +19,16 @@ import { ChangeDialog, CHANGES } from "./ChangeDialog";
 import { ItemDialog } from "./ItemDialog";
 import { ItemMenu } from "./ItemMenu";
 import { ProductForm } from "../menu/ProductForm";
-import { TransferDialog } from "./TransferDialog";
 import { amountText, beforeQty, daysUntil, expiryLevel, level, movementReference, qtyText, round, sortRows, stockCsv, usageCutoff, usedInWindow, type ChangeKind, type Row, type SortKey } from "./logic";
 
 const FILTERS = [["all", "All items"], ["attention", "Needs attention"], ["ok", "In stock"], ["out", "Out of stock"], ["low", "Low stock"], ["expiring", "Expiring"], ["expired", "Expired"]] as const;
 const COLUMNS: [SortKey, string][] = [["name", "Product"], ["unit", "Unit"], ["before", "Before"], ["used", "Used/Sold"], ["left", "Left"], ["reorderLevel", "Reorder point"], ["state", "Status"]];
 const PAGE = 10;
 
-type Location = "shop" | "kitchen";
+// Kitchen stock is hidden until its management is designed; its saved data and actions are kept.
+type Location = "shop";
 
-type Open = { type: "item"; item?: StockItem; location?: Location } | { type: "menu"; item: StockItem; location?: Location } | { type: "change"; kind: ChangeKind; item: StockItem; location?: Location } | { type: "transfer"; item: StockItem; location: Location };
+type Open = { type: "item"; item?: StockItem; location?: Location } | { type: "menu"; item: StockItem; location?: Location } | { type: "change"; kind: ChangeKind; item: StockItem; location?: Location };
 type StockRow = Row & { item: StockItem; image?: string };
 
 function download(name: string, csv: string) {
@@ -78,7 +78,6 @@ function locationStats(
 
 export function StockPageClient({ location: urlLocationProp }: { location?: string }) {
   const router = useRouter();
-  const urlLocation = (urlLocationProp as Location | null) ?? "shop";
   const [open, setOpen] = useState<Open | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [search, setSearch] = useState("");
@@ -122,7 +121,6 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
 
   if (!urlLocationProp) {
     const shop = locationStats("shop", items, levels, movements, now);
-    const kitchen = locationStats("kitchen", items, levels, movements, now);
 
     const openLocation = (loc: Location) => {
       router.push(`/stock?location=${loc}`);
@@ -131,7 +129,7 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
 
     return (
       <>
-        <PageHeader title="Stock" description="Two locations — Shop and Kitchen." />
+        <PageHeader title="Stock" description="Stock at the Shop." />
 
         {error && <p role="alert" className="mb-3 text-bad">{error}</p>}
 
@@ -166,40 +164,10 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
             <p className="mt-3 text-[13px]">{shop.rows.length ? `Open to see ${shop.rows.length} item${shop.rows.length === 1 ? "" : "s"}` : "No items yet at this location."}</p>
           </section>
 
-          <section className="card p-4" onClick={() => openLocation("kitchen")} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && openLocation("kitchen")} style={{ cursor: "pointer" }}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <Package size={24} className="shrink-0 text-accent" /> <span className="text-xl font-semibold">Kitchen</span>
-                </div>
-                <p className="text-xs text-muted">Cooking and issued stock</p>
-              </div>
-              <div className="text-right">
-                <div className="text-2xl font-semibold tabular-nums">{kitchen.rows.length}</div>
-                <div className="text-xs text-muted">items</div>
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <div className="card p-2">
-                <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Low stock</div>
-                <div className={`text-lg font-medium tabular-nums ${kitchen.lowCount > 0 ? "text-warn" : "text-muted"}`}>{kitchen.lowCount}</div>
-              </div>
-              <div className="card p-2">
-                <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Out of stock</div>
-                <div className={`text-lg font-medium tabular-nums ${kitchen.outCount > 0 ? "text-bad" : "text-muted"}`}>{kitchen.outCount}</div>
-              </div>
-            </div>
-            <div className="mt-3">
-              <div className="text-[11px] uppercase tracking-wider text-muted mb-1">Stock value</div>
-              <div className="text-lg font-semibold tabular-nums">{kitchen.anyCost ? money(kitchen.stockValue) : "—"}</div>
-            </div>
-            <p className="mt-3 text-[13px]">{kitchen.rows.length ? `Open to see ${kitchen.rows.length} item${kitchen.rows.length === 1 ? "" : "s"}` : "No items yet at this location."}</p>
-          </section>
         </div>
 
         <div className="mt-6 flex flex-wrap gap-2">
           <button className="btn btn-primary" onClick={() => setOpen({ type: "item", location: "shop" })}><Plus size={14} />New item at Shop</button>
-          <button className="btn btn-primary" onClick={() => setOpen({ type: "item", location: "kitchen" })}><Plus size={14} />New item at Kitchen</button>
         </div>
 
         {open?.type === "item" && <ItemDialog item={open.item} location={open.location ?? "shop"} onClose={close} />}
@@ -209,7 +177,8 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
 
   // ---- View 2: location-scoped table ------------------------------------------
 
-  const location = urlLocation;
+  // Any ?location= opens the Shop, including old Kitchen links.
+  const location: Location = "shop";
   const stats = locationStats(location, items, levels, movements, now);
   const rows = stats.rows.map((r) => ({
     ...r,
@@ -234,8 +203,6 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
   const visible = shown.slice(current * PAGE, (current + 1) * PAGE);
   const chosen = shown.filter((r) => picked.has(r.id));
   const allPicked = visible.length > 0 && visible.every((r) => picked.has(r.id));
-  const locationLabel = location === "shop" ? "Shop" : "Kitchen";
-  const locationIcon = location === "shop" ? <Building size={14} /> : <Package size={14} />;
 
   const pick = (ids: string[], on: boolean) => {
     const next = new Set(picked);
@@ -266,17 +233,8 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
     .sort((a, b) => b.at - a.at)
     .slice(0, 20);
 
-  const switchLocation = (next: Location) => {
-    router.push(`/stock?location=${next}`);
-    setPage(0);
-    setPicked(new Set());
-  };
-
-  const otherLocation = (loc: Location): Location => (loc === "shop" ? "kitchen" : "shop");
-
   const actions = (item: StockItem) => [
     ...(Object.keys(CHANGES) as ChangeKind[]).map((kind) => ({ label: CHANGES[kind].button, run: () => setOpen({ type: "change", kind, item, location }) })),
-    { label: `Transfer to ${otherLocation(location)}`, run: () => setOpen({ type: "transfer", item, location }) },
     { label: "Add to menu", run: () => setOpen({ type: "menu", item, location }) },
     { label: "Edit", run: () => setOpen({ type: "item", item, location }) },
     { label: "Delete", run: () => { void remove(item); }, danger: true },
@@ -284,12 +242,9 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
 
   return (
     <>
-      <PageHeader title={`${locationLabel} Stock`} description={`Items at the ${locationLabel}.`}
+      <PageHeader title="Shop Stock" description="Items at the Shop."
         action={
           <div className="flex flex-wrap gap-2">
-            <button className="btn whitespace-nowrap" onClick={() => switchLocation(location === "shop" ? "kitchen" : "shop")}>
-              {locationIcon} Switch to {location === "shop" ? "Kitchen" : "Shop"}
-            </button>
             <button className="btn" onClick={() => router.push("/stock")}><ChevronLeft size={14} /> Back</button>
             <button className="btn whitespace-nowrap" disabled={shown.length === 0}
               onClick={() => download(`${location}-stock.csv`, stockCsv(chosen.length ? chosen : shown))}>
@@ -443,8 +398,6 @@ export function StockPageClient({ location: urlLocationProp }: { location?: stri
         {open?.type === "change" && open.item && <ChangeDialog kind={open.kind} item={open.item} location={location} onClose={close} />}
 
         {open?.type === "item" && <ItemDialog item={open.item} location={location} onClose={close} />}
-
-        {open?.type === "transfer" && <TransferDialog item={open.item} from={open.location} onClose={close} />}
 
         {open?.type === "menu" && (
           <ProductForm from={open.item} stock={items} categories={[...new Set(products.map((p) => p.category))]} onClose={close} />
