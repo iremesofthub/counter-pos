@@ -5,10 +5,12 @@ import { useEffect, useState } from "react";
 import { createBusiness, googleEnabled, signOut } from "@/lib/account";
 import { BRAND } from "@/lib/brand";
 import { BUSINESS_TYPES, TYPE_LABEL, type BusinessType } from "@/lib/features";
+import { loginEmail, loginName } from "@/lib/login";
 import { pinPassword, validPin } from "@/lib/pin";
 import { TEST_PASSWORD, TEST_ACCOUNTS } from "@/lib/impersonate";
 import { supabase } from "@/lib/supabase";
 
+const BAD_ID = "Enter an email, a phone number or a username (3 or more characters).";
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** What each TEST role lands on — matches the role matrix in lib/roles.ts. */
@@ -67,14 +69,21 @@ export function SignIn({ invited }: { invited?: boolean }) {
   const signIn = () => attempt(async () => {
     // A 4-6 digit PIN is sent as the account's PIN password; anything longer is a normal password.
     const asPin = validPin(password) ? pinPassword(password) : password;
-    const first = await supabase!.auth.signInWithPassword({ email, password: asPin });
+    const address = loginEmail(email);
+    if (!address) return { error: new Error(BAD_ID) };
+    const first = await supabase!.auth.signInWithPassword({ email: address, password: asPin });
     if (!first.error || asPin === password) return first;
     // An older account whose real password happens to be 4-6 digits.
-    return supabase!.auth.signInWithPassword({ email, password });
+    return supabase!.auth.signInWithPassword({ email: address, password });
   });
   const signUp = () => attempt(async () => {
-    const { error } = await supabase!.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
-    return { error };
+    const address = loginEmail(email);
+    if (!address) return { error: new Error(BAD_ID) };
+    const secret = validPin(password) ? pinPassword(password) : password;
+    const { data, error } = await supabase!.auth.signUp({ email: address, password: secret, options: { emailRedirectTo: location.origin } });
+    if (error || data.session) return { error };
+    // The database confirms every new account, so it goes straight in.
+    return supabase!.auth.signInWithPassword({ email: address, password: secret });
   });
 
   /** One-click sign in as a TEST account, no typing. Keeps `busy` while signing in. */
@@ -188,7 +197,7 @@ export function SignIn({ invited }: { invited?: boolean }) {
                   <div className="w-full border-t border-gray-300" />
                 </div>
                 <div className="relative flex justify-center text-sm">
-                  <span className="bg-white px-4 text-gray-500">or continue with email</span>
+                  <span className="bg-white px-4 text-gray-500">or continue with</span>
                 </div>
               </div>
             </>
@@ -196,12 +205,13 @@ export function SignIn({ invited }: { invited?: boolean }) {
 
           <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
             <label className="block space-y-2">
-              <span className="text-sm font-semibold text-gray-900">Email address</span>
+              <span className="text-sm font-semibold text-gray-900">Email, phone or username</span>
               <input
                 className="field py-3 text-base bg-white text-gray-900 placeholder-gray-400 border-gray-300"
-                type="email"
-                autoComplete="email"
-                placeholder="you@example.com"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                placeholder="Email, 07... or username"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -210,16 +220,15 @@ export function SignIn({ invited }: { invited?: boolean }) {
             
             <label className="block space-y-2">
               <span className="text-sm font-semibold text-gray-900">
-                {mode === "signin" ? "PIN or password" : "Password"}
+                PIN or password
               </span>
               <div className="relative">
                 <input
                   className="field py-3 pr-12 text-base bg-white text-gray-900 placeholder-gray-400 border-gray-300"
                   type={show ? "text" : "password"}
                   autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                  placeholder={mode === "signup" ? "At least 8 characters" : "4-6 digit PIN or your password"}
+                  placeholder={mode === "signup" ? "4-6 digit PIN, or 8+ characters" : "4-6 digit PIN or your password"}
                   required
-                  minLength={mode === "signup" ? 8 : undefined}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
@@ -239,7 +248,7 @@ export function SignIn({ invited }: { invited?: boolean }) {
             <button
               type="submit"
               className="btn btn-primary w-full justify-center py-3.5 text-base font-semibold shadow-lg shadow-accent/20 transition-all hover:shadow-xl hover:shadow-accent/30"
-              disabled={busy || (mode === "signup" && (!email || password.length < 8))}
+              disabled={busy || (mode === "signup" && (!email || (!validPin(password) && password.length < 8)))}
             >
               {busy ? (
                 <span className="flex items-center gap-2">
@@ -344,7 +353,7 @@ export function Register({ email, onCreated }: { email: string; onCreated: (busi
 
   return (
     <Frame title="Register your business">
-      <p className="text-muted">Signed in as {email}.</p>
+      <p className="text-muted">Signed in as {loginName(email)}.</p>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); register(); }}>
         <label className="block space-y-1">
           <span className="font-medium">Business name</span>

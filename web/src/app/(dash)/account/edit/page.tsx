@@ -1,5 +1,6 @@
 "use client";
 
+import { loginName } from "@/lib/login";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { MyPinCard } from "@/components/MyPinCard";
@@ -29,7 +30,7 @@ export default function EditProfilePage() {
             <MyPinCard business={account.business} person={person} onSaved={() => { syncNow().catch(() => {}); }} />
             {switched && (
               <p className="card p-4 text-sm text-muted">
-                You are using the till as <strong className="text-text">{me.name}</strong>. Name and PIN changes apply to the signed-in account, {account.email}.
+                You are using the till as <strong className="text-text">{me.name}</strong>. Name and PIN changes apply to the signed-in account, {loginName(account.email)}.
               </p>
             )}
           </>

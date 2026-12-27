@@ -1,3 +1,4 @@
+import { isStandIn } from "@/lib/login";
 import { Eye, Mail, Trash2, type LucideIcon } from "lucide-react";
 import type { Person } from "@/lib/staff";
 
@@ -18,6 +19,6 @@ export type StaffAction = {
 
 export const STAFF_ACTIONS: StaffAction[] = [
   { id: "view", label: "View", icon: Eye, show: () => true, run: (p, on) => on.view(p) },
-  { id: "email", label: "Email", icon: Mail, show: (p) => !!p.email, href: (p) => `mailto:${p.email}` },
+  { id: "email", label: "Email", icon: Mail, show: (p) => !!p.email && !isStandIn(p.email), href: (p) => `mailto:${p.email}` },
   { id: "remove", label: "Remove", icon: Trash2, danger: true, show: (_, editable) => editable, run: (p, on) => on.remove(p) },
 ];

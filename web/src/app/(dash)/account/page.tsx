@@ -1,5 +1,6 @@
 "use client";
 
+import { loginName } from "@/lib/login";
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -50,7 +51,7 @@ export default function AccountPage() {
         {!supabase && <p>No backend is configured for this copy of the app.</p>}
         {account && (
           <>
-            <p>Signed in as <strong>{account.email}</strong></p>
+            <p>Signed in as <strong>{loginName(account.email)}</strong></p>
             {plan && <p>Plan: <strong>{plan.name}</strong></p>}
             <p className="text-muted">
               {status?.waiting ?? 0} changes waiting to upload.

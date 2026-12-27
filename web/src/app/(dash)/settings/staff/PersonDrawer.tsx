@@ -1,5 +1,6 @@
 "use client";
 
+import { loginName } from "@/lib/login";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { money } from "@/lib/calc";
@@ -62,7 +63,7 @@ export function PersonDrawer({ business, person, roles, editable, onRole, onRemo
           <span className="grid size-12 shrink-0 place-items-center rounded-full bg-tint text-lg font-semibold">{person.name.charAt(0).toUpperCase()}</span>
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-lg font-semibold">{person.name}</h2>
-            <p className="truncate text-muted">{person.email ?? "No email"}</p>
+            <p className="truncate text-muted">{person.email ? loginName(person.email) : "No email"}</p>
           </div>
           <button type="button" className="btn" onClick={onClose} aria-label="Close" autoFocus><X size={16} /></button>
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { loginName } from "@/lib/login";
 import { UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { MyPinCard } from "@/components/MyPinCard";
@@ -67,7 +68,7 @@ export default function StaffPage() {
   const editable = (p: Person) => mine && roles.includes(p.role) && p.user_id !== account.userId;
   const viewable = (p: Person) => mine && (me.role === "owner" || p.user_id === account.userId || roles.includes(p.role));
   const words = search.trim().toLowerCase();
-  const shown = people.filter((p) => (filter === "all" || p.role === filter) && `${p.name} ${p.email ?? ""}`.toLowerCase().includes(words));
+  const shown = people.filter((p) => (filter === "all" || p.role === filter) && `${p.name} ${loginName(p.email ?? "")}`.toLowerCase().includes(words));
   const present = [...new Set(people.map((p) => p.role))];
   const person = people.find((p) => p.user_id === viewing);
   const withPin = people.filter((p) => p.pin_hash).length;
@@ -106,7 +107,7 @@ export default function StaffPage() {
                     <td>
                       <div className="flex items-center gap-3">
                         <span className="grid size-9 shrink-0 place-items-center max-sm:hidden rounded-full bg-tint font-semibold">{p.name.charAt(0).toUpperCase()}</span>
-                        <div><div className="font-medium">{p.name}{p.user_id === account.userId && <span className="text-muted"> (you)</span>}</div><div className="text-xs text-muted max-sm:hidden">{p.email}</div><div className="text-xs text-muted sm:hidden">{ROLE_LABEL[p.role]} · {p.pin_hash ? "PIN set" : "No PIN"}</div></div>
+                        <div><div className="font-medium">{p.name}{p.user_id === account.userId && <span className="text-muted"> (you)</span>}</div><div className="text-xs text-muted max-sm:hidden">{loginName(p.email ?? "")}</div><div className="text-xs text-muted sm:hidden">{ROLE_LABEL[p.role]} · {p.pin_hash ? "PIN set" : "No PIN"}</div></div>
                       </div>
                     </td>
                     <td className="max-sm:hidden"><span className="rounded-md bg-tint px-2 py-1 text-xs font-medium">{ROLE_LABEL[p.role]}</span></td>
