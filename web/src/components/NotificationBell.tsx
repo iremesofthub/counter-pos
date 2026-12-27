@@ -13,11 +13,11 @@ import { useCurrent } from "./useMe";
 
 const TABS = [
   { key: "all", label: "All", has: () => true },
-  { key: "orders", label: "Orders", has: (n: Notice) => n.kind !== "stock" },
+  { key: "orders", label: "Orders", has: (n: Notice) => n.kind === "ready" || n.kind === "kitchen" },
   { key: "stock", label: "Stock", has: (n: Notice) => n.kind === "stock" },
 ] as const;
 
-const DOT = { stock: "bg-bad", ready: "bg-ok", kitchen: "bg-accent" };
+const DOT = { stock: "bg-bad", ready: "bg-ok", kitchen: "bg-accent", product: "bg-accent" };
 
 function storedRead(key: string): string[] {
   try {
@@ -43,6 +43,7 @@ export function NotificationBell({ now }: { now: number }) {
     stock: await db.stock.toArray(),
     movements: await db.movements.toArray(),
     orders: await db.orders.toArray(),
+    products: await db.products.toArray(),
   }));
 
   const can = (path: string) => !!me && canOpen(me.role, path);
@@ -55,6 +56,7 @@ export function NotificationBell({ now }: { now: number }) {
         stock: can("/stock") && prefs.stock,
         ready: preparing && serves && prefs.ready,
         kitchen: preparing && can("/kitchen") && prefs.kitchen,
+        product: can("/menu"),
       }, now)
     : [];
 
@@ -90,7 +92,7 @@ export function NotificationBell({ now }: { now: number }) {
   const shown = list.filter(current.has);
 
   const view = (n: Notice) => () => { markRead([n.id]); setOpen(false); };
-  const target = (n: Notice) => (n.kind === "stock" ? "/stock" : n.kind === "ready" ? "/pickup" : "/kitchen");
+  const target = (n: Notice) => (n.kind === "stock" ? "/stock" : n.kind === "product" ? "/menu" : n.kind === "ready" ? "/pickup" : "/kitchen");
 
   return (
     <div
@@ -154,7 +156,7 @@ export function NotificationBell({ now }: { now: number }) {
                 <li key={n.id} className={`px-6 ${read.has(n.id) ? "" : "bg-accent/5"}`}>
                   <div className="flex gap-4 border-b border-line py-3.5">
                     <span className="relative grid size-11 shrink-0 place-items-center rounded-xl bg-tint text-sm font-semibold">
-                      {n.kind === "stock" ? <Package size={20} /> : `#${n.orderNo}`}
+                      {n.orderNo === undefined ? <Package size={20} /> : `#${n.orderNo}`}
                       <span className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-surface ${DOT[n.kind]}`} />
                     </span>
                     <div className="min-w-0 flex-1">
@@ -165,7 +167,7 @@ export function NotificationBell({ now }: { now: number }) {
                         {n.kind === "stock" ? (
                           <Link href={target(n)} className="btn" onClick={view(n)}>View stock</Link>
                         ) : (
-                          <Link href={target(n)} className="btn" onClick={view(n)}>View order</Link>
+                          <Link href={target(n)} className="btn" onClick={view(n)}>{n.kind === "product" ? "Review" : "View order"}</Link>
                         )}
                       </div>
                     </div>

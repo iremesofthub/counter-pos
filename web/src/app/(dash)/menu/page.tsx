@@ -14,7 +14,7 @@ import { db } from "@/lib/db";
 import { DEFAULT_CONFIG, has } from "@/lib/features";
 import type { Product } from "@/lib/types";
 import { categoriesOf, sortProducts } from "../../pos/menu";
-import { setAvailable, setPrepared } from "./actions";
+import { reviewProduct, setAvailable, setPrepared } from "./actions";
 import { optionSummary } from "./logic";
 import { ProductForm } from "./ProductForm";
 
@@ -29,7 +29,10 @@ export default function MenuPage() {
   const kitchen = has(useConfig() ?? DEFAULT_CONFIG, "kitchen");
   const data = useLiveQuery(async () => ({ products: await db.products.toArray(), stock: await db.stock.toArray() }));
 
-  const products = sortProducts(data?.products ?? []);
+  // What cashiers added comes first until it is decided on; rejected items are not listed.
+  const products = sortProducts((data?.products ?? []).filter((p) => p.review !== "rejected"))
+    .sort((a, b) => Number(b.review === "pending") - Number(a.review === "pending"));
+  const waiting = products.filter((p) => p.review === "pending").length;
   const categories = categoriesOf(products);
   const stockName = new Map(data?.stock.map((s) => [s.id, s]));
   const soldOut = products.filter((p) => !p.available).length;
@@ -48,6 +51,12 @@ export default function MenuPage() {
         <StatCard label="Available" value={String(products.length - soldOut)} icon={CircleCheck} tone="ok" />
         <StatCard label="Sold Out" value={String(soldOut)} icon={CircleOff} tone="bad" />
       </StatRow>
+
+      {waiting > 0 && (
+        <p role="status" className="card mt-4 border-accent p-3 font-medium">
+          {waiting === 1 ? "1 product added by a cashier is" : `${waiting} products added by cashiers are`} waiting for your approval.
+        </p>
+      )}
 
       <section className="card mt-4 p-3" aria-label="Products">
         <div className="flex flex-wrap items-center gap-3">
@@ -76,12 +85,20 @@ export default function MenuPage() {
                 <div className={list ? "min-w-40 flex-1" : "mt-2"}>
                   <div className="font-medium leading-tight">{p.name}</div>
                   <div className="text-xs text-muted">{p.category}{options && ` · ${options}`}</div>
+                  {p.review === "pending" && <div className="text-xs font-medium text-link">Added by {p.addedBy || "a cashier"} · waiting for approval</div>}
                   {recipe && <div className="truncate text-xs text-muted" title={recipe}>Uses {recipe}</div>}
                 </div>
                 <div className={`flex items-center gap-2 ${list ? "w-48 justify-between" : "mt-auto justify-between pt-2"}`}>
                   <span className="text-[13px] font-semibold text-link"><Price product={p} /></span>
                   <span className={`text-xs font-medium ${p.available ? "text-ok" : "text-bad"}`}>{p.available ? "Available" : "Sold out"}</span>
                 </div>
+                {p.review === "pending" && (
+                  <div className={`flex gap-2 ${list ? "w-48" : "mt-2"}`}>
+                    <button className="btn btn-primary flex-1" aria-label={`Approve: ${p.name}`} onClick={() => reviewProduct(p.id, true)}>Approve</button>
+                    <button className="btn flex-1" aria-label={`Reject: ${p.name}`}
+                      onClick={() => { if (confirm(`Reject “${p.name}”? It can no longer be sold. Sales already made stay.`)) reviewProduct(p.id, false); }}>Reject</button>
+                  </div>
+                )}
                 {kitchen && (
                   <label className={`flex items-center gap-2 text-xs ${list ? "w-36" : "mt-2"}`}>
                     <input type="checkbox" checked={p.prepared} aria-label={`Send to kitchen screen: ${p.name}`}

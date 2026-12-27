@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, CreditCard, LogOut, Moon, Settings, SlidersHori
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/lib/account";
+import { avatarFor } from "@/lib/avatar";
 import { useTheme } from "@/lib/theme";
 import { usePlan } from "@/lib/config";
 import { canOpen, ROLE_LABEL } from "@/lib/roles";
@@ -48,7 +49,10 @@ export function ProfileMenu({ children }: { children?: React.ReactNode }) {
   return (
     <div ref={root} className="relative">
       <button type="button" className="flex items-center gap-1.5" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Profile menu, ${name}`}>
-        <span className="grid size-9 place-items-center rounded-full bg-tint font-semibold">{name.charAt(0).toUpperCase()}</span>
+        {me?.userId
+          // eslint-disable-next-line @next/next/no-img-element -- drawn on this device, nothing to optimise
+          ? <img src={avatarFor(me.userId)} alt="" className="size-9 rounded-full" />
+          : <span className="grid size-9 place-items-center rounded-full bg-tint font-semibold">{name.charAt(0).toUpperCase()}</span>}
         <Chevron size={16} className="text-muted" />
       </button>
 

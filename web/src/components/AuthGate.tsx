@@ -6,7 +6,7 @@ import { DB_KEY } from "@/lib/db";
 import { supabase } from "@/lib/supabase";
 import type { Role } from "@/lib/roles";
 import { Join } from "./Join";
-import { Splash } from "./Logo";
+import { Splash } from "./Splash";
 import { Register, SignIn } from "./SignIn";
 
 type User = { id: string; email: string };

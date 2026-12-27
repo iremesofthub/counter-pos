@@ -1,10 +1,10 @@
 // What the bell shows. Worked out from the device's own data, so it also works offline.
 import { onHand } from "./calc";
-import type { Order, StockItem, StockMovement } from "./types";
+import type { Order, Product, StockItem, StockMovement } from "./types";
 
 export type Notice = {
   id: string;
-  kind: "stock" | "ready" | "kitchen";
+  kind: "stock" | "ready" | "kitchen" | "product";
   /** The bold start of the line, then the rest of it. */
   subject: string;
   text: string;
@@ -16,13 +16,13 @@ export type Notice = {
   at: number;
 };
 
-export type Show = { stock: boolean; ready: boolean; kitchen: boolean };
+export type Show = { stock: boolean; ready: boolean; kitchen: boolean; product?: boolean };
 
 /** Older orders that were never marked served are left out. */
 const DAY = 86_400_000;
 
 export function notices(
-  data: { stock: StockItem[]; movements: StockMovement[]; orders: Order[] },
+  data: { stock: StockItem[]; movements: StockMovement[]; orders: Order[]; products?: Product[] },
   show: Show,
   now: number,
 ): Notice[] {
@@ -46,6 +46,19 @@ export function notices(
         at: Math.max(0, ...own.map((m) => m.at)),
       });
     }
+  }
+
+  for (const p of show.product ? data.products ?? [] : []) {
+    if (p.review !== "pending") continue;
+    list.push({
+      id: `product:${p.id}`,
+      kind: "product",
+      subject: p.name,
+      text: "was added by a cashier and needs approval",
+      source: p.addedBy || "Cashier",
+      detail: `${p.price.toLocaleString("en-US")} RWF · ${p.category}`,
+      at: 0,
+    });
   }
 
   for (const order of data.orders) {

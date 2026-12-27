@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { usePrintReceipt } from "@/components/Print";
 import { Shell } from "@/components/Shell";
@@ -10,6 +10,8 @@ import { cartStockCheck } from "@/lib/calc";
 import { useConfig } from "@/lib/config";
 import { DEFAULT_CONFIG, has } from "@/lib/features";
 import { db } from "@/lib/db";
+import { heldCart, holdCart } from "@/lib/held";
+import { canOpen } from "@/lib/roles";
 import { loadDrafts, removeDraft, saveDraft, type Draft } from "@/lib/drafts";
 import { completeSale, takeOrder } from "@/lib/sales";
 import { syncNow } from "@/lib/sync";
@@ -48,13 +50,17 @@ export default function Pos() {
     };
   });
   const drafts = useLiveQuery(loadDrafts) ?? [];
-  const products = data?.products ?? [];
+  // A rejected item is kept for past sales but no longer sold.
+  const products = (data?.products ?? []).filter((p) => p.review !== "rejected");
   const stock = data?.stock ?? [];
   const movements = data?.movements ?? [];
   const onHandByStock = onHand(movements.filter((m: { location?: string }) => (m.location ?? "shop") === "shop"));
 
   const [search, setSearch] = useState("");
-  const [cart, setCart] = useState<Cart>(EMPTY_CART);
+  const me = useCurrent();
+  const owner = me?.userId ?? "";
+  const [cart, setCart] = useState<Cart>(() => heldCart(owner) ?? EMPTY_CART);
+  useEffect(() => holdCart(owner, cart), [owner, cart]);
   const [configuring, setConfiguring] = useState<Product | null>(null);
   const [paying, setPaying] = useState(false);
   const [done, setDone] = useState<Order | null>(null);
@@ -65,7 +71,6 @@ export default function Pos() {
   // Gives the order panel a fresh start after each sale.
   const [sales, setSales] = useState(0);
 
-  const me = useCurrent();
   const business = useAccount()?.business;
   const tables = has(useConfig() ?? DEFAULT_CONFIG, "tables");
   // Without table service a new or drafted dine-in order is a counter order.
@@ -254,7 +259,7 @@ export default function Pos() {
         <Stats today={data?.today ?? []} yesterday={data?.yesterday ?? []} />
         {tables && business && <TableOrders business={business} />}
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
-          <MenuPanel products={products} search={search} onSearch={setSearch} onPick={pick} onEnter={pickFirst} />
+          <MenuPanel canAdd={!!me && canOpen(me.role, "/new-product")} products={products} search={search} onSearch={setSearch} onPick={pick} onEnter={pickFirst} />
           <OrderPanel key={sales} tables={tables} cart={current} products={products} done={done} drafts={drafts} error={(paying || sending) ? "" : error}
             onChange={change} onCharge={() => { setError(""); setPaying(true); }} onSaveDraft={setAside} onResume={resume}
             onDelete={(id) => removeDraft(id).catch(() => setError("The draft was not deleted."))}

@@ -53,6 +53,8 @@ export const productToRow = (business: string, p: Product): Row => ({
   // Sent only when there is one to set or clear, so other edits never depend on the column.
   ...(p.discount !== undefined && { discount: p.discount }),
   options: p.options, recipe: p.recipe, available: p.available, prepared: p.prepared,
+  // Only products a cashier added have these.
+  ...(p.review && { review: p.review }), ...(p.addedBy && { added_by: p.addedBy }),
   image: p.image ?? null, popular: p.popular ?? null, sort: p.sort ?? null, area: p.area ?? null,
   updated_at: new Date().toISOString(),
 });
@@ -66,6 +68,8 @@ export const rowToProduct = (r: Row): Product => ({
   ...(r.popular != null && { popular: r.popular as boolean }),
   ...(r.sort != null && { sort: r.sort as number }),
   ...(r.area != null && { area: r.area as Product["area"] }),
+  ...(r.review != null && { review: r.review as Product["review"] }),
+  ...(r.added_by != null && { addedBy: r.added_by as string }),
 });
 
 export const stockToRow = (business: string, s: StockItem): Row => ({
