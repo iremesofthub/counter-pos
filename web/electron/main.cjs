@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { app, BrowserWindow, ipcMain, dialog, Menu, powerSaveBlocker } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, Menu, powerSaveBlocker, shell } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { printRawWindows } = require("./raw-print.cjs");
 const { createHub } = require("./hub.cjs");
+const { isSignInUrl, signInReturn, SIGNED_IN_PAGE } = require("./google-signin.cjs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
@@ -23,6 +24,8 @@ let nextServer;
 let updateTimer;
 // The newest version the feed offered, so the header button can show its red dot on any screen.
 let availableVersion = null;
+// Set while Google sign-in is open in the person's browser: until when its answer is expected.
+let signInUntil = 0;
 
 function isPortFree(port) {
   return new Promise((resolve) => {
@@ -60,7 +63,17 @@ async function cashierUrl() {
   const nextApp = next({ dev: false, dir: app.getAppPath(), hostname: "127.0.0.1" });
   await nextApp.prepare();
   const handle = nextApp.getRequestHandler();
-  nextServer = http.createServer((request, response) => handle(request, response));
+  nextServer = http.createServer((request, response) => {
+    // The browser coming back from Google: hand the answer to the app window, which started it.
+    const back = Date.now() < signInUntil ? signInReturn(request) : null;
+    if (!back) return handle(request, response);
+    signInUntil = 0;
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    response.end(SIGNED_IN_PAGE);
+    void mainWindow?.loadURL(`http://127.0.0.1:${FIXED_PORT}${back}`);
+    if (mainWindow?.isMinimized()) mainWindow.restore();
+    mainWindow?.focus();
+  });
   await new Promise((resolve, reject) => {
     nextServer.once("error", reject);
     nextServer.listen(FIXED_PORT, "127.0.0.1", resolve);
@@ -258,6 +271,15 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle("update:pending", () => availableVersion);
+
+  // Google sign-in happens in the person's own browser. False (the development window, which has
+  // no server here to come back to) means the page should sign in inside the window instead.
+  ipcMain.handle("auth:sign-in", async (_event, url) => {
+    if (!nextServer || !isSignInUrl(url)) return false;
+    signInUntil = Date.now() + 10 * 60 * 1000;
+    await shell.openExternal(url);
+    return true;
+  });
 
   // The header's "check for updates" button. "failed" (offline, feed unreachable) is never
   // reported as up to date.

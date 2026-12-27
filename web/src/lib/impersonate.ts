@@ -2,13 +2,13 @@
 
 import { supabase } from "./supabase";
 
-/** Impersonation is a building tool, never part of a production build. */
+/** The TEST tools are for building on this computer: a production build leaves them, and their password, out. */
 export const canImpersonate = process.env.NODE_ENV !== "production";
 
 /** Test people offered on the login screen while building. All share the same password. */
-export const TEST_PASSWORD = "TestCafe@2026";
+export const TEST_PASSWORD = process.env.NODE_ENV !== "production" ? "TestCafe@2026" : "";
 
-export const TEST_ACCOUNTS = [
+export const TEST_ACCOUNTS = process.env.NODE_ENV !== "production" ? [
   { name: "Manager", role: "Manager", email: "test.manager@example.com" },
   { name: "Cashier 1", role: "Cashier", email: "test.cashier1@example.com" },
   { name: "Cashier 2", role: "Cashier", email: "test.cashier2@example.com" },
@@ -17,7 +17,10 @@ export const TEST_ACCOUNTS = [
   { name: "Kitchen 2", role: "Kitchen", email: "test.kitchen2@example.com" },
   { name: "Waiter 1", role: "Waiter", email: "test.waiter1@example.com" },
   { name: "Waiter 2", role: "Waiter", email: "test.waiter2@example.com" },
-] as const;
+] as const : [];
+
+/** A business that exists only for testing: its owner is a TEST account. */
+export const isTestOwner = (email: string | null) => /^test\..*@example\.com$/.test(email ?? "");
 
 export const IMPERSONATION_KEY = "counter.impersonate";
 
