@@ -83,3 +83,21 @@ export function compactMoney(amount: number, currency = "RWF"): string {
   if (n >= 1000) return `${sign}${currency} ${Number((n / 1000).toFixed(1))}K`;
   return `${sign}${currency} ${Math.round(n).toLocaleString("en-US")}`;
 }
+
+export type KitchenStats = { waiting: number; preparing: number; ready: number; served: number };
+
+/** What the kitchen screen's person cares about: open tickets now, and what went out today. */
+export function kitchenStats(orders: Order[], now: number): KitchenStats {
+  const today = new Date(now).toDateString();
+  const stats: KitchenStats = { waiting: 0, preparing: 0, ready: 0, served: 0 };
+  for (const order of orders) {
+    if (order.status === "void") continue;
+    const isToday = new Date(order.createdAt).toDateString() === today;
+    if (!isToday) continue;
+    if (order.prepStatus === "new") stats.waiting += 1;
+    else if (order.prepStatus === "preparing") stats.preparing += 1;
+    else if (order.prepStatus === "ready") stats.ready += 1;
+    else stats.served += 1;
+  }
+  return stats;
+}

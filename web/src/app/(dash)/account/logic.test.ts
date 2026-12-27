@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Order } from "@/lib/types";
-import { compactMoney, filterOrders, initials, isMine, itemsSummary, profileOrders, profileStats } from "./logic";
+import { compactMoney, filterOrders, initials, isMine, itemsSummary, kitchenStats, profileOrders, profileStats } from "./logic";
 
 function order(over: Partial<Order>): Order {
   return {
@@ -79,5 +79,20 @@ describe("compact sales figures", () => {
     expect(compactMoney(1_200_000)).toBe("RWF 1.2M");
     expect(compactMoney(999_600)).toBe("RWF 1M");
     expect(compactMoney(-2500)).toBe("-RWF 2.5K");
+  });
+});
+
+describe("kitchen figures", () => {
+  it("counts today's tickets by stage and leaves out voids and older days", () => {
+    const now = new Date(2026, 11, 27, 15).getTime();
+    const at = new Date(2026, 11, 27, 9).getTime();
+    expect(kitchenStats([
+      order({ createdAt: at, prepStatus: "new" }),
+      order({ createdAt: at, prepStatus: "preparing" }),
+      order({ createdAt: at, prepStatus: "ready" }),
+      order({ createdAt: at, prepStatus: "served" }),
+      order({ createdAt: at, prepStatus: "new", status: "void" }),
+      order({ createdAt: new Date(2026, 11, 26, 9).getTime(), prepStatus: "served" }),
+    ], now)).toEqual({ waiting: 1, preparing: 1, ready: 1, served: 1 });
   });
 });

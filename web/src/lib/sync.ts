@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { checkSuspended, syncConfig } from "./config";
 import { db } from "./db";
+import { syncDrafts } from "./drafts-sync";
 import { hostPictures, keepPictures } from "./pictures";
 import { syncProfile } from "./profile";
 import { syncStaff } from "./staff";
@@ -437,6 +438,8 @@ async function run(): Promise<boolean> {
   const client = supabase;
   await withOrders(() => push(client, business));
   await retryFailed();
+  // Drafts are a convenience: trouble with them must never hold up sales. They are tried again next time.
+  await syncDrafts(client, business).catch(() => {});
   await pull(supabase, business);
   await syncProfile(supabase, String(business));
   await db.meta.put({ key: "syncedAt", value: Date.now() });
