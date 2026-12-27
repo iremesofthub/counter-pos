@@ -2,6 +2,7 @@
 
 import { Price } from "@/components/Price";
 import { Mail, Plus, Search, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ViewToggle, useView } from "@/components/ViewToggle";
 import { money } from "@/lib/calc";
@@ -11,7 +12,8 @@ import { ProductImage } from "@/components/ProductImage";
 
 const PAGE = 12;
 
-export function MenuPanel({ products, search, onSearch, onPick, onEnter }: {
+export function MenuPanel({ products, search, onSearch, onPick, onEnter, canAdd }: {
+  canAdd?: boolean;
   products: Product[]; search: string; onSearch: (value: string) => void; onPick: (p: Product) => void; onEnter: () => void;
 }) {
   const [category, setCategory] = useState(ALL);
@@ -125,7 +127,16 @@ export function MenuPanel({ products, search, onSearch, onPick, onEnter }: {
           );
         })}
       </div>
-      {matches.length === 0 && <p className="p-8 text-center text-muted">No products found.</p>}
+      {matches.length === 0 && (
+        <div className="p-8 text-center text-muted">
+          <p>No products found.</p>
+          {canAdd && (
+            <Link className="btn btn-primary mt-3" href={search.trim() ? `/new-product?name=${encodeURIComponent(search.trim())}` : "/new-product"}>
+              <Plus size={14} />Add the missing product
+            </Link>
+          )}
+        </div>
+      )}
       {hasMore && <div ref={sentinel} aria-hidden className="h-1" />}
     </section>
   );

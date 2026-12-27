@@ -40,6 +40,10 @@ export type Product = {
   sort?: number;
   /** Which side of a hybrid business sells it, for filtering. */
   area?: BusinessType;
+  /** Set on what a cashier added: "pending" until an owner or manager approves or rejects it. */
+  review?: "pending" | "approved" | "rejected";
+  /** Who added it, when a cashier did. */
+  addedBy?: string;
 };
 
 export type StockItem = {
