@@ -58,13 +58,13 @@ describe("close sheet", () => {
     expect(difference({ closing: 45, expected: 44 })).toBe("1 more than expected");
   });
 
-  it("keeps figures written over the system's, says so, and can be edited again", () => {
-    const row = buildRow(line(20, 0, 5, 500), { opening: 22, stockIn: 0, price: 600 });
-    expect(row).toMatchObject({ total: 22, closing: null, value: 0, expected: 17, typed: { opening: 22, price: 600 } });
-    expect(row.changed).toBe("Changed: opening (system: 20), price (system: 500)");
-    expect(difference(row)).toBe("");
-    // Later sales still reach the figures nobody wrote over.
-    expect(buildRow(line(20, 0, 9, 500), entryOf(row))).toMatchObject({ opening: 22, stockOut: 9, price: 600 });
+  it("lets only stock in be written over, and says so", () => {
+    const old = { opening: 22, stockOut: 1, price: 600, stockIn: 3, closing: 20 };
+    const row = buildRow(line(20, 0, 5, 500), old);
+    expect(row).toMatchObject({ opening: 20, stockIn: 3, stockOut: 5, price: 500, expected: 18, value: 10000, typed: { stockIn: 3 } });
+    expect(row.changed).toBe("Changed: stock in (system: 0)");
+    // Later sales still reach stock out.
+    expect(buildRow(line(20, 0, 9, 500), entryOf(row))).toMatchObject({ stockIn: 3, stockOut: 9, expected: 14 });
   });
 
   it("shows a day by its latest save", () => {
@@ -86,7 +86,8 @@ describe("excel file", () => {
     expect(xml).toContain("CLOSING VALUE (RWF)");
     expect(xml).toContain("<f>C6+D6</f><v>72</v>");
     expect(xml).toContain('<c r="F6" s="5"><v>28</v></c>');
-    expect(xml).toContain("<f>SUM(I6:I6)</f><v>21000</v>");
+    expect(xml).toContain("<f>E6-F6</f><v>44</v>");
+    expect(xml).toContain("<f>SUM(J6:J6)</f><v>21000</v>");
     expect(xml).toContain("(2 missing)");
     // A name starting with "=" stays text.
     expect(xml).toContain("=1+1 &lt;Water&gt;");

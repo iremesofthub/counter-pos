@@ -1,9 +1,9 @@
 // The close-of-day sheet as an .xlsx file. Written by hand so the app needs no spreadsheet library.
 import { difference, longDate, totalValue, type CloseSheet } from "./logic";
 
-const HEAD = ["No.", "ITEM / PRODUCT", "OPENING STOCK", "STOCK IN", "TOTAL AVAILABLE", "STOCK OUT", "CLOSING STOCK", "UNIT PRICE (RWF)", "CLOSING VALUE (RWF)", "REMARKS"];
-const WIDTHS = [6, 32, 11, 10, 12, 10, 11, 13, 16, 34];
-const COLUMNS = "ABCDEFGHIJ";
+const HEAD = ["No.", "ITEM / PRODUCT", "OPENING STOCK", "STOCK IN", "TOTAL AVAILABLE", "STOCK OUT", "EXPECTED CLOSING", "CLOSING STOCK", "UNIT PRICE (RWF)", "CLOSING VALUE (RWF)", "REMARKS"];
+const WIDTHS = [6, 32, 11, 10, 12, 10, 11, 11, 13, 16, 34];
+const COLUMNS = "ABCDEFGHIJK";
 
 // Indexes into cellXfs below.
 const STYLE = { title: 1, meta: 2, head: 3, text: 4, number: 5, money: 6, totalText: 7, totalMoney: 8, counted: 9, sign: 10 };
@@ -38,10 +38,11 @@ export function sheetXml(sheet: CloseSheet, business: string): string {
       number(`D${r}`, STYLE.number, line.stockIn),
       number(`E${r}`, STYLE.number, line.total, `C${r}+D${r}`),
       number(`F${r}`, STYLE.number, line.stockOut),
-      line.closing === null ? text(`G${r}`, STYLE.counted, "") : number(`G${r}`, STYLE.counted, line.closing),
-      number(`H${r}`, STYLE.money, line.price),
-      line.closing === null ? text(`I${r}`, STYLE.money, "") : number(`I${r}`, STYLE.money, line.value, `ROUND(G${r}*H${r},0)`),
-      text(`J${r}`, STYLE.text, remarks),
+      number(`G${r}`, STYLE.number, line.expected, `E${r}-F${r}${line.lost ? `-${line.lost}` : ""}`),
+      line.closing === null ? text(`H${r}`, STYLE.counted, "") : number(`H${r}`, STYLE.counted, line.closing),
+      number(`I${r}`, STYLE.money, line.price),
+      line.closing === null ? text(`J${r}`, STYLE.money, "") : number(`J${r}`, STYLE.money, line.value, `ROUND(H${r}*I${r},0)`),
+      text(`K${r}`, STYLE.text, remarks),
     ].join(""), remarks.length > 36 ? undefined : 20);
   });
 
@@ -53,13 +54,13 @@ export function sheetXml(sheet: CloseSheet, business: string): string {
     ...body,
     row(total, [...COLUMNS].map((c) => {
       if (c === "A") return text(`A${total}`, STYLE.totalText, "TOTAL");
-      if (c === "I") return number(`I${total}`, STYLE.totalMoney, totalValue(rows), rows.length ? `SUM(I${first}:I${end})` : undefined);
+      if (c === "J") return number(`J${total}`, STYLE.totalMoney, totalValue(rows), rows.length ? `SUM(J${first}:J${end})` : undefined);
       return text(`${c}${total}`, STYLE.totalText, "");
     }).join(""), 22),
     row(sign, text(`B${sign}`, STYLE.sign, "Cashier signature: ______________________") + text(`G${sign}`, STYLE.sign, "Manager signature: ______________________"), 24),
   ].join("");
 
-  const merges = ["A1:J1", "A2:J2", "A3:E3", "F3:J3", `A${total}:H${total}`];
+  const merges = ["A1:K1", "A2:K2", "A3:E3", "F3:K3", `A${total}:I${total}`];
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
     `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>` +
     `<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +

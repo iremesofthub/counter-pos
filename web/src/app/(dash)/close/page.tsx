@@ -14,7 +14,7 @@ import { actorName } from "../stock/actions";
 import { sheetXlsx } from "./excel";
 import { buildRow, dateKey, difference, entryOf, latestPerDay, longDate, openRows, totalValue, type CloseSheet, type Entry, type OpenRow, type SheetRow } from "./logic";
 
-const HEAD = ["N", "Item / product", "Opening stock", "Stock in", "Total available", "Stock out", "Closing stock", "Unit price", "Closing value", "Remarks"];
+const HEAD = ["N", "Item / product", "Opening stock", "Stock in", "Total available", "Stock out", "Expected closing stock", "Closing stock", "Unit price", "Closing value", "Remarks"];
 const num = "text-right tabular-nums whitespace-nowrap";
 const qty = (n: number) => n.toLocaleString("en-US");
 const noChanges = () => () => {};
@@ -36,11 +36,11 @@ function Table({ children, total }: { children: React.ReactNode; total: number }
   return (
     <div className="overflow-x-auto">
       <table className="table">
-        <thead><tr>{HEAD.map((h, i) => <th key={h} className={i > 1 && i < 9 ? "text-right" : undefined}>{h}</th>)}</tr></thead>
+        <thead><tr>{HEAD.map((h, i) => <th key={h} className={i > 1 && i < 10 ? "text-right" : undefined}>{h}</th>)}</tr></thead>
         <tbody>
           {children}
           <tr className="border-t border-line font-semibold">
-            <td colSpan={8}>Total closing value</td><td className={num}>{money(total)}</td><td />
+            <td colSpan={9}>Total closing value</td><td className={num}>{money(total)}</td><td />
           </tr>
         </tbody>
       </table>
@@ -48,17 +48,17 @@ function Table({ children, total }: { children: React.ReactNode; total: number }
   );
 }
 
-type Figure = "opening" | "stockIn" | "stockOut" | "closing" | "price";
+type Figure = "stockIn" | "closing";
 type Draft = Partial<Record<Figure, string>> & { remarks: string };
 
 const draftOf = (entry: Entry = {}): Draft => {
   const text = (n?: number) => (n === undefined ? undefined : String(n));
-  return { opening: text(entry.opening), stockIn: text(entry.stockIn), stockOut: text(entry.stockOut), closing: text(entry.closing), price: text(entry.price), remarks: entry.remarks ?? "" };
+  return { stockIn: text(entry.stockIn), closing: text(entry.closing), remarks: entry.remarks ?? "" };
 };
 
 const entryFrom = (draft: Draft): Entry => {
   const num = (s?: string) => (s === undefined || s === "" ? undefined : Number(s));
-  return { opening: num(draft.opening), stockIn: num(draft.stockIn), stockOut: num(draft.stockOut), closing: num(draft.closing), price: num(draft.price), remarks: draft.remarks };
+  return { stockIn: num(draft.stockIn), closing: num(draft.closing), remarks: draft.remarks };
 };
 
 /** Today's sheet. It can be saved as often as needed until the day ends. */
@@ -112,8 +112,8 @@ function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
       <div className="border-b border-line px-4 py-3">
         <div className="text-[15px] font-semibold">Today&apos;s sheet</div>
         <div className="text-xs text-muted">
-          Save in the morning with the opening stock, then type what is left under Closing stock when you close. Stock out fills in from paid sales.
-          Changing a figure here does not change the stock list: record purchases on the Stock page.
+          Type what you counted under Closing stock when you close, then save. Opening stock, stock out (sales and loans) and unit price
+          come from the system. Record purchases on the Stock page.
         </div>
       </div>
       <Table total={totalValue(built)}>
@@ -121,18 +121,19 @@ function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
           <tr key={auto.stockId}>
             <td>{i + 1}</td>
             <td className="font-medium">{auto.name}</td>
-            <td className="text-right">{cell(auto, draft, "opening", "opening stock", auto.opening)}</td>
+            <td className={num}>{qty(line.opening)}</td>
             <td className="text-right">{cell(auto, draft, "stockIn", "stock in", auto.stockIn)}</td>
             <td className={num}>{qty(line.total)}</td>
-            <td className="text-right">
-              {cell(auto, draft, "stockOut", "stock out", auto.stockOut)}
-              {auto.lost !== 0 && <div className="mt-1 text-xs whitespace-nowrap text-muted">{qty(auto.lost)} recorded as loss</div>}
+            <td className={num}>
+              {qty(line.stockOut)}
+              {auto.lost !== 0 && <div className="text-xs text-muted">{qty(auto.lost)} recorded as loss</div>}
             </td>
+            <td className={num}>{qty(line.expected)}</td>
             <td className="text-right">
               {cell(auto, draft, "closing", "closing stock")}
               {difference(line) && <div className="mt-1 text-xs whitespace-nowrap text-bad">{difference(line)}</div>}
             </td>
-            <td className="text-right">{cell(auto, draft, "price", "unit price", auto.price)}</td>
+            <td className={num}>{money(line.price)}</td>
             <td className={num}>{line.closing === null ? "—" : money(line.value)}</td>
             <td>
               <input className="field w-44" maxLength={200} aria-label={`${auto.name} remarks`}
@@ -161,6 +162,7 @@ function SheetTable({ rows }: { rows: SheetRow[] }) {
           <td className={num}>{qty(r.stockIn)}</td>
           <td className={num}>{qty(r.total)}</td>
           <td className={num}>{qty(r.stockOut)}</td>
+          <td className={num}>{qty(r.expected)}</td>
           <td className={num}>{r.closing === null ? "—" : qty(r.closing)}{difference(r) && <div className="text-xs text-bad">{difference(r)}</div>}</td>
           <td className={num}>{money(r.price)}</td>
           <td className={num}>{r.closing === null ? "—" : money(r.value)}</td>

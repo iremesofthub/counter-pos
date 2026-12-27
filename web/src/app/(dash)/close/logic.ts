@@ -1,7 +1,10 @@
 import type { Product, StockItem, StockMovement } from "@/lib/types";
 
-/** The figures a person can write over. One left out follows the system. */
-export type Typed = Partial<Record<"opening" | "stockIn" | "stockOut" | "price", number>>;
+/**
+ * The one figure a person can write over; left out, it follows the system. Opening stock, stock out
+ * and unit price are always the system's.
+ */
+export type Typed = { stockIn?: number };
 
 /** What is written on one line of the sheet. */
 export type Entry = Typed & { closing?: number; remarks?: string };
@@ -107,20 +110,12 @@ export function openRows(stock: StockItem[], products: Product[], movements: Sto
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const LABELS = { opening: "opening", stockIn: "stock in", stockOut: "stock out", price: "price" } as const;
-
 /** The line as it reads with what has been written on it. */
 export function buildRow(auto: OpenRow, entry: Entry = {}): SheetRow {
-  const { closing, remarks = "", ...written } = entry;
-  const typed: Typed = {};
-  const changes: string[] = [];
-  for (const key of Object.keys(LABELS) as (keyof Typed)[]) {
-    const value = written[key];
-    if (value === undefined || value === auto[key]) continue;
-    typed[key] = value;
-    changes.push(`${LABELS[key]} (system: ${auto[key]})`);
-  }
-  const { opening, stockIn, stockOut, price } = { ...auto, ...typed };
+  const { closing, remarks = "" } = entry;
+  const typed: Typed = entry.stockIn === undefined || entry.stockIn === auto.stockIn ? {} : { stockIn: entry.stockIn };
+  const { opening, stockOut, price } = auto;
+  const stockIn = typed.stockIn ?? auto.stockIn;
   const total = round(opening + stockIn);
   return {
     stockId: auto.stockId, name: auto.name, opening, stockIn, total, stockOut, price,
@@ -130,7 +125,7 @@ export function buildRow(auto: OpenRow, entry: Entry = {}): SheetRow {
     remarks: remarks.trim(),
     lost: auto.lost,
     typed,
-    changed: changes.length ? `Changed: ${changes.join(", ")}` : "",
+    changed: typed.stockIn === undefined ? "" : `Changed: stock in (system: ${auto.stockIn})`,
   };
 }
 
