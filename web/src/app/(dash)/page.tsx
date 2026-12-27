@@ -9,18 +9,21 @@ import { usePrintReceipt } from "@/components/Print";
 import { ProductImage } from "@/components/ProductImage";
 import { Change, SearchField, StatCard, StatRow, Tabs } from "@/components/ui";
 import { areaOf, ordersInArea, type Area } from "@/lib/areas";
-import { money, onHand } from "@/lib/calc";
+import { cartDiscount, cartTotal, money, onHand } from "@/lib/calc";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import { useConfig } from "@/lib/config";
 import { TYPE_LABEL } from "@/lib/features";
 import { db } from "@/lib/db";
+import { loadDrafts, type Draft } from "@/lib/drafts";
 import { canOpen } from "@/lib/roles";
 import { voidSale } from "@/lib/sales";
 import { figures } from "../pos/Stats";
 import { useCurrent } from "@/components/useMe";
 import { bestSellers } from "./reports/logic";
+import { DraftReceipt } from "./DraftReceipt";
+import { TYPE_NAME, draftTime, matchingDrafts } from "./drafts";
 
-const TABS = ["All orders", "Paid", "Voided"] as const;
+const TABS = ["All orders", "Paid", "Voided", "Drafts"] as const;
 
 export default function Overview() {
   const print = usePrintReceipt();
@@ -28,6 +31,8 @@ export default function Overview() {
   const [voiding, setVoiding] = useState<string | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]>("All orders");
   const [search, setSearch] = useState("");
+  const [viewing, setViewing] = useState<Draft | null>(null);
+  const drafts = useLiveQuery(loadDrafts) ?? [];
   const types = useConfig()?.types ?? [];
   const role = useCurrent()?.role;
   const canVoid = role === "owner" || role === "manager";
@@ -62,9 +67,14 @@ export default function Overview() {
   const shown = (data?.today ?? []).filter(
     (o) =>
       (picked === "all" || o.lines.some((l) => areaOf(l.productId, products) === picked)) &&
-      (tab === "All orders" || (tab === "Voided") === (o.status === "void")) &&
+      tab !== "Drafts" &&
+      (tab === "All orders" || o.status === (tab === "Paid" ? "paid" : "void")) &&
       (!query || `#${o.orderNo} ${o.receiptNo} ${o.lines.map((l) => l.name).join(" ")}`.toLowerCase().includes(query)),
   );
+  // Drafts are not sales: they are listed here but never counted in the cards above.
+  const shownDrafts = tab === "All orders" || tab === "Drafts"
+    ? matchingDrafts(drafts, search).filter((d) => picked === "all" || d.lines.some((l) => areaOf(l.productId, products) === picked))
+    : [];
   const top = bestSellers(inArea(data?.today ?? [])).slice(0, 5);
   const image = (name: string) => data?.products.find((p) => p.name === name)?.image;
 
@@ -99,15 +109,31 @@ export default function Overview() {
             <Tabs tabs={TABS} value={tab} onChange={setTab} />
             <div className="ml-auto flex w-64 max-w-full"><SearchField value={search} onChange={setSearch} label="Search orders" /></div>
           </div>
-          {shown.length === 0 ? (
+          {shown.length === 0 && shownDrafts.length === 0 ? (
             <div className="border-t border-line p-8 text-center text-muted">
-              {data?.today.length ? "No orders match." : canSell ? <>No sales yet. <Link href="/pos" className="text-link underline">Take the first order</Link>.</> : "No sales yet."}
+              {tab === "Drafts" ? (drafts.length ? "No drafts match." : "No saved drafts.") : data?.today.length || drafts.length ? "No orders match." : canSell ? <>No sales yet. <Link href="/pos" className="text-link underline">Take the first order</Link>.</> : "No sales yet."}
             </div>
           ) : (
             <div className="overflow-x-auto border-t border-line">
               <table className="table">
                 <thead><tr>{["Order", "Items", "Payment", "Total", ""].map((h) => <th key={h}>{h}</th>)}</tr></thead>
                 <tbody>
+                  {shownDrafts.map((d) => (
+                    <tr key={d.id}>
+                      <td className="whitespace-nowrap">
+                        <div className="font-semibold">Draft</div>
+                        <div className="text-xs text-muted">{draftTime(d.at)} · {d.table ? `Table ${d.table}` : TYPE_NAME[d.type]}</div>
+                      </td>
+                      <td>{d.lines.map((l) => `${l.qty}× ${l.name}${hasLineOptions(l) ? ` (${lineOptionLabels(l, ", ")})` : ""}`).join(", ")}</td>
+                      <td><span className="whitespace-nowrap rounded-md bg-warn/10 px-2 py-1 text-xs font-medium text-warn">Not paid</span></td>
+                      <td className="whitespace-nowrap font-semibold">{money(cartTotal(d.lines) - cartDiscount(d.lines))}</td>
+                      <td>
+                        <div className="flex justify-end">
+                          <button className="btn whitespace-nowrap" onClick={() => setViewing(d)}><Receipt size={14} />View receipt</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
                   {shown.map((o) => (
                     <tr key={o.id}>
                       <td className="whitespace-nowrap">
@@ -169,6 +195,8 @@ export default function Overview() {
           </section>
         </aside>
       </div>
+
+      {viewing && <DraftReceipt draft={viewing} onClose={() => setViewing(null)} />}
     </>
   );
 }
