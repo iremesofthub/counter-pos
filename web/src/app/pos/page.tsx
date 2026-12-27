@@ -5,7 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { usePrintReceipt } from "@/components/Print";
 import { Shell } from "@/components/Shell";
 import { useAccount, useCurrent } from "@/components/useMe";
-import { addLine, cartTotal, onHand } from "@/lib/calc";
+import { addLine, cartTotal, cartDiscount, unitDiscount, onHand } from "@/lib/calc";
 import { cartStockCheck } from "@/lib/calc";
 import { useConfig } from "@/lib/config";
 import { DEFAULT_CONFIG, has } from "@/lib/features";
@@ -71,7 +71,7 @@ export default function Pos() {
   // Without table service a new or drafted dine-in order is a counter order.
   const current: Cart = tables || cart.type !== "dine-in" ? cart : { ...cart, type: "counter" };
   const subtotal = cartTotal(cart.lines);
-  const discount = Math.min(cart.discount, subtotal);
+  const discount = cartDiscount(cart.lines);
 
   // Stock availability for the whole cart, checked against current on-hand.
   const shortage = cart.lines.length
@@ -95,7 +95,7 @@ export default function Pos() {
   function pick(p: Product) {
     if (!p.available) return;
     if (p.options.length > 0) setConfiguring(p);
-    else add({ productId: p.id, name: p.name, unitPrice: p.price, qty: 1, choices: [] });
+    else add({ productId: p.id, name: p.name, unitPrice: p.price, qty: 1, choices: [], ...(p.discount && { discount: unitDiscount(p, p.price) }) });
     setSearch("");
   }
 
@@ -105,7 +105,7 @@ export default function Pos() {
     if (search.trim() && best) pick(best);
   }
 
-  async function pay({ method, receivedBy, card }: PayDetails) {
+  async function pay({ method, card }: PayDetails) {
     setBusy(true);
     setError("");
     try {
@@ -126,7 +126,6 @@ export default function Pos() {
         discount,
         method,
         tendered: subtotal - discount,
-        receivedBy,
         card,
       });
       setCart(EMPTY_CART);
@@ -228,7 +227,7 @@ export default function Pos() {
 
   async function setAside() {
     try {
-      await saveDraft(cart);
+      await saveDraft({ ...cart, discount });
       setCart(EMPTY_CART);
       setError("");
     } catch (e) {
@@ -236,12 +235,12 @@ export default function Pos() {
     }
   }
 
-  async function resume({ id, lines, type, table, note, discount }: Draft) {
+  async function resume({ id, lines, type, table, note }: Draft) {
     try {
       // The order on screen is set aside first, so it is never lost.
-      if (cart.lines.length > 0) await saveDraft(cart);
+      if (cart.lines.length > 0) await saveDraft({ ...cart, discount });
       await removeDraft(id);
-      setCart({ lines, type, table, note, discount });
+      setCart({ lines, type, table, note });
       setDone(null);
       setError("");
     } catch (e) {

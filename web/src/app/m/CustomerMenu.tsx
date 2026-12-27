@@ -1,15 +1,16 @@
 "use client";
 
+import { Price } from "@/components/Price";
 import { BellRing, MessageCircle, Minus, Plus, ReceiptText, Wifi } from "lucide-react";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { OptionsDialog } from "@/app/pos/OptionsDialog";
 import { ProductImage } from "@/components/ProductImage";
 import { SearchField } from "@/components/ui";
-import { addLine, cartTotal, lineKey, money } from "@/lib/calc";
+import { addLine, cartTotal, cartDiscount, unitDiscount, lineKey, money } from "@/lib/calc";
 import { hasLineOptions, lineOptionLabels } from "@/lib/options";
 import type { CartLine } from "@/lib/types";
 import { usePoll } from "@/lib/usePoll";
-import { newId, Refused, rpc, type CallKind, type GuestMenu, type GuestMessage, type GuestStatus, type MenuProduct } from "./api";
+import { callStaff, newId, Refused, rpc, type CallKind, type GuestMenu, type GuestMessage, type GuestStatus, type MenuProduct } from "./api";
 import { Messages } from "./Messages";
 import { Orders } from "./Orders";
 import { Sheet } from "./Sheet";
@@ -18,8 +19,8 @@ import { WifiSheet } from "./WifiSheet";
 const CALLS: [CallKind, string][] = [["waiter", "Call the waiter"], ["water", "Bring water"], ["bill", "Bring the bill"], ["help", "I need help"]];
 
 /** What this phone remembers for one table, so closing the page loses nothing. */
-type Saved = { cart: CartLine[]; orders: string[]; request: string; note: string; chat: string; seen: string };
-const EMPTY: Saved = { cart: [], orders: [], request: "", note: "", chat: "", seen: "" };
+type Saved = { cart: CartLine[]; orders: string[]; request: string; note: string; chat: string; seen: string; waiter: string };
+const EMPTY: Saved = { cart: [], orders: [], request: "", note: "", chat: "", seen: "", waiter: "" };
 
 function read(code: string): Saved {
   try {
@@ -55,6 +56,7 @@ function TableMenu({ code }: { code: string }) {
   const [sheet, setSheet] = useState<"" | "cart" | "orders" | "call" | "wifi" | "chat">("");
   const [messages, setMessages] = useState<GuestMessage[]>([]);
   const [busy, setBusy] = useState(false);
+  const [waiters, setWaiters] = useState<string[]>([]);
 
   const keep = useCallback((change: (s: Saved) => Saved) => {
     setSaved((before) => {
@@ -75,6 +77,15 @@ function TableMenu({ code }: { code: string }) {
     }
   }, [code]);
   usePoll(loadMenu, 30_000);
+
+  const loadWaiters = useCallback(async () => {
+    try {
+      setWaiters(await rpc<string[]>("guest_waiters", { table_code: code }));
+    } catch {
+      // Without the list, a call goes to whoever is free.
+    }
+  }, [code]);
+  usePoll(loadWaiters, 60_000);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -105,10 +116,14 @@ function TableMenu({ code }: { code: string }) {
     );
   }
 
-  const products = menu.products;
-  // The menu may have changed since something was put in the cart.
-  const cart = saved.cart.filter((l) => products.some((p) => p.id === l.productId));
-  const gone = cart.find((l) => !products.find((p) => p.id === l.productId)!.available);
+  // Customers only see what can be ordered.
+  const products = menu.products.filter((p) => p.available);
+  // The menu may have changed since something was put in the cart: an item or a chosen option can run out.
+  const cart = saved.cart.filter((l) => {
+    const p = products.find((x) => x.id === l.productId);
+    return !!p && (l.selected ?? []).every((s) => p.options.some((g) => g.name === s.group && g.choices.some((c) => c.name === s.name)));
+  });
+  const removed = saved.cart.filter((l) => !cart.includes(l));
   const count = cart.reduce((n, l) => n + l.qty, 0);
   const categories = ["All", ...(products.some((p) => p.popular) ? ["Popular"] : []), ...new Set(products.map((p) => p.category))];
   const picked = categories.includes(category) ? category : "All";
@@ -122,7 +137,7 @@ function TableMenu({ code }: { code: string }) {
     setPicking(undefined);
   };
   const choose = (p: MenuProduct) =>
-    p.options.length ? setPicking(p) : add({ productId: p.id, name: p.name, unitPrice: p.price, qty: 1, choices: [] });
+    p.options.length ? setPicking(p) : add({ productId: p.id, name: p.name, unitPrice: p.price, qty: 1, choices: [], ...(p.discount && { discount: unitDiscount(p, p.price) }) });
   const step = (key: string, by: number) =>
     keep((s) => ({ ...s, request: "", cart: s.cart.map((l) => (lineKey(l) === key ? { ...l, qty: Math.min(20, l.qty + by) } : l)).filter((l) => l.qty > 0) }));
 
@@ -144,7 +159,9 @@ function TableMenu({ code }: { code: string }) {
       await loadStatus();
       setSheet("orders");
     } catch (e) {
-      setNotice((e as Error).message);
+      const { message } = e as Error;
+      // The server names the stock item, which means nothing to a customer.
+      setNotice(message.startsWith("Not enough stock") ? "Sorry, we do not have enough left for this order. Lower the quantity or choose something else." : message);
       if (e instanceof Refused) await loadMenu();
     }
     setBusy(false);
@@ -154,7 +171,7 @@ function TableMenu({ code }: { code: string }) {
     setBusy(true);
     setNotice("");
     try {
-      await rpc("guest_call", { table_code: code, call_kind: kind });
+      await callStaff(code, kind, waiter);
       await loadStatus();
     } catch (e) {
       setNotice((e as Error).message);
@@ -186,6 +203,9 @@ function TableMenu({ code }: { code: string }) {
     if (answer) keep((s) => ({ ...s, seen: answer.at }));
     setSheet("");
   };
+
+  // A waiter who has left the list is forgotten.
+  const waiter = waiters.includes(saved.waiter) ? saved.waiter : "";
 
   const open = (next: typeof sheet) => {
     setNotice("");
@@ -243,15 +263,14 @@ function TableMenu({ code }: { code: string }) {
             <ul className="space-y-2">
               {shown.filter((p) => p.category === group).map((p) => (
                 <li key={p.id}>
-                  <button type="button" disabled={!p.available} onClick={() => choose(p)} className="card flex w-full items-center gap-3 p-2 text-left">
+                  <button type="button" onClick={() => choose(p)} className="card flex w-full items-center gap-3 p-2 text-left">
                     <ProductImage src={p.image ?? undefined} size={88} className="size-22 shrink-0" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-base font-semibold">{p.name}</span>
-                      <span className="block text-muted">{money(p.price)}</span>
-                      {!p.available && <span className="text-bad">Sold out</span>}
-                      {p.available && p.options.length > 0 && <span className="text-xs text-muted">Choose options</span>}
+                      <span className="block text-muted"><Price product={p} /></span>
+                      {p.options.length > 0 && <span className="text-xs text-muted">Choose options</span>}
                     </span>
-                    {p.available && <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-contrast"><Plus size={18} /></span>}
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-contrast"><Plus size={18} /></span>
                   </button>
                 </li>
               ))}
@@ -264,7 +283,7 @@ function TableMenu({ code }: { code: string }) {
         <div className="mx-auto max-w-lg space-y-2">
           {count > 0 && (
             <button type="button" className="btn btn-primary min-h-12 w-full justify-between! px-4 text-base" onClick={() => open("cart")}>
-              <span>View order · {count}</span><span>{money(cartTotal(cart))}</span>
+              <span>View order · {count}</span><span>{money(cartTotal(cart) - cartDiscount(cart))}</span>
             </button>
           )}
           <div className="flex gap-2">
@@ -279,6 +298,7 @@ function TableMenu({ code }: { code: string }) {
 
       {sheet === "cart" && (
         <Sheet title="Your order" onClose={() => setSheet("")}>
+          {removed.length > 0 && <p role="alert" className="mb-2 text-warn">No longer available: {removed.map((l) => l.name).join(", ")}.</p>}
           {cart.length === 0 ? <p className="text-muted">Nothing here yet.</p> : (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
               <ul className="space-y-2">
@@ -287,7 +307,7 @@ function TableMenu({ code }: { code: string }) {
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{l.name}</span>
                       {hasLineOptions(l) && <span className="block text-xs text-muted">{lineOptionLabels(l, ", ")}</span>}
-                      <span className="text-muted">{money(l.unitPrice * l.qty)}</span>
+                      <span className="text-muted">{money((l.unitPrice - (l.discount ?? 0)) * l.qty)}</span>
                     </span>
                     <button type="button" className="btn size-10" aria-label={`One less ${l.name}`} onClick={() => step(lineKey(l), -1)}><Minus size={16} /></button>
                     <span className="w-6 text-center font-semibold">{l.qty}</span>
@@ -299,11 +319,10 @@ function TableMenu({ code }: { code: string }) {
                 <span className="font-medium">Note for the kitchen</span>
                 <textarea className="field text-base" rows={2} maxLength={200} placeholder="No sugar, allergies…" value={saved.note} onChange={(e) => keep((s) => ({ ...s, note: e.target.value }))} />
               </label>
-              <p className="flex justify-between text-base font-semibold"><span>Total</span><span>{money(cartTotal(cart))}</span></p>
+              <p className="flex justify-between text-base font-semibold"><span>Total</span><span>{money(cartTotal(cart) - cartDiscount(cart))}</span></p>
               <p className="text-muted">{menu.payFirst ? "Please pay at the counter or to the waiter. Your order is prepared after payment." : "Pay after your meal, at the counter or to the waiter."}</p>
-              {gone && <p role="alert" className="text-bad">{gone.name} is sold out. Remove it to order.</p>}
               {notice && <p role="alert" className="text-bad">{notice}</p>}
-              <button className="btn btn-primary min-h-12 w-full text-base" disabled={busy || !!gone}>{busy ? "Sending…" : "Send order"}</button>
+              <button className="btn btn-primary min-h-12 w-full text-base" disabled={busy}>{busy ? "Sending…" : "Send order"}</button>
             </form>
           )}
         </Sheet>
@@ -311,7 +330,7 @@ function TableMenu({ code }: { code: string }) {
 
       {sheet === "orders" && (
         <Sheet title="My orders" onClose={() => setSheet("")}>
-          {status.orders.length ? <Orders orders={status.orders} payFirst={menu.payFirst} code={code} /> : <p className="text-muted">You have not ordered yet.</p>}
+          {status.orders.length ? <Orders orders={status.orders} payFirst={menu.payFirst} code={code} waiter={waiter} /> : <p className="text-muted">You have not ordered yet.</p>}
         </Sheet>
       )}
 
@@ -320,6 +339,17 @@ function TableMenu({ code }: { code: string }) {
           <div className="space-y-2">
             {status.call && <p role="status" className="font-medium text-ok">{status.call.status === "accepted" ? `${status.call.by ?? "A waiter"} is on the way.` : "Sent. A waiter will come."}</p>}
             {notice && <p role="alert" className="text-bad">{notice}</p>}
+            {waiters.length > 0 && (
+              <fieldset className="space-y-1">
+                <legend className="mb-1 font-medium">Your waiter</legend>
+                <div className="flex flex-wrap gap-2">
+                  {["", ...waiters].map((name) => (
+                    <button key={name} type="button" aria-pressed={waiter === name} className={`btn min-h-10 rounded-full ${waiter === name ? "btn-primary" : ""}`}
+                      onClick={() => keep((s) => ({ ...s, waiter: name }))}>{name || "Anyone"}</button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             {CALLS.map(([kind, label]) => (
               <button key={kind} type="button" className="btn min-h-12 w-full text-base" disabled={busy || !!status.call} onClick={() => call(kind)}>{label}</button>
             ))}

@@ -87,6 +87,7 @@ export function ProductForm({ product, from, categories, stock, onClose }: {
       name: String(f.get("name")),
       category: String(f.get("category")),
       price: hasFullOptions ? startingPrice : num(String(f.get("price"))),
+      discount: Number(f.get("discount")) || (product?.discount ? 0 : undefined),
       prepared: f.get("prepared") === "on",
       available: f.get("available") === "on",
       options: groups.map((g) => ({
@@ -134,6 +135,10 @@ export function ProductForm({ product, from, categories, stock, onClose }: {
           </label>
         )}
       </div>
+      <label className="block">Discount (RWF off each, optional)
+        <input name="discount" type="number" min="0" step="1" defaultValue={product?.discount} placeholder="0" className="field mt-1" />
+        <span className="mt-1 block text-xs text-muted">The till and the table menu take this off every one sold.</span>
+      </label>
       {hasFullOptions && (
         <p className="text-xs text-muted">
           Price comes from the option amounts. Starting price: {badAmount ? "enter a whole amount for every choice" : `${startingPrice.toLocaleString("en-US")} RWF`}.

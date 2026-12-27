@@ -22,7 +22,7 @@ import type { Order } from "@/lib/types";
 const SAMPLE: Omit<Order, "createdAt"> = {
   id: "preview", receiptNo: "A1B2-000001", orderNo: 1, type: "dine-in", table: "05",
   lines: [{ productId: "hot-coffee", name: "Hot Coffee", unitPrice: 1500, qty: 2, choices: [] }],
-  total: 3000, tax: 0, method: "cash", tendered: 5000, cashier: "", status: "paid", prepStatus: "served", printCount: 0,
+  total: 3000, method: "cash", tendered: 5000, cashier: "", status: "paid", prepStatus: "served", printCount: 0,
 };
 
 const CAFE_SAMPLE: Omit<Order, "createdAt"> = {

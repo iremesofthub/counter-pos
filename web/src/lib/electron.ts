@@ -16,7 +16,7 @@ export type UpdateCheck =
   | { status: "available"; version: string }
   | { status: "current" | "failed" | "dev" };
 
-/** Sent by the header button so a prompt closed with "Remind Me Later" opens again. */
+/** Sent by the header button so a closed prompt opens again. */
 export const SHOW_UPDATE_EVENT = "counter:show-update";
 
 /** Bridge exposed by electron/preload.cjs. Undefined in the browser/PWA builds. */
@@ -43,6 +43,23 @@ declare global {
   interface Window {
     electronAPI?: ElectronAPI;
   }
+}
+
+// What the download is doing, for the header to show once the prompt is closed.
+let updateStatus = "";
+const statusListeners = new Set<() => void>();
+
+export function setUpdateStatus(text: string) {
+  updateStatus = text;
+  statusListeners.forEach((l) => l());
+}
+
+export function useUpdateStatus(): string {
+  return useSyncExternalStore(
+    (l) => { statusListeners.add(l); return () => statusListeners.delete(l); },
+    () => updateStatus,
+    () => "",
+  );
 }
 
 // The bridge never changes during a page's lifetime, so there is nothing to subscribe to.

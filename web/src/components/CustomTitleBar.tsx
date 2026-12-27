@@ -1,9 +1,10 @@
 "use client";
 
-import { ChefHat, Wifi, WifiOff } from "lucide-react";
+import { Wifi, WifiOff } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BRAND } from "@/lib/brand";
 import { useIsElectron } from "@/lib/electron";
+import { Logo } from "./Logo";
 
 function subscribeOnline(callback: () => void) {
   window.addEventListener("online", callback);
@@ -63,9 +64,7 @@ export function CustomTitleBar() {
       aria-label="Application title bar"
       className="app-titlebar titlebar-drag fixed inset-x-0 top-0 z-[60] flex h-14 items-center gap-2 border-b border-line bg-bg pl-3 pr-36 select-none"
     >
-      <span className="grid size-[22px] shrink-0 place-items-center rounded-[6px] bg-accent text-accent-contrast">
-        <ChefHat size={13} strokeWidth={2.5} />
-      </span>
+      <Logo className="size-[22px]" />
       <span className="truncate text-[13px] font-semibold">{BRAND}</span>
       {version && <span className="text-xs text-muted tabular-nums">v{version}</span>}
       <span className={`ml-auto inline-flex items-center gap-1.5 text-xs font-medium ${online ? "text-muted" : "text-bad"}`}>

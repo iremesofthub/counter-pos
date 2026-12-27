@@ -94,7 +94,7 @@ function classicOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
   line(rule);
   line(row("Receipt", order.receiptNo, columns));
   line(row("Date", new Date(order.createdAt).toLocaleString("en-GB"), columns));
-  line(row("Served by", order.cashier, columns));
+  line(row("Printed by", order.cashier, columns));
   line(rule);
   for (const l of order.lines) {
     line(row(`${l.qty} x ${l.name}`, money(l.unitPrice * l.qty, ""), columns));
@@ -167,8 +167,8 @@ function cafeOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
   if (settings.phone) centered(settings.phone);
   if (order.printCount > 0) centered("** COPY **", { bold: true });
 
-  line(`Cashier: ${order.cashier.toUpperCase()}`);
-  line(`Received By: ${(order.receivedBy?.trim() || order.cashier).toUpperCase()}`);
+  line(`Printed by: ${order.cashier.toUpperCase()}`);
+  if (order.table) line(`Table: ${order.table}`, { bold: true });
   line(rule);
 
   const w = tableWidths(order, columns);

@@ -10,7 +10,7 @@ import { sendNetwork } from "./transports";
 const ORDER: Order = {
   id: "x", receiptNo: "A1-000001", orderNo: 7, type: "dine-in", table: "5",
   lines: [{ productId: "p", name: "Café & <Crème> with a very long name that will not fit", unitPrice: 1500, qty: 2, choices: ["Whole", "Extra shot"] }],
-  total: 3000, tax: 458, method: "cash", tendered: 5000, cashier: "Aline", status: "paid", prepStatus: "served",
+  total: 3000, method: "cash", tendered: 5000, cashier: "Aline", status: "paid", prepStatus: "served",
   createdAt: Date.UTC(2026, 11, 20, 10, 0), printCount: 0,
 };
 const OPTS = { columns: 42, cut: true, drawer: true };
@@ -74,8 +74,8 @@ describe("cafe receipt", () => {
     expect(out).toContain("4720 Willow Creek Blvd");
     expect(out).toContain("Riverton, TX 78662");
     expect(out).toContain("(830) 955-0187");
-    expect(out).toContain("Cashier: ALEX");
-    expect(out).toContain("Received By: JANE DOE");
+    expect(out).toContain("Printed by: ALEX");
+    expect(out).not.toContain("JANE DOE");
     expect(out).toMatch(/^ITEM\s+QTY\s+PRICE\s+TOTAL$/m);
     expect(out).toMatch(/\s2 1,500 3,000$/m);
     expect(out).toContain("SUBTOTAL");

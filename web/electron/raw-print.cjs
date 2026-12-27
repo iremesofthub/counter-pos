@@ -180,7 +180,7 @@ public static class CounterRawPrinter
             if (!OpenPrinter(printerName, out printer, IntPtr.Zero))
                 throw Win32("OpenPrinter");
             DOC_INFO_1 info = new DOC_INFO_1();
-            info.pDocName = "Counter Cashier receipt";
+            info.pDocName = "CULINA receipt";
             info.pOutputFile = null;
             info.pDatatype = "RAW";
             int jobId = StartDocPrinter(printer, 1, info);

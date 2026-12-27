@@ -1,6 +1,6 @@
 {
   "appId": "com.counter.cashier",
-  "productName": "Counter Cashier",
+  "productName": "CULINA",
   "asar": true,
   "directories": {
     "output": "release-counter-cashier-v3"
@@ -24,7 +24,7 @@
   ],
   "win": {
     "target": ["nsis"],
-    "icon": "assets/counter-chef.ico",
+    "icon": "assets/culina.ico",
     "artifactName": "CounterCashier-Setup-${version}.exe"
   },
   "nsis": {
@@ -32,6 +32,6 @@
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
-    "shortcutName": "Counter Cashier"
+    "shortcutName": "CULINA"
   }
 }

@@ -21,8 +21,8 @@ type Overview = {
 };
 
 const SCREENS = [
-  ["/pos", "Point of sale"], ["/kitchen", "Kitchen display"], ["/reception", "Reception display"], ["/waiter", "Waiter"],
-  ["/stock", "Stock"], ["/menu", "Menu"], ["/reports", "Reports"], ["/settings", "Settings"],
+  ["/pos", "Point of sale"], ["/pickup", "Reception"], ["/kitchen", "Kitchen display"], ["/reception", "Reception display"], ["/waiter", "Waiter"],
+  ["/stock", "Stock"], ["/menu", "Menu"], ["/settings/tables", "Tables"], ["/reports", "Reports"], ["/settings", "Settings"],
 ] as const;
 
 const day = (at: string | null) => (at ? new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Never");

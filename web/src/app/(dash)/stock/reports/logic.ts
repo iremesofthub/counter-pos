@@ -171,7 +171,7 @@ export function menuSalesReport(orders: Order[], period: Period): {
   const byVariant = new Map<string, { productId: string; name: string; options?: string; sold: number; total: number }>();
 
   for (const order of paid) {
-    const subtotal = order.lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
+    const subtotal = order.lines.reduce((sum, line) => sum + (line.unitPrice - (line.discount ?? 0)) * line.qty, 0);
     const net = Math.max(0, order.total);
     const share = subtotal > 0 ? net / subtotal : 0;
     for (const line of order.lines) {
@@ -180,7 +180,7 @@ export function menuSalesReport(orders: Order[], period: Period): {
       const row = byVariant.get(key) ?? { productId: line.productId, name: line.name, ...(options && { options }), sold: 0, total: 0 };
       row.name = line.name;
       row.sold += line.qty;
-      row.total += line.unitPrice * line.qty * share;
+      row.total += (line.unitPrice - (line.discount ?? 0)) * line.qty * share;
       byVariant.set(key, row);
     }
   }
@@ -244,7 +244,7 @@ export function salesProfitReport(
   const byProduct = new Map<string, Agg>();
 
   for (const order of paid) {
-    const subtotal = order.lines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
+    const subtotal = order.lines.reduce((sum, line) => sum + (line.unitPrice - (line.discount ?? 0)) * line.qty, 0);
     const net = Math.max(0, order.total);
     const share = subtotal > 0 ? net / subtotal : 0;
 
@@ -256,7 +256,7 @@ export function salesProfitReport(
       };
       row.name = product?.name ?? line.name;
       row.sold += line.qty;
-      row.revenue += line.unitPrice * line.qty * share;
+      row.revenue += (line.unitPrice - (line.discount ?? 0)) * line.qty * share;
 
       const recipe = line.ingredients ?? product?.recipe;
       if (recipe) row.taken = recipe.map((ing) => ({ ...ing }));
@@ -341,8 +341,8 @@ export function costedOnly(report: SalesProfitReport): SalesProfitReport {
 /** The profit card's hint, which says how much of the period's sales the figure is based on. */
 export function profitHint(report: SalesProfitReport): string {
   if (report.totals.sold === 0) return "No sales in this period";
-  if (!report.missingCosts) return "Before VAT, after ingredient costs";
-  return `Before VAT, based on ${report.costedSold} of ${report.totals.sold} items sold`;
+  if (!report.missingCosts) return "After ingredient costs";
+  return `Based on ${report.costedSold} of ${report.totals.sold} items sold`;
 }
 
 /** The change against the previous period, only when both periods have complete costs. */
@@ -370,7 +370,7 @@ const csvNumber = (n: number) => Math.round(n * 1000) / 1000;
 
 /** The same table as the page, with its Total row, ready for Excel. */
 export function salesProfitCsv(report: SalesProfitReport, items: StockItem[]): string {
-  const header = ["Menu item", "Takes from stock", "Sold", "Cost each", "Price each", "Revenue", "Cost", "Profit before VAT"];
+  const header = ["Menu item", "Takes from stock", "Sold", "Cost each", "Price each", "Revenue", "Cost", "Profit"];
   const rows: (string | number)[][] = report.rows.map((row) => [
     row.name,
     takenText(row.taken, items),

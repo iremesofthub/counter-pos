@@ -5,7 +5,7 @@ const STEPS: Record<PrinterKind, string[]> = {
   browser: [
     "Press Charge on a sale. The print window opens.",
     "Choose your receipt printer there (for example POS-80-Series) and press Print.",
-    "To print without a window, use the Counter Cashier desktop app.",
+    "To print without a window, use the CULINA desktop app.",
   ],
   windows: [
     "Install the printer's driver in Windows.",

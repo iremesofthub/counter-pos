@@ -44,8 +44,8 @@ async function cashierUrl() {
   if (!free) {
     dialog.showErrorBox(
       "Port 34417 is already in use",
-      "Another program (not Counter Cashier) is using the local port the app needs.\n\n" +
-      "Close that program or change its port, then start Counter Cashier again."
+      "Another program (not CULINA) is using the local port the app needs.\n\n" +
+      "Close that program or change its port, then start CULINA again."
     );
     app.quit();
     return null;
@@ -142,15 +142,12 @@ function setupAutoUpdater() {
 }
 
 async function createWindow() {
-  const url = await cashierUrl();
-  if (!url) return;
-
   mainWindow = new BrowserWindow({
-    title: "Counter Cashier",
+    title: "CULINA",
     width: 1440,
     height: 900,
     backgroundColor: LIGHT_BACKGROUND,
-    icon: path.join(__dirname, "..", "assets", "counter-chef.ico"),
+    icon: path.join(__dirname, "..", "assets", "culina.ico"),
     // The Next.js CustomTitleBar draws the bar; Windows draws minimize / maximize / close over its right end.
     titleBarStyle: "hidden",
     titleBarOverlay: { color: LIGHT_BACKGROUND, symbolColor: "#18181b", height: 55 },
@@ -160,7 +157,10 @@ async function createWindow() {
   mainWindow.setMenu(null);
   mainWindow.on("maximize", () => sendToRenderer("window:maximized", true));
   mainWindow.on("unmaximize", () => sendToRenderer("window:maximized", false));
-  await mainWindow.loadURL(url);
+  // Starting the built-in server takes a moment, so the logo is up while it does.
+  await mainWindow.loadFile(path.join(__dirname, "splash.html"));
+  const url = await cashierUrl();
+  if (url) await mainWindow.loadURL(url);
 }
 
 let hub;

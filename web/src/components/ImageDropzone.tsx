@@ -4,6 +4,7 @@ import { Check, CircleAlert, CloudUpload, LoaderCircle, RefreshCw, Trash2 } from
 import { useId, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import { toPhoto } from "@/lib/photo";
+import { PICTURE_HOST } from "@/lib/pictures";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
@@ -140,8 +141,8 @@ export function ImageDropzone({
         {value ? (
           <div className={`flex flex-col gap-4 rounded-[10px] border border-dashed p-4 transition-colors duration-150 ease-out motion-reduce:transition-none sm:flex-row sm:items-center ${dragging ? "border-accent bg-accent/5" : "border-line bg-surface/85"}`}>
             <div className="relative grid size-24 shrink-0 place-items-center overflow-hidden rounded-2xl border border-line bg-white p-2">
-              {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from this device */}
-              <img src={value} alt={`${label} preview`} className="max-h-full max-w-full object-contain" />
+              {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from this device, or an already shrunk hosted picture */}
+              <img src={value} crossOrigin={value.startsWith(PICTURE_HOST) ? "anonymous" : undefined} alt={`${label} preview`} className="max-h-full max-w-full object-contain" />
               {busy && (
                 <span className="absolute inset-0 grid place-items-center bg-white/85 text-link">
                   <LoaderCircle size={24} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
