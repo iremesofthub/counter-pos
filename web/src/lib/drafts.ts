@@ -4,10 +4,11 @@ import type { CartLine, OrderType } from "./types";
 /**
  * An order set aside before payment. It takes no order number and moves no stock.
  * `synced` marks one the server has; `by` is who saved it.
+ * A `loan` is one whose goods have left: its stock is taken and the money is owed.
  */
 export type Draft = {
   id: string; at: number; lines: CartLine[]; type: OrderType; table: string; note: string; discount: number;
-  by?: string; synced?: boolean;
+  by?: string; synced?: boolean; loan?: boolean;
 };
 
 const read = async <T>(key: string): Promise<T[]> => {

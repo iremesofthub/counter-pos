@@ -30,7 +30,7 @@ export function DraftReceipt({ draft, onClose }: { draft: Draft; onClose: () => 
         <div className="text-center">
           <div className="font-semibold">{settings.name}</div>
           <div>{settings.branch}</div>
-          <div className="mt-2 text-base font-semibold text-warn">DRAFT · NOT PAID</div>
+          <div className="mt-2 text-base font-semibold text-warn">{draft.loan ? "LOAN · NOT PAID" : "DRAFT · NOT PAID"}</div>
           <div>{TYPE_NAME[draft.type]}{draft.table && ` · Table ${draft.table}`}</div>
           <div className="text-muted">Saved {draftTime(draft.at)}</div>
         </div>
@@ -52,6 +52,7 @@ export function DraftReceipt({ draft, onClose }: { draft: Draft; onClose: () => 
           </>
         )}
         <div className="flex justify-between text-base font-semibold"><span>Total</span><span>{money(subtotal - discount, BUSINESS.currency)}</span></div>
+        {draft.loan && <div className="flex justify-between text-base font-semibold text-bad"><span>Amount owed</span><span>-{money(subtotal - discount, BUSINESS.currency)}</span></div>}
         {draft.note && <div className="mt-2">Note: {draft.note}</div>}
         <button type="button" className="btn mt-4 min-h-11 w-full" autoFocus onClick={onClose}>Close</button>
       </div>

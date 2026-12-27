@@ -4,17 +4,19 @@ import { changeDrafts, loadDrafts, loadRemovedDrafts, type Draft } from "./draft
 
 type DraftRow = {
   business_id: string; id: string; lines: Draft["lines"]; type: Draft["type"]; table_no: string;
-  note: string; discount: number; saved_by: string; saved_at: string;
+  note: string; discount: number; saved_by: string; saved_at: string; loan?: boolean;
 };
 
 export const draftToRow = (business: string, d: Draft): DraftRow => ({
   business_id: business, id: d.id, lines: d.lines, type: d.type, table_no: d.table ?? "",
   note: d.note ?? "", discount: d.discount ?? 0, saved_by: d.by ?? "", saved_at: new Date(d.at).toISOString(),
+  // Left out otherwise, so ordinary drafts save the same as before.
+  ...(d.loan && { loan: true }),
 });
 
 export const rowToDraft = (r: DraftRow): Draft => ({
   id: r.id, lines: r.lines, type: r.type, table: r.table_no, note: r.note, discount: r.discount,
-  at: Date.parse(r.saved_at), synced: true, ...(r.saved_by && { by: r.saved_by }),
+  at: Date.parse(r.saved_at), synced: true, ...(r.saved_by && { by: r.saved_by }), ...(r.loan && { loan: true }),
 });
 
 /**
@@ -45,7 +47,10 @@ export async function syncDrafts(client: SupabaseClient, business: string): Prom
     }
     const waiting = (await loadDrafts()).filter((d) => !d.synced);
     if (waiting.length) {
-      await check(client.from("drafts").upsert(waiting.map((d) => draftToRow(business, d)), { ignoreDuplicates: true }));
+      // Sent in two lots: rows in one request must have the same columns.
+      for (const lot of [waiting.filter((d) => d.loan), waiting.filter((d) => !d.loan)]) {
+        if (lot.length) await check(client.from("drafts").upsert(lot.map((d) => draftToRow(business, d)), { ignoreDuplicates: true }));
+      }
       const sent = new Set(waiting.map((d) => d.id));
       await changeDrafts((drafts) => ({ drafts: drafts.map((d) => (sent.has(d.id) ? { ...d, synced: true } : d)) }));
     }

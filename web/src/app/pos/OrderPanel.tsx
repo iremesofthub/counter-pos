@@ -10,13 +10,13 @@ import type { Order, OrderType, Product } from "@/lib/types";
 import { ProductImage } from "@/components/ProductImage";
 import { TablePicker } from "./TablePicker";
 
-export type Cart = Omit<Draft, "id" | "at" | "discount">;
-export const EMPTY_CART: Cart = { lines: [], type: "dine-in", table: "", note: "" };
+export type Cart = Omit<Draft, "id" | "at" | "discount" | "loan"> & { loanId?: string };
+export const EMPTY_CART: Cart = { lines: [], type: "dine-in", table: "", note: "", loanId: undefined };
 
-export function OrderPanel({ tables, cart, products, done, drafts, error, onChange, onCharge, onSaveDraft, onResume, onDelete, onReprint, onSendToKitchen }: {
+export function OrderPanel({ tables, cart, products, done, drafts, error, onChange, onCharge, onSaveDraft, onResume, onDelete, onLoan, onReprint, onSendToKitchen }: {
   tables: boolean; cart: Cart; products: Product[]; done: Order | null; drafts: Draft[]; error: string;
   onChange: (change: Partial<Cart>) => void; onCharge: () => void; onSaveDraft: () => void;
-  onResume: (draft: Draft) => void; onDelete: (id: string) => void; onReprint: () => void; onSendToKitchen?: () => void;
+  onResume: (draft: Draft) => void; onDelete: (draft: Draft) => void; onLoan?: (draft: Draft) => void; onReprint: () => void; onSendToKitchen?: () => void;
 }) {
   const [menu, setMenu] = useState(false);
   const [noting, setNoting] = useState(false);
@@ -51,11 +51,14 @@ export function OrderPanel({ tables, cart, products, done, drafts, error, onChan
               <div className="border-t border-line px-3 pb-1 pt-2 text-xs text-muted">Drafts ({drafts.length})</div>
               {drafts.map((d) => (
                 <div key={d.id} className="flex items-center">
-                  <button type="button" className="min-w-0 flex-1 rounded-md px-3 py-2 text-left hover:bg-tint" onClick={() => { onResume(d); setMenu(false); }}>
+                  {/* Only a cashier can charge or remove a loan, as only they can move its stock. */}
+                  <button type="button" className="min-w-0 flex-1 rounded-md px-3 py-2 text-left hover:bg-tint" disabled={d.loan && !onLoan} onClick={() => { onResume(d); setMenu(false); }}>
                     <span className="block truncate">{d.lines.map((l) => `${l.qty}× ${l.name}`).join(", ")}</span>
                     <span className="text-xs text-muted">{d.table ? `Table ${d.table} · ` : ""}{new Date(d.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</span>
                   </button>
-                  <button type="button" className="p-2 text-bad" aria-label="Delete draft" onClick={() => onDelete(d.id)}><Trash2 size={14} /></button>
+                  {d.loan ? <span className="rounded-md bg-bad/10 px-2 py-1 text-xs font-medium text-bad">Loan</span>
+                    : onLoan && <button type="button" className="btn px-2 py-1 text-xs" onClick={() => onLoan(d)}>Loan</button>}
+                  {(!d.loan || onLoan) && <button type="button" className="p-2 text-bad" aria-label="Delete draft" onClick={() => onDelete(d)}><Trash2 size={14} /></button>}
                 </div>
               ))}
             </div>
@@ -107,16 +110,17 @@ export function OrderPanel({ tables, cart, products, done, drafts, error, onChan
         <div className="flex justify-between border-t border-line pt-3 text-base font-semibold"><dt>Total</dt><dd>{money(total)}</dd></div>
       </dl>
 
+      {cart.loanId && <p className="mt-2 font-medium text-warn">Paying a loan. It stays in the drafts until you charge it.</p>}
       {error && <p role="alert" className="mt-2 text-bad">{error}</p>}
       <button type="button" className="btn btn-primary mt-3 min-h-12 w-full shrink-0 text-base" disabled={empty} onClick={onCharge}>
         Charge {money(total)}<ArrowRight size={18} />
       </button>
-      {onSendToKitchen && !empty && cart.type === "dine-in" && cart.table?.trim() && (
+      {onSendToKitchen && !cart.loanId && !empty && cart.type === "dine-in" && cart.table?.trim() && (
         <button type="button" className="btn mt-2 min-h-11 w-full shrink-0 text-base" disabled={empty} onClick={onSendToKitchen}>
           Send to Kitchen<ArrowRight size={18} />
         </button>
       )}
-      <button type="button" className="btn mt-2 min-h-11 w-full shrink-0 bg-accent/10 text-link" disabled={empty} onClick={onSaveDraft}>
+      <button type="button" className="btn mt-2 min-h-11 w-full shrink-0 bg-accent/10 text-link" disabled={empty || !!cart.loanId} onClick={onSaveDraft}>
         <Bookmark size={15} />Save as Draft{drafts.length > 0 && ` (${drafts.length} saved)`}
       </button>
     </aside>

@@ -13,7 +13,8 @@ import { db } from "@/lib/db";
 import { heldCart, holdCart } from "@/lib/held";
 import { canOpen } from "@/lib/roles";
 import { loadDrafts, removeDraft, saveDraft, type Draft } from "@/lib/drafts";
-import { completeSale, takeOrder } from "@/lib/sales";
+import { closeLoan, markLoan } from "@/lib/loans";
+import { completeSale, currentActor, takeOrder } from "@/lib/sales";
 import { syncNow } from "@/lib/sync";
 import { chime } from "@/lib/chime";
 import { supabase } from "@/lib/supabase";
@@ -79,7 +80,7 @@ export default function Pos() {
   const discount = cartDiscount(cart.lines);
 
   // Stock availability for the whole cart, checked against current on-hand.
-  const shortage = cart.lines.length
+  const shortage = cart.lines.length && !cart.loanId
     ? (() => {
         const result = cartStockCheck(cart.lines, products, stock, onHandByStock);
         return result.ok ? null : result.shortage;
@@ -116,7 +117,7 @@ export default function Pos() {
     try {
       // A last-moment guard: re-check stock right before deducting.
       const guard = cartStockCheck(cart.lines, products, stock, onHandByStock);
-      if (!guard.ok) {
+      if (!cart.loanId && !guard.ok) {
         setError(`${guard.shortage.name} is sold out (only ${guard.shortage.have} shot${guard.shortage.have === 1 ? "" : "s"} left, ${guard.shortage.need} needed).`);
         return;
       }
@@ -132,6 +133,7 @@ export default function Pos() {
         method,
         tendered: subtotal - discount,
         card,
+        loanId: cart.loanId,
       });
       setCart(EMPTY_CART);
       setPaying(false);
@@ -240,12 +242,38 @@ export default function Pos() {
     }
   }
 
-  async function resume({ id, lines, type, table, note }: Draft) {
+  async function loan(draft: Draft) {
+    const items = draft.lines.map((l) => `${l.qty}× ${l.name}`).join(", ");
+    if (!window.confirm(`Mark as a loan: ${items}? They come off the stock now and the money stays owed.`)) return;
+    try {
+      await markLoan(draft.id, await currentActor());
+      syncNow().catch(() => {});
+    } catch (e) {
+      setError(message(e, "The loan was not saved."));
+    }
+  }
+
+  async function remove(draft: Draft) {
+    if (draft.loan && !window.confirm("Remove this loan? Only if the items came back: they go back into stock. If it was paid, open it and charge it.")) return;
+    try {
+      if (!draft.loan) await removeDraft(draft.id);
+      else {
+        await closeLoan(draft.id, await currentActor());
+        if (cart.loanId === draft.id) setCart(EMPTY_CART);
+        syncNow().catch(() => {});
+      }
+    } catch (e) {
+      setError(message(e, "The draft was not deleted."));
+    }
+  }
+
+  async function resume({ id, lines, type, table, note, loan }: Draft) {
     try {
       // The order on screen is set aside first, so it is never lost.
-      if (cart.lines.length > 0) await saveDraft({ ...cart, discount }, me?.name);
-      await removeDraft(id);
-      setCart({ lines, type, table, note });
+      // A loan being paid is still in the drafts, so it is not saved a second time.
+      if (cart.lines.length > 0 && !cart.loanId) await saveDraft({ ...cart, discount }, me?.name);
+      if (!loan) await removeDraft(id);
+      setCart({ lines, type, table, note, loanId: loan ? id : undefined });
       setDone(null);
       setError("");
     } catch (e) {
@@ -262,7 +290,7 @@ export default function Pos() {
           <MenuPanel canAdd={!!me && canOpen(me.role, "/new-product")} products={products} search={search} onSearch={setSearch} onPick={pick} onEnter={pickFirst} />
           <OrderPanel key={sales} tables={tables} cart={current} products={products} done={done} drafts={drafts} error={(paying || sending) ? "" : error}
             onChange={change} onCharge={() => { setError(""); setPaying(true); }} onSaveDraft={setAside} onResume={resume}
-            onDelete={(id) => removeDraft(id).catch(() => setError("The draft was not deleted."))}
+            onDelete={remove} onLoan={!supabase || me?.role === "cashier" ? loan : undefined}
             onReprint={async () => done && print((await db.orders.get(done.id)) ?? done)}
             onSendToKitchen={sendToKitchen} />
         </div>

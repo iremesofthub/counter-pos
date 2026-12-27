@@ -131,12 +131,12 @@ export default function Overview() {
                   {shownDrafts.map((d) => (
                     <tr key={d.id}>
                       <td className="whitespace-nowrap">
-                        <div className="font-semibold">Draft</div>
+                        <div className="font-semibold">{d.loan ? "Loan" : "Draft"}</div>
                         <div className="text-xs text-muted">{draftTime(d.at)} · {d.table ? `Table ${d.table}` : TYPE_NAME[d.type]}{d.by && ` · ${d.by}`}</div>
                       </td>
                       <td>{d.lines.map((l) => `${l.qty}× ${l.name}${hasLineOptions(l) ? ` (${lineOptionLabels(l, ", ")})` : ""}`).join(", ")}</td>
-                      <td><span className="whitespace-nowrap rounded-md bg-warn/10 px-2 py-1 text-xs font-medium text-warn">Not paid</span></td>
-                      <td className="whitespace-nowrap font-semibold">{money(cartTotal(d.lines) - cartDiscount(d.lines))}</td>
+                      <td><span className="whitespace-nowrap rounded-md bg-warn/10 px-2 py-1 text-xs font-medium text-warn">{d.loan ? "Owed" : "Not paid"}</span></td>
+                      <td className={`whitespace-nowrap font-semibold ${d.loan ? "text-bad" : ""}`}>{d.loan && "-"}{money(cartTotal(d.lines) - cartDiscount(d.lines))}</td>
                       <td>
                         <div className="flex justify-end">
                           <button className="btn whitespace-nowrap" onClick={() => setViewing(d)}><Receipt size={14} />View receipt</button>
