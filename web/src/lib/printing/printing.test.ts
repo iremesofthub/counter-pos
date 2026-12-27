@@ -157,6 +157,7 @@ describe("proforma invoice receipt", () => {
       "Table 22", "Served by:ISIMBI", "", "", "*** Thanks ***", "",
       "12/27/2026                  13:05", "NB:if EBM is not working,contact:  0788000000",
     ]);
+    expect(texts(order).find((t) => t.s.startsWith("MOMO PAY"))?.bold).toBe(true);
   });
 
   it("leaves out empty details and shows a discount", () => {

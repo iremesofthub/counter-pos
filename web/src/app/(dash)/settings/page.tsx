@@ -14,7 +14,7 @@ import { loadPrinter, savePrinter } from "@/lib/printing/config";
 import { DEFAULT_RECEIPT_TEMPLATE, RECEIPT_TEMPLATES, type ReceiptTemplate } from "@/lib/receipt-templates";
 import { composePhone, findPhoneCountry, formatNationalDigits, isPhoneComplete, parsePhone, PHONE_COUNTRIES, typedNational } from "./phone";
 import { useCurrent } from "@/components/useMe";
-import { useCanConfigure, useConfig } from "@/lib/config";
+import { useCanConfigure, useCanEditPayment, useConfig } from "@/lib/config";
 import { DEFAULT_SETTINGS, loadSettings, missingSetup, type Settings } from "@/lib/settings";
 import { saveProfile } from "@/lib/profile";
 import { syncNow } from "@/lib/sync";
@@ -118,6 +118,8 @@ export default function SettingsPage() {
   const role = me?.role;
   // The business profile is shared by every device, and only the owner changes it.
   const ownsProfile = useCanConfigure() && (!role || role === "owner");
+  // The owner or a manager may set the TIN and MoMo Pay printed on receipts.
+  const editsPayment = useCanEditPayment() && (!role || role === "owner" || role === "manager");
   const digitalMenu = useConfig()?.features.includes("digital_menu");
 
   // Someone typing is never overwritten by what a sync brings in.
@@ -175,7 +177,7 @@ export default function SettingsPage() {
   const receiptText = (key: "addressLine2" | "tin" | "momoCode" | "momoName" | "ebmPhone", label: string, placeholder: string, maxLength: number) => (
     <label className="block space-y-1">
       <span className="block text-sm font-medium">{label}<span className="ml-1.5 text-xs font-normal text-muted">Optional</span></span>
-      <input className="field" value={form[key]} disabled={!ownsProfile} placeholder={placeholder} maxLength={maxLength} onChange={(e) => set(key, e.target.value)} />
+      <input className="field" value={form[key]} disabled={key === "tin" || key === "momoCode" || key === "momoName" ? !editsPayment : !ownsProfile} placeholder={placeholder} maxLength={maxLength} onChange={(e) => set(key, e.target.value)} />
     </label>
   );
 

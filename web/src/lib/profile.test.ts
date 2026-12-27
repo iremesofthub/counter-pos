@@ -19,4 +19,8 @@ describe("profileStep", () => {
   it("never sends for someone who is not the owner", () => {
     expect(profileStep({ ...at, owner: false, dirty: true, server: "2" })).toBe("fetch");
   });
+  it("sends only the payment details for a manager", () => {
+    expect(profileStep({ ...at, owner: false, manager: true, dirty: true, server: "2" })).toBe("payment");
+    expect(profileStep({ ...at, owner: false, manager: true, server: "2", device: "1" })).toBe("fetch");
+  });
 });

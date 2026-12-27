@@ -13,10 +13,12 @@ export function receiptInfo(from: unknown): Pick<Settings, (typeof RECEIPT_INFO)
 
 /**
  * Which way the profile has to travel. A change waiting here wins; an owner's device also
- * sends what it already holds when the server has never had a profile.
+ * sends what it already holds when the server has never had a profile. A manager may only
+ * send the payment details.
  */
-export function profileStep(at: { server: string | null; device: string; dirty: boolean; owner: boolean; local: Settings }): "send" | "fetch" | null {
-  const { server, device, dirty, owner, local } = at;
+export function profileStep(at: { server: string | null; device: string; dirty: boolean; owner: boolean; manager?: boolean; local: Settings }): "send" | "payment" | "fetch" | null {
+  const { server, device, dirty, owner, manager, local } = at;
+  if (manager && dirty) return "payment";
   if (owner && (dirty || (!server && !!(local.logo || local.phone || local.address || RECEIPT_INFO.some((key) => local[key]))))) return "send";
   return server && server !== device ? "fetch" : null;
 }
@@ -35,13 +37,23 @@ export async function syncProfile(client: SupabaseClient, business: string): Pro
   const row = await client.from("businesses").select("profile_at").eq("id", business).single();
   if (row.error) throw new Error(row.error.message);
   const local = await loadSettings();
-  const step = profileStep({
+  const role = (await db.meta.get("role"))?.value;
+  let step = profileStep({
     server: row.data.profile_at,
     device: String((await db.meta.get("profileAt"))?.value ?? ""),
     dirty: !!(await db.meta.get("profileDirty")),
-    owner: (await db.meta.get("role"))?.value === "owner",
+    owner: role === "owner",
+    manager: role === "manager",
     local,
   });
+
+  if (step === "payment") {
+    const { tin, momoCode, momoName } = local;
+    const sent = await client.rpc("set_receipt_info", { target: business, info: { tin, momoCode, momoName } });
+    if (sent.error) throw new Error(sent.error.message);
+    // Then take the server's copy, which may hold changes the owner made meanwhile.
+    step = "fetch";
+  }
 
   if (step === "send") {
     const sent = await client.rpc("set_business_profile", {
@@ -70,7 +82,7 @@ export async function syncProfile(client: SupabaseClient, business: string): Pro
       const current = await loadSettings();
       await saveSettings({ ...current, name, phone, address, logo, ...receiptInfo(receipt_info), branch: branch.data?.name ?? current.branch });
       await db.meta.put({ key: "profileAt", value: profile_at });
-      // Only reachable for someone who may not change it, so nothing of theirs is waiting.
+      // Nothing is left waiting: either this person may not change it, or theirs has just gone up.
       await db.meta.delete("profileDirty");
     });
   }

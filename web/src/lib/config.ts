@@ -65,6 +65,11 @@ export function usePlan(): CurrentPlan | null | undefined {
   return useLiveQuery(loadPlan);
 }
 
+/** True when this device may set the TIN and MoMo Pay on receipts. The server checks it again. */
+export function useCanEditPayment(): boolean {
+  return useLiveQuery(async () => !(await db.meta.get("business")) || ["owner", "manager"].includes(String((await db.meta.get("role"))?.value))) ?? false;
+}
+
 /** True when this device may change types and features. The server checks it again. */
 export function useCanConfigure(): boolean {
   return useLiveQuery(async () => !(await db.meta.get("business")) || (await db.meta.get("role"))?.value === "owner") ?? false;

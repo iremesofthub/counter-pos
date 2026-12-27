@@ -104,7 +104,7 @@ function proformaOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
   // The label stays when there is no number, as on the paper original.
   line(`PHONE: ${settings.phone.trim()}`, { align: "center" });
   if (settings.tin.trim()) centered(`TIN:${settings.tin.trim()}`);
-  if (settings.momoCode.trim()) centered(`MOMO PAY: ${settings.momoCode.trim()} ${settings.momoName.trim()}`);
+  if (settings.momoCode.trim()) centered(`MOMO PAY: ${settings.momoCode.trim()} ${settings.momoName.trim()}`, { bold: true });
   if (order.printCount > 0) centered("** COPY **", { bold: true });
   blank();
   centered("*****");
