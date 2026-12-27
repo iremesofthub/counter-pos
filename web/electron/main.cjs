@@ -16,7 +16,7 @@ const FIXED_PORT = 34417;
 const LIGHT_BACKGROUND = "#fbfbfb";
 const DARK_BACKGROUND = "#0f0f0f";
 const UPDATE_FIRST_CHECK_DELAY_MS = 4_000;
-const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
+const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 const isDev = !app.isPackaged;
 let mainWindow;

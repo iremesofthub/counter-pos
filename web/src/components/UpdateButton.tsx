@@ -4,16 +4,15 @@ import { Check, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SHOW_UPDATE_EVENT, useUpdateStatus } from "@/lib/electron";
 
-type Result = "idle" | "checking" | "current" | "failed" | "dev";
+type Result = "idle" | "current" | "failed" | "dev";
 
 const MESSAGE: Partial<Record<Result, string>> = {
-  checking: "Checking…",
   current: "Updated",
   failed: "Could not check",
   dev: "Installed app only",
 };
 
-/** Desktop app only: check for a new version. A red dot means one is waiting. */
+/** Desktop app only: check for a new version, silently. A red dot means one is waiting. */
 export function UpdateButton() {
   const [result, setResult] = useState<Result>("idle");
   const [version, setVersion] = useState("");
@@ -29,7 +28,7 @@ export function UpdateButton() {
   }, []);
 
   useEffect(() => {
-    if (result === "idle" || result === "checking") return;
+    if (result === "idle") return;
     const timer = setTimeout(() => setResult("idle"), 4_000);
     return () => clearTimeout(timer);
   }, [result]);
@@ -37,7 +36,7 @@ export function UpdateButton() {
   async function check() {
     const api = window.electronAPI;
     if (!api?.checkForUpdate) return;
-    setResult("checking");
+    setResult("idle");
     window.dispatchEvent(new Event(SHOW_UPDATE_EVENT));
     try {
       const found = await api.checkForUpdate();
@@ -57,9 +56,8 @@ export function UpdateButton() {
   return (
     <div className="flex items-center gap-1.5">
       <span role="status" className="text-xs text-muted">{download || MESSAGE[result]}</span>
-      <button type="button" className="relative rounded-lg p-2 text-muted hover:bg-tint" onClick={check}
-        disabled={result === "checking"} aria-label={label} title={label}>
-        {result === "current" ? <Check size={16} className="text-ok" /> : <RefreshCw size={16} className={result === "checking" ? "animate-spin" : ""} />}
+      <button type="button" className="relative rounded-lg p-2 text-muted hover:bg-tint" onClick={check} aria-label={label} title={label}>
+        {result === "current" ? <Check size={16} className="text-ok" /> : <RefreshCw size={16} />}
         {version && <span aria-hidden className="absolute right-1 top-1 size-2 rounded-full bg-bad" />}
       </button>
     </div>
