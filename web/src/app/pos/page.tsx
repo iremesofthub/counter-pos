@@ -232,7 +232,7 @@ export default function Pos() {
 
   async function setAside() {
     try {
-      await saveDraft({ ...cart, discount });
+      await saveDraft({ ...cart, discount }, me?.name);
       setCart(EMPTY_CART);
       setError("");
     } catch (e) {
@@ -243,7 +243,7 @@ export default function Pos() {
   async function resume({ id, lines, type, table, note }: Draft) {
     try {
       // The order on screen is set aside first, so it is never lost.
-      if (cart.lines.length > 0) await saveDraft({ ...cart, discount });
+      if (cart.lines.length > 0) await saveDraft({ ...cart, discount }, me?.name);
       await removeDraft(id);
       setCart({ lines, type, table, note });
       setDone(null);

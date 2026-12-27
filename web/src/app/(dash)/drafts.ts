@@ -18,3 +18,11 @@ export function matchingDrafts(drafts: Draft[], query: string): Draft[] {
     .filter((d) => !q || `draft ${d.table ? `table ${d.table}` : ""} ${d.note} ${d.lines.map((l) => l.name).join(" ")}`.toLowerCase().includes(q))
     .sort((a, b) => b.at - a.at);
 }
+
+/** Where a day ("2026-12-27", empty for today) starts and ends on this device, and where the day before it starts. */
+export function dayBounds(day: string): { before: number; start: number; end: number } {
+  const [y, m, d] = day.split("-").map(Number);
+  const date = day ? new Date(y, m - 1, d) : new Date(new Date().setHours(0, 0, 0, 0));
+  const at = (offset: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset).getTime();
+  return { before: at(-1), start: at(0), end: at(1) };
+}

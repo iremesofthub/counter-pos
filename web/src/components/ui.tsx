@@ -21,11 +21,11 @@ export function StatCard({ label, value, icon: Icon, tone = "brand", children, l
 
 export const StatRow = ({ children }: { children: React.ReactNode }) => <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{children}</div>;
 
-/** The change against yesterday; as a percentage when `percent` is set. */
-export function Change({ now, before, percent }: { now: number; before: number; percent?: boolean }) {
-  if (percent && before === 0) return <>No sales yesterday</>;
+/** The change against the day before; as a percentage when `percent` is set. */
+export function Change({ now, before, percent, than = "yesterday" }: { now: number; before: number; percent?: boolean; than?: string }) {
+  if (percent && before === 0) return <>No sales {than}</>;
   const diff = percent ? Math.round(((now - before) / before) * 1000) / 10 : now - before;
-  return <><span className={diff < 0 ? "text-bad" : "text-ok"}>{diff < 0 ? "▼" : "▲"} {Math.abs(diff)}{percent && "%"}</span> vs yesterday</>;
+  return <><span className={diff < 0 ? "text-bad" : "text-ok"}>{diff < 0 ? "▼" : "▲"} {Math.abs(diff)}{percent && "%"}</span> vs {than}</>;
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: readonly T[]; value: T; onChange: (tab: T) => void }) {
