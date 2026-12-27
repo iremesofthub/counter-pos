@@ -1,5 +1,5 @@
 import { lineOptionLabels } from "@/lib/options";
-import type { Ingredient, Order, Product, StockItem, StockMovement } from "@/lib/types";
+import type { CartLine, Ingredient, Order, Product, StockItem, StockMovement } from "@/lib/types";
 
 // All periods are [from, to) on the device's own calendar, like the existing /reports page.
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -153,6 +153,22 @@ export type SalesProfitRow = {
   grossProfit?: number;
 };
 
+/** Food, coffee and the like: nothing comes from stock, so the sale is only money earned. */
+const offStock = (product?: Product) =>
+  !!product && product.recipe.length === 0 && !product.options.some((g) => g.choices.some((c) => c.recipe?.length));
+
+/**
+ * Whether a sold line belongs to the stock table or to the menu-only one. The menu item as it is
+ * now decides; a deleted item goes by what its sale took.
+ */
+export function fromStock(products: Product[]): (line: CartLine) => boolean {
+  const byId = new Map(products.map((p) => [p.id, p]));
+  return (line) => {
+    const product = byId.get(line.productId);
+    return product ? !offStock(product) : !!line.ingredients?.length;
+  };
+}
+
 export type MenuSaleRow = { productId: string; name: string; options?: string; sold: number; price: number; total: number };
 
 /**
@@ -160,7 +176,7 @@ export type MenuSaleRow = { productId: string; name: string; options?: string; s
  * proportion to line value. Price is the average charged per unit; total is the money taken.
  * Different option choices keep their labels and amounts in their own rows.
  */
-export function menuSalesReport(orders: Order[], period: Period): {
+export function menuSalesReport(orders: Order[], period: Period, keep: (line: CartLine) => boolean = () => true): {
   rows: MenuSaleRow[];
   totals: { sold: number; total: number };
 } {
@@ -175,6 +191,7 @@ export function menuSalesReport(orders: Order[], period: Period): {
     const net = Math.max(0, order.total);
     const share = subtotal > 0 ? net / subtotal : 0;
     for (const line of order.lines) {
+      if (!keep(line)) continue;
       const options = lineOptionLabels(line, ", ");
       const key = `${line.productId}|${options}`;
       const row = byVariant.get(key) ?? { productId: line.productId, name: line.name, ...(options && { options }), sold: 0, total: 0 };
@@ -228,7 +245,7 @@ export type SalesProfitReport = {
  * shown as cost-not-set and left out of totals.
  */
 export function salesProfitReport(
-  orders: Order[], products: Product[], items: StockItem[], period: Period,
+  orders: Order[], products: Product[], items: StockItem[], period: Period, keep: (line: CartLine) => boolean = () => true,
 ): SalesProfitReport {
   const inPeriod = (at: number) => at >= period.from && at < period.to;
   const productById = new Map(products.map((p) => [p.id, p]));
@@ -248,6 +265,8 @@ export function salesProfitReport(
     const share = subtotal > 0 ? net / subtotal : 0;
 
     for (const line of order.lines) {
+      // Left out only after the discount was shared, so both tables add up to what was paid.
+      if (!keep(line)) continue;
       const product = productById.get(line.productId);
       const row = byProduct.get(line.productId) ?? {
         productId: line.productId, name: product?.name ?? line.name, taken: [],
@@ -258,11 +277,16 @@ export function salesProfitReport(
       row.revenue += (line.unitPrice - (line.discount ?? 0)) * line.qty * share;
 
       const recipe = line.ingredients ?? product?.recipe;
-      if (recipe) row.taken = recipe.map((ing) => ({ ...ing }));
+      // Everything that left stock for this item, so shots and whole bottles add up.
+      for (const ing of recipe ?? []) {
+        const found = row.taken.find((t) => t.stockId === ing.stockId);
+        if (found) found.qty += ing.qty * line.qty;
+        else row.taken.push({ stockId: ing.stockId, qty: ing.qty * line.qty });
+      }
 
       if (typeof line.unitCost === "number" && Number.isFinite(line.unitCost) && line.unitCost > 0) {
         row.cost += line.unitCost * line.qty;
-      } else {
+      } else if (!offStock(product) || line.ingredients?.length) {
         row.costSet = false;
       }
       byProduct.set(line.productId, row);
@@ -335,7 +359,7 @@ export function costedOnly(report: SalesProfitReport): SalesProfitReport {
 /** The profit card's hint, which says how much of the period's sales the figure is based on. */
 export function profitHint(report: SalesProfitReport): string {
   if (report.totals.sold === 0) return "No sales in this period";
-  if (!report.missingCosts) return "After ingredient costs";
+  if (!report.missingCosts) return "After stock costs";
   return `Based on ${report.costedSold} of ${report.totals.sold} items sold`;
 }
 
@@ -362,9 +386,25 @@ export function takenText(taken: Ingredient[], items: StockItem[]): string {
 
 const csvNumber = (n: number) => Math.round(n * 1000) / 1000;
 
+/** The page's three tables in one file: stock, menu only, and what they add up to. */
+export function reportCsv(stock: SalesProfitReport, menu: ReturnType<typeof menuSalesReport>, items: StockItem[], lost?: ReturnType<typeof losses>): string {
+  return [
+    "Stock products: sales and profit", salesProfitCsv(stock, items), "",
+    "Menu only: money earned",
+    toCsv(["Menu item", "Options", "Average price", "Sold", "Money"], [
+      ...menu.rows.map((r) => [r.name, r.options ?? "", csvNumber(r.price), r.sold, csvNumber(r.total)]),
+      ["Total", "", "", menu.totals.sold, csvNumber(menu.totals.total)],
+    ]),
+    ...(lost?.rows.length ? ["", "Losses", toCsv(["Stock item", "Why", "Quantity", "Unit", "Value at cost"], [
+      ...lost.rows.map((r) => [r.name, r.why, r.qty, r.unit, r.value === null ? "Cost not set" : csvNumber(r.value)]),
+      ["Total", "", "", "", csvNumber(lost.total)],
+    ])] : []),
+  ].join("\r\n");
+}
+
 /** The same table as the page, with its Total row, ready for Excel. */
 export function salesProfitCsv(report: SalesProfitReport, items: StockItem[]): string {
-  const header = ["Menu item", "Takes from stock", "Sold", "Cost each", "Price each", "Revenue", "Cost", "Profit"];
+  const header = ["Menu item", "Taken from stock", "Sold", "Cost each", "Average price", "Revenue", "Cost", "Profit"];
   const rows: (string | number)[][] = report.rows.map((row) => [
     row.name,
     takenText(row.taken, items),
@@ -411,6 +451,37 @@ export function wasteByTag(movements: StockMovement[], period: Period, items: St
     totalValue += value;
   }
   return { perTag, perItem, totalQty, totalValue };
+}
+
+export type LossRow = { stockId: string; name: string; unit: string; why: string; qty: number; value: number | null };
+
+/**
+ * Stock that left without being sold: recorded wastage, by cause, and what a count found missing.
+ * Counts are netted per item, so a miscount put right in the same period is not a loss.
+ * A value is null when no cost is recorded; the total holds only the known ones.
+ */
+export function losses(movements: StockMovement[], period: Period, items: StockItem[]): { rows: LossRow[]; total: number; uncosted: number } {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const found = new Map<string, { stockId: string; why: string; qty: number; value: number; costed: boolean }>();
+  for (const m of movements) {
+    if ((m.reason !== "wastage" && m.reason !== "correction") || m.at < period.from || m.at >= period.to) continue;
+    const why = m.reason === "correction" ? "Missing at count" : (m.tag ?? "other").replace(/^./, (c) => c.toUpperCase());
+    const key = `${m.stockId}|${why}`;
+    const row = found.get(key) ?? { stockId: m.stockId, why, qty: 0, value: 0, costed: true };
+    const cost = m.cost ?? byId.get(m.stockId)?.cost;
+    row.qty -= m.qty;
+    if (cost) row.value -= m.qty * cost;
+    else row.costed = false;
+    found.set(key, row);
+  }
+  const rows = [...found.values()]
+    .filter((r) => r.qty > 0)
+    .map((r) => ({
+      stockId: r.stockId, why: r.why, qty: Math.round(r.qty * 1000) / 1000, value: r.costed ? r.value : null,
+      name: byId.get(r.stockId)?.name ?? r.stockId, unit: byId.get(r.stockId)?.unit ?? "",
+    }))
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0) || a.name.localeCompare(b.name));
+  return { rows, total: rows.reduce((sum, r) => sum + (r.value ?? 0), 0), uncosted: rows.filter((r) => r.value === null).length };
 }
 
 /** Manual changes only — purchases recorded here, wastage and counts — newest first. Sales live in Spend & profit. */
