@@ -3,6 +3,7 @@
 // Actions:
 //   status | save | test — called by the Settings page with a user JWT (save/test: owner only).
 //   digest               — called by pg_cron with the shared secret from `cron_auth`.
+//   close                — called by the close_sheets database trigger with the same secret.
 //
 // The function does its own authentication, so it is deployed with verify_jwt off:
 // the cron job has no Supabase JWT, and every other action checks one here.
@@ -12,11 +13,14 @@
 // recipient address and report schedule.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { closeReport, isCounted } from "./close.ts";
+import { reportSheets, type Sheet, xlsx } from "./excel.ts";
+import { escapeHtml, money, profitColor, qty, salesHtml, show, stat, statRow, table } from "./html.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const RESEND_URL = "https://api.resend.com/emails";
-const RESEND_FROM = "onboarding@resend.dev";
+const RESEND_FROM = "Stock reports <reports@carshirewise.com>";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const KIGALI_OFFSET_MS = 2 * 60 * 60 * 1000; // UTC+2, no DST.
 const DAY_MS = 86_400_000;
@@ -26,11 +30,6 @@ const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const bool = (v: unknown) => v === true;
-const money = (n: number) => `RWF ${Math.round(n).toLocaleString("en-US")}`;
-const qty = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
-const escapeHtml = (s: string) =>
-  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-
 // The browser calls this from another origin, so every reply needs these, not only the preflight.
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -43,8 +42,11 @@ const json = (body: unknown, status = 200) =>
 
 // ---------------------------------------------------------------- Resend
 
+/** `content` is the file in base64. */
+type Attachment = { filename: string; content: string };
+
 async function sendEmail(p: {
-  to: string; subject: string; bodyHtml: string;
+  to: string; subject: string; bodyHtml: string; file?: Attachment;
 }): Promise<{ ok: boolean; detail: string }> {
   if (!RESEND_API_KEY) {
     return { ok: false, detail: "Resend is not configured on the server." };
@@ -60,10 +62,20 @@ async function sendEmail(p: {
       to: [p.to],
       subject: p.subject,
       html: p.bodyHtml,
+      ...(p.file && { attachments: [p.file] }),
     }),
   });
   const text = await res.text();
   return res.ok ? { ok: true, detail: text || "OK" } : { ok: false, detail: text || `HTTP ${res.status}` };
+}
+
+/** The email still goes out if the file cannot be made. */
+function excelFile(filename: string, sheets: Sheet[]): Attachment | undefined {
+  try {
+    return { filename, content: btoa(Array.from(xlsx(sheets), (b) => String.fromCharCode(b)).join("")) };
+  } catch (e) {
+    console.error("Could not make the Excel file:", e);
+  }
 }
 
 // ---------------------------------------------------------------- auth helpers
@@ -132,7 +144,7 @@ async function test(businessId: string) {
   const result = await sendEmail({
     to: str(row.recipient),
     subject: `Email reports are connected — ${name}`,
-    bodyHtml: `<p>This is a test from your stock system. Email reports are connected for <strong>${escapeHtml(name)}</strong>.</p><p>Daily, weekly and monthly reports will arrive at this address when their switches are on.</p>`,
+    bodyHtml: `<p>This is a test from your stock system. Email reports are connected for <strong>${escapeHtml(name)}</strong>.</p><p>The Close day sheet will arrive here when the cashier counts the closing stock. Daily, weekly and monthly reports will arrive at this address when their switches are on.</p>`,
   });
   await admin.from("email_log").insert({
     business_id: businessId, kind: "test", recipient: str(row.recipient),
@@ -187,7 +199,7 @@ function windowFor(kind: Kind): { from: number; to: number; label: string } {
 type Movement = { stockId: string; qty: number; reason: string; tag: string | null; cost: number | null; at: number };
 type Item = { id: string; name: string; unit: string; reorderLevel: number; cost: number | null; expiryDate: string | null };
 
-async function buildReport(kind: Kind, businessId: string): Promise<{ subject: string; html: string }> {
+async function buildReport(kind: Kind, businessId: string): Promise<{ subject: string; html: string; file?: Attachment }> {
   const { from, to, label } = windowFor(kind);
   const inPeriod = (at: number) => at >= from && at < to;
 
@@ -218,8 +230,6 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
   // Ledger aggregates for the period.
   const perItem = new Map<string, { in: number; out: number; waste: number; adjust: number }>();
   let spend = 0;
-  let cogs = 0;
-  let missingCosts = false;
   const wasteByTag = new Map<string, { qty: number; value: number }>();
   for (const m of movements) {
     if (m.reason === "opening" || !inPeriod(m.at)) continue;
@@ -237,42 +247,6 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
     } else row.adjust += m.qty;
     perItem.set(m.stockId, row);
   }
-  for (const m of movements) {
-    if ((m.reason !== "sale" && m.reason !== "void") || !inPeriod(m.at)) continue;
-    const unit = costOf(m.stockId, m);
-    if (unit == null) { missingCosts = true; continue; }
-    cogs += -m.qty * unit;
-  }
-
-  // Sales for the period.
-  const products = new Map<string, { name: string; price: number; recipe: { stockId: string; qty: number }[] }>();
-  for (const p of productRows) {
-    products.set(String(p.id), {
-      name: str(p.name), price: Number(p.price),
-      recipe: Array.isArray(p.recipe) ? (p.recipe as Row[]).map((r) => ({ stockId: String(r.stockId), qty: Number(r.qty) })) : [],
-    });
-  }
-  let revenue = 0;
-  const sold = new Map<string, { qty: number; revenue: number; cost: number }>();
-  for (const o of orderRows) {
-    if (String(o.status) !== "paid" || !inPeriod(Date.parse(String(o.created_at)))) continue;
-    revenue += Number(o.total);
-    for (const line of (Array.isArray(o.lines) ? (o.lines as Row[]) : [])) {
-      const product = products.get(String(line.productId));
-      if (!product) continue;
-      const row = sold.get(String(line.productId)) ?? { qty: 0, revenue: 0, cost: 0 };
-      row.qty += Number(line.qty);
-      row.revenue += Number(line.unitPrice) * Number(line.qty);
-      for (const ing of product.recipe) {
-        const unit = items.get(ing.stockId)?.cost ?? null;
-        if (unit == null) missingCosts = true;
-        row.cost += ing.qty * (unit ?? 0) * Number(line.qty);
-      }
-      sold.set(String(line.productId), row);
-    }
-  }
-  const grossProfit = revenue - cogs;
-
   // On-hand for the whole ledger (low stock and value), not just the period.
   const onHand = new Map<string, number>();
   for (const m of movements) onHand.set(m.stockId, (onHand.get(m.stockId) ?? 0) + m.qty);
@@ -286,19 +260,14 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
     return days >= 0 && days <= 7;
   });
 
-  // ---- HTML (email-safe: tables and inline styles only)
-  const th = "padding:6px 10px;text-align:left;font-size:12px;color:#666;border-bottom:1px solid #ddd;";
-  const td = "padding:6px 10px;font-size:13px;border-bottom:1px solid #eee;";
-  const tdR = td + "text-align:right;font-variant-numeric:tabular-nums;";
-  const table = (head: string[], rows: string[][]) =>
-    `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;"><thead><tr>${head.map((h, i) => `<th style="${th}${i > 0 ? "text-align:right;" : ""}">${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td style="${i > 0 ? tdR : td}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-  const stat = (label2: string, value: string, color = "#1d1d1d") =>
-    `<td style="padding:10px;border:1px solid #ddd;"><div style="font-size:12px;color:#666;">${label2}</div><div style="font-size:18px;font-weight:700;color:${color};">${value}</div></td>`;
-
-  const headline = `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;"><tr>
-    ${stat("Sales", money(revenue))}${stat("Stock cost used", money(cogs))}
-    ${stat("Profit", money(grossProfit), grossProfit >= 0 ? "#1a7f4e" : "#b3261e")}${stat("Margin", revenue > 0 ? `${Math.round((grossProfit / revenue) * 100)}%` : "—")}
-  </tr></table>`;
+  // The same three tables as the attached file, so the message and the file never disagree.
+  const sheets = reportSheets(orderRows, productRows, stockRows, from, to);
+  const conclusion = sheets[2];
+  const [stockSales, menuMoney, profit] = conclusion.rows.map((r) => r[1]);
+  const headline = statRow([
+    stat("Total sales", show(conclusion.total![1], 1, [1])), stat("Stock products", show(stockSales, 1, [1])),
+    stat("Menu only", show(menuMoney, 1, [1])), stat("Profit from stock", show(profit, 1, [1]), profitColor(profit)),
+  ]);
 
   let sections = headline;
   if (kind === "daily") {
@@ -323,25 +292,19 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
         table(["Item", "Expires"], expiringSoon.map((i) => [escapeHtml(i.name), i.expiryDate ?? ""]));
     }
   }
-  const profitRows = [...sold.entries()].sort((a, b) => (b[1].revenue - b[1].cost) - (a[1].revenue - a[1].cost))
-    .map(([id, r]) => [escapeHtml(products.get(id)?.name ?? id), String(r.qty), money(r.revenue), money(r.cost), money(r.revenue - r.cost)]);
-  if (profitRows.length) {
-    sections += `<h3 style="font-size:14px;margin:16px 0 4px;">Profit per product</h3>` +
-      table(["Product", "Sold", "Revenue", "Ingredient cost", "Profit"], profitRows);
-  }
-  if (missingCosts) {
-    sections += `<p style="font-size:12px;color:#a15c00;">Some items have no cost set — profit counts them as 0. Set costs on the stock items for real figures.</p>`;
-  }
+  sections += salesHtml(sheets);
 
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1d1d1d;max-width:640px;">
     <h2 style="font-size:18px;margin:0 0 4px;">${escapeHtml(name)}</h2>
     <p style="font-size:13px;color:#666;margin:0 0 12px;">${kind === "daily" ? "Daily summary" : kind === "weekly" ? "Weekly report" : "Monthly report"} · ${escapeHtml(label)}</p>
     ${sections}
-    <p style="font-size:11px;color:#999;margin-top:16px;">Profit = sales minus the cost of the stock they consumed. Sent by your stock system.</p>
+    <p style="font-size:11px;color:#999;margin-top:16px;">The attached Excel file holds these tables. Profit counts only stock products with a cost price. Sent by your stock system.</p>
   </div>`;
 
+  const file = excelFile(`stock-report-${kind}-${new Date(from + KIGALI_OFFSET_MS).toISOString().slice(0, 10)}.xlsx`, sheets);
+
   const subjectKind = kind === "daily" ? "Daily summary" : kind === "weekly" ? "Weekly report" : "Monthly report";
-  return { subject: `${subjectKind} — ${name} (${label})`, html };
+  return { subject: `${subjectKind} — ${name} (${label})`, html, file };
 }
 
 async function runDigest(kind: Kind) {
@@ -352,7 +315,7 @@ async function runDigest(kind: Kind) {
   for (const row of targets) {
     const report = await buildReport(kind, String(row.business_id));
     const result = await sendEmail({
-      to: str(row.recipient), subject: report.subject, bodyHtml: report.html,
+      to: str(row.recipient), subject: report.subject, bodyHtml: report.html, file: report.file,
     });
     await admin.from("email_log").insert({
       business_id: row.business_id, kind, recipient: str(row.recipient),
@@ -369,6 +332,40 @@ async function runDigest(kind: Kind) {
   return { ok: true, sent: results.filter((r) => r.ok).length, results };
 }
 
+// ---------------------------------------------------------------- close day
+
+async function sendClose(businessId: string, sheetId: string) {
+  const { data: settings } = await admin.from("business_email").select("recipient").eq("business_id", businessId).maybeSingle();
+  const to = str(settings?.recipient);
+  if (!to) return { ok: true, skipped: "No email address set." };
+  const { data: sheet } = await admin.from("close_sheets").select("closed_at, data")
+    .eq("business_id", businessId).eq("id", sheetId).maybeSingle();
+  if (!sheet || !isCounted(sheet.data as Row)) return { ok: true, skipped: "Nothing counted." };
+  // Saves made offline arrive together: only the newest of the day is sent.
+  const { data: newer } = await admin.from("close_sheets").select("data")
+    .eq("business_id", businessId).eq("data->>date", str((sheet.data as Row).date)).gt("closed_at", sheet.closed_at);
+  if ((newer ?? []).some((n) => isCounted(n.data as Row))) return { ok: true, skipped: "A newer save exists." };
+
+  const { data: biz } = await admin.from("businesses").select("name").eq("id", businessId).single();
+  const [orders, products, stock] = await Promise.all(["orders", "products", "stock_items"].map((t) => allRows(t, businessId)));
+  // The sheet's day in Kigali.
+  const from = Date.parse(`${str((sheet.data as Row).date)}T00:00:00Z`) - KIGALI_OFFSET_MS;
+  const report = closeReport(biz ? String(biz.name) : "Your business", sheet.data as Row,
+    reportSheets(orders, products, stock, from, from + DAY_MS));
+  const result = await sendEmail({
+    to, subject: report.subject, bodyHtml: report.html, file: excelFile(`close-day-${report.date}.xlsx`, report.sheets),
+  });
+  await admin.from("email_log").insert({
+    business_id: businessId, kind: "close", recipient: to,
+    status: result.ok ? "sent" : "failed", error: result.ok ? null : result.detail.slice(0, 500),
+  });
+  if (result.ok) {
+    await admin.from("business_email").update({ last_sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq("business_id", businessId);
+  }
+  return { ok: result.ok, detail: result.detail.slice(0, 200) };
+}
+
 // ---------------------------------------------------------------- entrypoint
 
 Deno.serve(async (req: Request) => {
@@ -380,13 +377,14 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { /* no body */ }
   const action = str(body.action);
 
-  if (action === "digest") {
+  if (action === "digest" || action === "close") {
     // The secret lives in the database so the cron job and this function share it
     // without env plumbing; it is generated there and never shown to anyone.
     const { data: authRow } = await admin.from("cron_auth").select("secret").eq("id", true).maybeSingle();
     const secret = authRow ? String(authRow.secret) : "";
     const header = req.headers.get("x-cron-secret") ?? "";
     if (!secret || header !== secret) return json({ ok: false, message: "Unauthorized." }, 401);
+    if (action === "close") return json(await sendClose(str(body.businessId), str(body.sheetId)));
     const kind = str(body.kind);
     if (kind !== "daily" && kind !== "weekly" && kind !== "monthly") return json({ ok: false, message: "Unknown kind." }, 400);
     return json(await runDigest(kind));

@@ -122,7 +122,7 @@ export default function SettingsEmailPage() {
       <Link href="/settings" className="mb-2 inline-flex items-center gap-1 text-[13px] text-muted hover:text-link">
         <ArrowLeft size={14} aria-hidden="true" /> Settings
       </Link>
-      <PageHeader title="Email reports" description="Daily, weekly and monthly stock reports, sent to the admin by email." />
+      <PageHeader title="Email reports" description="The Close day sheet and daily, weekly and monthly stock reports, sent to the admin by email." />
 
       <div className="card mb-4 p-4" role="status" aria-live="polite">
         <div className="flex items-start gap-3">
@@ -199,7 +199,7 @@ export default function SettingsEmailPage() {
               <span>{label} <span className="text-xs text-muted">— {about}</span></span>
             </label>
           ))}
-          <p className="text-xs text-muted">Low-stock items are listed inside the daily summary.</p>
+          <p className="text-xs text-muted">Low-stock items are listed inside the daily summary. The Close day sheet is always sent when the cashier saves closing counts.</p>
         </fieldset>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -229,7 +229,7 @@ export default function SettingsEmailPage() {
           <li>Turn on the report schedules you want (daily, weekly, monthly).</li>
           <li>Click <span className="text-text">Send test email</span>. The card above turns green when it works.</li>
         </ol>
-        <p className="mt-3 text-xs text-muted">Reports are sent from your stock system using Resend. Until a sender domain is verified in Resend, reports only reach the email address that owns the Resend account.</p>
+        <p className="mt-3 text-xs text-muted">Reports are sent from your stock system using Resend.</p>
       </details>
     </>
   );
