@@ -140,3 +140,15 @@ export function difference(row: Pick<SheetRow, "closing" | "expected">): string 
   const d = round(row.closing - row.expected);
   return d === 0 ? "" : d < 0 ? `${-d} missing` : `${d} more than expected`;
 }
+
+/** Nothing to count: none at the start of the day, none came in and none went out. */
+export const idle = (r: SheetRow) => !r.opening && !r.stockIn && !r.stockOut && !r.lost && !r.closing && r.typed?.stockIn === undefined;
+
+/** Had some that day and ran out of it, going by the count, or by what should be left before there is one. */
+export const soldOut = (r: SheetRow) => !idle(r) && (r.closing ?? r.expected) <= 0;
+
+/** The report's two parts: the lines to print, and the names of what had none at all. */
+export const reportParts = (rows: SheetRow[]) => ({ lines: rows.filter((r) => !idle(r)), out: rows.filter(idle).map((r) => r.name) });
+
+/** The remarks of a report line, saying when it sold out. */
+export const reportRemarks = (r: SheetRow) => [soldOut(r) && !/sold out/i.test(r.remarks) && "Sold out", r.remarks].filter(Boolean).join(". ");

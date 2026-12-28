@@ -13,7 +13,7 @@ import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
 import { actorName } from "../stock/actions";
 import { sheetXlsx } from "./excel";
-import { buildRow, dateKey, difference, entryOf, latestPerDay, longDate, openRows, totalValue, type CloseSheet, type Entry, type OpenRow, type SheetRow } from "./logic";
+import { buildRow, dateKey, difference, entryOf, idle, latestPerDay, longDate, openRows, reportParts, reportRemarks, totalValue, type CloseSheet, type Entry, type OpenRow, type SheetRow } from "./logic";
 
 const HEAD = ["N", "Item / product", "Opening stock", "Stock in", "Total available", "Stock out", "Expected closing stock", "Closing stock", "Unit price", "Closing value", "Remarks"];
 const num = "text-right tabular-nums whitespace-nowrap";
@@ -74,7 +74,9 @@ function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
     return { auto, draft, line: buildRow(auto, entryFrom(draft)) };
   });
   const built = lines.map((l) => l.line);
-  const counted = built.filter((r) => r.closing !== null).length;
+  // What has none at all is left off the screen, but still saved, so the report can name it.
+  const shown = lines.filter((l) => !idle(l.line));
+  const counted = shown.filter((l) => l.line.closing !== null).length;
   const unsaved = Object.keys(edits).length > 0;
 
   function write(stockId: string, draft: Draft) {
@@ -118,7 +120,7 @@ function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
         </div>
       </div>
       <Table total={totalValue(built)}>
-        {lines.map(({ auto, draft, line }, i) => (
+        {shown.map(({ auto, draft, line }, i) => (
           <tr key={auto.stockId}>
             <td>{i + 1}</td>
             <td className="font-medium">{auto.name}</td>
@@ -145,7 +147,7 @@ function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
       </Table>
       <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
         <button className="btn btn-primary" disabled={busy || (saved !== undefined && !unsaved)}><Save size={14} />Save</button>
-        <span className="text-muted">{counted} of {rows.length} counted{unsaved && " · Not saved yet"}</span>
+        <span className="text-muted">{counted} of {shown.length} counted{unsaved && " · Not saved yet"}</span>
         {message && <span role="status" className={`font-medium ${message.ok ? "text-ok" : "text-bad"}`}>{message.text}</span>}
       </div>
     </form>
@@ -153,9 +155,11 @@ function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
 }
 
 function SheetTable({ rows }: { rows: SheetRow[] }) {
+  const { lines, out } = reportParts(rows);
   return (
+    <>
     <Table total={totalValue(rows)}>
-      {rows.map((r, i) => (
+      {lines.map((r, i) => (
         <tr key={r.stockId}>
           <td>{i + 1}</td>
           <td className="font-medium">{r.name}</td>
@@ -167,10 +171,12 @@ function SheetTable({ rows }: { rows: SheetRow[] }) {
           <td className={num}>{r.closing === null ? "—" : qty(r.closing)}{difference(r) && <div className="text-xs text-bad">{difference(r)}</div>}</td>
           <td className={num}>{money(r.price)}</td>
           <td className={num}>{r.closing === null ? "—" : money(r.value)}</td>
-          <td>{r.remarks}{r.changed && <div className="text-xs text-warn">{r.changed}</div>}</td>
+          <td>{reportRemarks(r)}{r.changed && <div className="text-xs text-warn">{r.changed}</div>}</td>
         </tr>
       ))}
     </Table>
+    {out.length > 0 && <div className="border-t border-line px-4 py-3"><span className="font-semibold">Sold out:</span> {out.join(", ")}</div>}
+    </>
   );
 }
 

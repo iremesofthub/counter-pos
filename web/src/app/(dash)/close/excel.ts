@@ -1,5 +1,5 @@
 // The close-of-day sheet as an .xlsx file. Written by hand so the app needs no spreadsheet library.
-import { difference, longDate, totalValue, type CloseSheet } from "./logic";
+import { difference, longDate, reportParts, reportRemarks, totalValue, type CloseSheet } from "./logic";
 
 const HEAD = ["No.", "ITEM / PRODUCT", "OPENING STOCK", "STOCK IN", "TOTAL AVAILABLE", "STOCK OUT", "EXPECTED CLOSING", "CLOSING STOCK", "UNIT PRICE (RWF)", "CLOSING VALUE (RWF)", "REMARKS"];
 const WIDTHS = [6, 32, 11, 10, 12, 10, 11, 11, 13, 16, 34];
@@ -20,7 +20,8 @@ const number = (at: string, style: number, value: number, formula?: string) =>
 const row = (r: number, cells: string, height?: number) => `<row r="${r}"${height ? ` ht="${height}" customHeight="1"` : ""}>${cells}</row>`;
 
 export function sheetXml(sheet: CloseSheet, business: string): string {
-  const { date, by, rows } = sheet.data;
+  const { date, by } = sheet.data;
+  const { lines: rows, out } = reportParts(sheet.data.rows);
   const time = new Date(sheet.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   const first = 6;
   const end = first + rows.length - 1;
@@ -30,7 +31,7 @@ export function sheetXml(sheet: CloseSheet, business: string): string {
   const body = rows.map((line, i) => {
     const r = first + i;
     const note = difference(line);
-    const remarks = [line.remarks, note && `(${note})`, line.lost && `(${line.lost} recorded as loss)`, line.changed && `(${line.changed})`].filter(Boolean).join(" ");
+    const remarks = [reportRemarks(line), note && `(${note})`, line.lost && `(${line.lost} recorded as loss)`, line.changed && `(${line.changed})`].filter(Boolean).join(" ");
     return row(r, [
       number(`A${r}`, STYLE.number, i + 1),
       text(`B${r}`, STYLE.text, line.name),
@@ -57,10 +58,11 @@ export function sheetXml(sheet: CloseSheet, business: string): string {
       if (c === "J") return number(`J${total}`, STYLE.totalMoney, totalValue(rows), rows.length ? `SUM(J${first}:J${end})` : undefined);
       return text(`${c}${total}`, STYLE.totalText, "");
     }).join(""), 22),
+    out.length ? row(total + 1, text(`A${total + 1}`, STYLE.sign, `SOLD OUT: ${out.join(", ")}`), 20) : "",
     row(sign, text(`B${sign}`, STYLE.sign, "Cashier signature: ______________________") + text(`G${sign}`, STYLE.sign, "Manager signature: ______________________"), 24),
   ].join("");
 
-  const merges = ["A1:K1", "A2:K2", "A3:E3", "F3:K3", `A${total}:I${total}`];
+  const merges = ["A1:K1", "A2:K2", "A3:E3", "F3:K3", `A${total}:I${total}`, ...(out.length ? [`A${total + 1}:K${total + 1}`] : [])];
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
     `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>` +
     `<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +

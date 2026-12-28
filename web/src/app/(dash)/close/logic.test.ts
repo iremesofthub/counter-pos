@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Product, StockItem, StockMovement } from "@/lib/types";
 import { sheetXlsx, sheetXml } from "./excel";
-import { buildRow, difference, entryOf, latestPerDay, openRows, type CloseSheet, type OpenRow } from "./logic";
+import { buildRow, difference, entryOf, latestPerDay, openRows, reportParts, reportRemarks, type CloseSheet, type OpenRow } from "./logic";
 
 const line = (opening: number, stockIn: number, stockOut: number, price: number, name = "water"): OpenRow =>
   ({ stockId: name, name, opening, stockIn, stockOut, price, lost: 0 });
@@ -96,5 +96,18 @@ describe("excel file", () => {
 
   it("is a zip file", () => {
     expect([...sheetXlsx(sheet, "Cafe").slice(0, 2)]).toEqual([0x50, 0x4b]);
+  });
+});
+
+describe("sold out", () => {
+  const line = (name: string, opening: number, stockOut: number, stockIn = 0) =>
+    buildRow({ stockId: name, name, opening, stockIn, stockOut, price: 1000, lost: 0 });
+
+  it("keeps the day it ran out, then names it apart", () => {
+    const rows = [line("Ran out today", 2, 2), line("Gone", 0, 0), line("Bought again", 0, 0, 6), line("Plenty", 5, 1)];
+    const { lines, out } = reportParts(rows);
+    expect(lines.map((r) => r.name)).toEqual(["Ran out today", "Bought again", "Plenty"]);
+    expect(out).toEqual(["Gone"]);
+    expect(lines.map(reportRemarks)).toEqual(["Sold out", "", ""]);
   });
 });
