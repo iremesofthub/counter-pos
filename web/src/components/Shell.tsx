@@ -1,6 +1,6 @@
 "use client";
 
-import { Armchair, ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, ClipboardCheck, Building2, CreditCard, ChefHat, MonitorCheck, LayoutDashboard, Package, PackageCheck, PackagePlus, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp } from "lucide-react";
+import { Armchair, ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, ClipboardCheck, Building2, CreditCard, ChefHat, MonitorCheck, LayoutDashboard, Package, PackageCheck, PackagePlus, PanelLeft, ShoppingCart, Settings as SettingsIcon, TrendingUp, ScrollText } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -27,7 +27,7 @@ const NAV: { group: string; items: Item[] }[] = [
 
 /** What the sidebar lists in the superadmin's Platform view. */
 const PLATFORM_NAV: typeof NAV = [
-  { group: "Platform", items: [{ href: "/superadmin", label: "Overview", icon: LayoutDashboard }, { href: "/superadmin/businesses", label: "Businesses", icon: Building2 }, { href: "/superadmin/plans", label: "Plans", icon: CreditCard }] },
+  { group: "Platform", items: [{ href: "/superadmin", label: "Overview", icon: LayoutDashboard }, { href: "/superadmin/businesses", label: "Businesses", icon: Building2 }, { href: "/superadmin/plans", label: "Plans", icon: CreditCard }, { href: "/superadmin/logs", label: "Logs", icon: ScrollText }] },
 ];
 
 /** The cashier already shown their first screen since the app was loaded. */
