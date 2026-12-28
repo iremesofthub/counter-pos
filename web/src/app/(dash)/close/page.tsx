@@ -3,6 +3,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { Download, Save } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { DateField } from "@/components/Field";
 import { PageHeader } from "@/components/PageHeader";
 import { useCurrent } from "@/components/useMe";
 import { money } from "@/lib/calc";
@@ -176,10 +177,16 @@ function SheetTable({ rows }: { rows: SheetRow[] }) {
 function Submitted({ sheets }: { sheets: CloseSheet[] }) {
   const business = useSettings().name;
   const [open, setOpen] = useState("");
+  const [day, setDay] = useState("");
+  const shown = day ? sheets.filter((s) => s.data.date === day) : sheets;
   return (
     <div className="card mt-4">
-      <div className="border-b border-line px-4 py-3 text-[15px] font-semibold">Saved sheets</div>
-      {sheets.length === 0 ? <div className="p-8 text-center text-muted">No sheet has been saved yet.</div> : sheets.map((sheet) => (
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+        <div className="mr-auto text-[15px] font-semibold">Saved sheets</div>
+        <DateField className="w-44" aria-label="Show the sheet of a day" placeholder="All days" value={day} onChange={setDay} />
+        {day && <button type="button" className="btn" onClick={() => setDay("")}>All days</button>}
+      </div>
+      {shown.length === 0 ? <div className="p-8 text-center text-muted">{day ? `No sheet was saved on ${longDate(day)}.` : "No sheet has been saved yet."}</div> : shown.map((sheet) => (
         <div key={sheet.id} className="border-b border-line last:border-0">
           <div className="flex flex-wrap items-center gap-2 px-4 py-3">
             <div className="min-w-0 flex-1">
