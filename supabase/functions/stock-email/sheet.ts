@@ -17,7 +17,7 @@ export type CloseSheet = {
 type Line = CloseSheet["data"]["rows"][number];
 const idle = (r: Line) => !r.opening && !r.stockIn && !r.stockOut && !r.lost && !r.closing && r.typed?.stockIn === undefined;
 const soldOut = (r: Line) => !idle(r) && (r.closing ?? r.expected) <= 0;
-const reportParts = (rows: Line[]) => ({ lines: rows.filter((r) => !idle(r)), out: rows.filter(idle).map((r) => r.name) });
+export const reportParts = (rows: Line[]) => ({ lines: rows.filter((r) => !idle(r)), out: rows.filter(idle).map((r) => r.name) });
 const reportRemarks = (r: Line) => [soldOut(r) && !/sold out/i.test(r.remarks) && "Sold out", r.remarks].filter(Boolean).join(". ");
 
 const totalValue = (rows: CloseSheet["data"]["rows"]) => rows.reduce((s, r) => s + r.value, 0);
