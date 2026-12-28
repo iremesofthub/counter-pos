@@ -18,7 +18,11 @@ describe("close day email", () => {
   });
 
   it("attaches the very file the Close day page downloads", () => {
-    const sheet = { id: "s", at: Date.parse("2026-12-27T21:59:00Z"), data: data(7) };
+    const base = data(7);
+    // One line that sold out today and one with no stock at all, so both of the page's rules are compared.
+    const extra = (name: string, opening: number, stockOut: number) =>
+      buildRow({ stockId: name, name, opening, stockIn: 0, stockOut, price: 500, lost: 0 }, {});
+    const sheet = { id: "s", at: Date.parse("2026-12-27T21:59:00Z"), data: { ...base, rows: [...base.rows, extra("Ran out", 2, 2), extra("Gone", 0, 0)] } };
     const zone = process.env.TZ;
     process.env.TZ = "Africa/Kigali";
     try {
