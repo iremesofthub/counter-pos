@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Product, StockItem, StockMovement } from "@/lib/types";
 import { sheetXlsx, sheetXml } from "./excel";
-import { buildRow, dayMoney, difference, moneyLines, entryOf, latestPerDay, openRows, reportParts, reportRemarks, type CloseSheet, type OpenRow } from "./logic";
+import { buildRow, dayMoney, difference, menuSheet, moneyLines, entryOf, latestPerDay, openRows, reportParts, reportRemarks, type CloseSheet, type OpenRow } from "./logic";
 
 const line = (opening: number, stockIn: number, stockOut: number, price: number, name = "water"): OpenRow =>
   ({ stockId: name, name, opening, stockIn, stockOut, price, lost: 0 });
@@ -130,6 +130,15 @@ describe("loans and the day's money", () => {
     const day = dayMoney([order, { ...order, status: "void" as never }] as never, [{ ...draft, lines: [...draft.lines, latte] }], [product("beer", "beer", 1500)], "2026-12-02");
     expect(day).toEqual({ cash: 2250, momo: 0, card: 0, loan: 3000 });
     expect(moneyLines(day).at(-1)).toEqual(["Total sold", 5250]);
+  });
+
+  it("lists the menu apart from the stock", () => {
+    const fanta = { productId: "beer", name: "beer", qty: 2, unitPrice: 1500, choices: [] };
+    const latte = { productId: "latte", name: "latte", qty: 2, unitPrice: 3000, choices: [] };
+    const order = { status: "paid" as const, method: "momo" as const, total: 9000, createdAt: at(2, 9), lines: [fanta, latte] };
+    const menu = menuSheet([order] as never, [{ ...draft, lines: [...draft.lines, latte] }], [product("beer", "beer", 1500)], "2026-12-02");
+    expect(menu.rows).toEqual([{ productId: "latte", name: "latte", qty: 4, price: 3000, amount: 12000, loan: 2, owed: 6000, remarks: "Loan" }]);
+    expect(menu.money).toEqual({ cash: 0, momo: 6000, card: 0, loan: 6000 });
   });
 
   it("writes both into the Excel sheet", () => {
