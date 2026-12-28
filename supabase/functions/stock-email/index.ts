@@ -4,6 +4,7 @@
 //   status | save | test — called by the Settings page with a user JWT (save/test: owner only).
 //   digest               — called by pg_cron with the shared secret from `cron_auth`.
 //   close                — called by the close_sheets database trigger with the same secret.
+//   GET ?sig=…           — the Excel download button in the Close day email; the link is signed (link.ts).
 //
 // The function does its own authentication, so it is deployed with verify_jwt off:
 // the cron job has no Supabase JWT, and every other action checks one here.
@@ -17,6 +18,7 @@ import { closeReport, isCounted } from "./close.ts";
 import { reportSheets, xlsx } from "./excel.ts";
 import { escapeHtml, money, profitColor, qty, salesHtml, show, stat, statRow, table } from "./html.ts";
 import { type CloseSheet, sheetXlsx } from "./sheet.ts";
+import { excelLink, readExcelLink } from "./link.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -353,7 +355,8 @@ async function sendClose(businessId: string, sheetId: string) {
   const from = Date.parse(`${str((sheet.data as Row).date)}T00:00:00Z`) - KIGALI_OFFSET_MS;
   const business = biz ? String(biz.name) : "Your business";
   const report = closeReport(business, sheet.data as Row,
-    reportSheets(orders, products, stock, from, from + DAY_MS));
+    reportSheets(orders, products, stock, from, from + DAY_MS),
+    await excelLink(`${SUPABASE_URL}/functions/v1/stock-email`, SERVICE_KEY, businessId, sheetId));
   const result = await sendEmail({
     to, subject: report.subject, bodyHtml: report.html, file: excelFile(`close-day-${report.date}.xlsx`, () =>
       sheetXlsx({ at: Date.parse(String(sheet.closed_at)), data: sheet.data as CloseSheet["data"] }, business)),
@@ -369,12 +372,36 @@ async function sendClose(businessId: string, sheetId: string) {
   return { ok: result.ok, detail: result.detail.slice(0, 200) };
 }
 
+// ---------------------------------------------------------------- download
+
+async function download(url: URL) {
+  const link = await readExcelLink(url, SERVICE_KEY);
+  const refused = () => new Response("This download link is not valid or has expired.", { status: 403, headers: { "Content-Type": "text/plain" } });
+  if (!link) return refused();
+  const [{ data: sheet }, { data: biz }] = await Promise.all([
+    admin.from("close_sheets").select("closed_at, data").eq("business_id", link.business).eq("id", link.sheet).maybeSingle(),
+    admin.from("businesses").select("name").eq("id", link.business).maybeSingle(),
+  ]);
+  if (!sheet) return refused();
+  const data = sheet.data as CloseSheet["data"];
+  const file = sheetXlsx({ at: Date.parse(String(sheet.closed_at)), data }, biz ? String(biz.name) : "Your business");
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(data.date) ? data.date : "sheet";
+  return new Response(file, {
+    headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="close-day-${date}.xlsx"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
 // ---------------------------------------------------------------- entrypoint
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS });
   }
+  if (req.method === "GET") return download(new URL(req.url));
 
   let body: Row = {};
   try { body = await req.json(); } catch { /* no body */ }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { closeReport, isCounted } from "../../../../../supabase/functions/stock-email/close";
+import { excelLink, readExcelLink } from "../../../../../supabase/functions/stock-email/link";
 import { reportSheets } from "../../../../../supabase/functions/stock-email/excel";
 import { sheetXlsx as emailed } from "../../../../../supabase/functions/stock-email/sheet";
 import { sheetXlsx } from "./excel";
@@ -40,5 +41,24 @@ describe("close day email", () => {
     expect(report.html).toContain("RWF 1,200");
     expect(report.html).toContain("TEST &lt;Beer&gt;");
     expect(report.html).not.toContain("<Beer>");
+  });
+
+  it("has a button that downloads the sheet, never one that opens the app", () => {
+    const html = closeReport("TEST Cafe", data(7), sales, "https://files.test/x?business=b&sig=1").html;
+    expect(html).toContain('href="https://files.test/x?business=b&amp;sig=1"');
+    expect(html).toContain("Download Excel");
+    expect(closeReport("TEST Cafe", data(7), sales).html).not.toContain("<a ");
+  });
+
+  it("only opens a download link the server signed, until it expires", async () => {
+    const link = new URL(await excelLink("https://files.test/f", "TEST secret", "business-1", "sheet-1", 0));
+    expect(await readExcelLink(link, "TEST secret", 1)).toEqual({ business: "business-1", sheet: "sheet-1" });
+    expect(await readExcelLink(link, "other secret", 1)).toBeNull();
+    expect(await readExcelLink(link, "TEST secret", 31 * 86_400_000)).toBeNull();
+    for (const [key, value] of [["business", "business-2"], ["sheet", "sheet-2"], ["expires", "99999999999999"], ["sig", "0".repeat(64)], ["sig", ""]]) {
+      const changed = new URL(link);
+      changed.searchParams.set(key, value);
+      expect(await readExcelLink(changed, "TEST secret", 1), key).toBeNull();
+    }
   });
 });

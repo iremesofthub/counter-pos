@@ -28,7 +28,6 @@ const C = {
   page: "#f4f4f5", card: "#ffffff", line: "#ebebeb", soft: "#fafafa", text: "#171717", muted: "#737373",
   accent: "#f6821f", onAccent: "#1d1d1d", ok: "#04603f", okSoft: "#ecfdf5", warn: "#a35200", bad: "#c10007", badSoft: "#fef2f2",
 };
-const APP_URL = "https://counter-pos-neon.vercel.app/close";
 
 // Mail apps keep only inline styles and lay out reliably only with tables.
 const tableTag = (inner: string, style = "") =>
@@ -59,7 +58,7 @@ function list(head: string[], rows: string[][], foot?: string[]) {
 const small = (text: string, color: string) => `<div style="font-size:11px;color:${color};padding-top:2px;">${text}</div>`;
 
 /** `sales` are the three sheets of `reportSheets` for the day the close sheet belongs to. */
-export function closeReport(business: string, data: Row, sales: Sheet[]): { subject: string; html: string; date: string } {
+export function closeReport(business: string, data: Row, sales: Sheet[], excelUrl?: string): { subject: string; html: string; date: string } {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(text(data.date)) ? text(data.date) : "unknown-date";
   const day = date === "unknown-date" ? date
     : new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -141,8 +140,11 @@ export function closeReport(business: string, data: Row, sales: Sheet[]): { subj
     `<div style="font-size:24px;font-weight:700;color:${C.onAccent};padding-top:4px;">${escapeHtml(business)}</div>` +
     `<div style="font-size:13px;color:${C.onAccent};padding-top:2px;">${escapeHtml(day)} · saved by ${escapeHtml(text(data.by))}</div></td></tr>`;
 
-  const button = `<a href="${APP_URL}" style="display:inline-block;background:${C.accent};color:${C.onAccent};font-size:14px;font-weight:700;text-decoration:none;border-radius:8px;padding:11px 20px;">Open Close day</a>`;
-  const foot = `<div style="text-align:center;">${button}<div style="font-size:12px;color:${C.muted};padding-top:12px;">The full sheet is in the attached Excel file. If today's sheet is changed, you get it again.</div></div>`;
+  // The button downloads the sheet itself. Without a link there is no button: it never opens the app.
+  const button = excelUrl
+    ? `<a href="${escapeHtml(excelUrl)}" style="display:inline-block;background:${C.accent};color:${C.onAccent};font-size:14px;font-weight:700;text-decoration:none;border-radius:8px;padding:11px 20px;">Download Excel</a>`
+    : "";
+  const foot = `<div style="text-align:center;">${button}<div style="font-size:12px;color:${C.muted};padding-top:12px;">The same Excel file is attached to this email. The button works for 30 days. If today's sheet is changed, you get it again.</div></div>`;
 
   // The line a mail app shows beside the subject.
   const preview = `Received ${money(received)}${loan ? ` · On loan ${money(loan)}` : ""} · Missing ${short.length ? money(missingValue) : "none"}`;
