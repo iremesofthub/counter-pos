@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Product, StockItem, StockMovement } from "@/lib/types";
 import { sheetXlsx, sheetXml } from "./excel";
-import { buildRow, difference, entryOf, latestPerDay, openRows, reportParts, reportRemarks, type CloseSheet, type OpenRow } from "./logic";
+import { buildRow, dayMoney, difference, moneyLines, entryOf, latestPerDay, openRows, reportParts, reportRemarks, type CloseSheet, type OpenRow } from "./logic";
 
 const line = (opening: number, stockIn: number, stockOut: number, price: number, name = "water"): OpenRow =>
   ({ stockId: name, name, opening, stockIn, stockOut, price, lost: 0 });
@@ -109,5 +109,29 @@ describe("sold out", () => {
     expect(lines.map((r) => r.name)).toEqual(["Ran out today", "Bought again", "Plenty"]);
     expect(out).toEqual(["Gone"]);
     expect(lines.map(reportRemarks)).toEqual(["Sold out", "", ""]);
+  });
+});
+
+describe("loans and the day's money", () => {
+  const draft = { id: "d", at: at(2), type: "dine-in" as const, table: "", note: "", discount: 0, loan: true,
+    lines: [{ productId: "beer", name: "beer", qty: 2, unitPrice: 1500, choices: [] }] };
+  const [row] = openRows([item("beer")], [product("beer", "beer", 1500)], [], [], at(2, 20), [draft]);
+
+  it("marks the item as owed and remarks it", () => {
+    expect(buildRow(row)).toMatchObject({ loan: 2, owed: 3000, remarks: "Loan" });
+    expect(buildRow(row, { remarks: "Friday" }).remarks).toBe("Friday");
+  });
+
+  it("splits what came in from what is owed", () => {
+    const order = { status: "paid" as const, method: "cash" as const, total: 4000, createdAt: at(2, 9) };
+    const day = dayMoney([order, { ...order, status: "void" as never }] as never, [draft], "2026-12-02");
+    expect(day).toEqual({ cash: 4000, momo: 0, card: 0, loan: 3000 });
+    expect(moneyLines(day).at(-1)).toEqual(["Total sold", 7000]);
+  });
+
+  it("writes both into the Excel sheet", () => {
+    const xml = sheetXml({ id: "s", at: at(2), data: { date: "2026-12-02", by: "A", rows: [buildRow(row)], money: { cash: 4000, momo: 0, card: 0, loan: 3000 } } }, "Cafe");
+    expect(xml).toContain("<v>-3000</v>");
+    expect(xml).toContain("Total sold");
   });
 });

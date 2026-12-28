@@ -1,12 +1,12 @@
 // The close-of-day sheet as an .xlsx file. Written by hand so the app needs no spreadsheet library.
-import { difference, longDate, reportParts, reportRemarks, totalValue, type CloseSheet } from "./logic";
+import { difference, longDate, reportParts, reportRemarks, moneyLines, totalOwed, totalValue, type CloseSheet } from "./logic";
 
-const HEAD = ["No.", "ITEM / PRODUCT", "OPENING STOCK", "STOCK IN", "TOTAL AVAILABLE", "STOCK OUT", "EXPECTED CLOSING", "CLOSING STOCK", "UNIT PRICE (RWF)", "CLOSING VALUE (RWF)", "REMARKS"];
-const WIDTHS = [6, 32, 11, 10, 12, 10, 11, 11, 13, 16, 34];
-const COLUMNS = "ABCDEFGHIJK";
+const HEAD = ["No.", "ITEM / PRODUCT", "OPENING STOCK", "STOCK IN", "TOTAL AVAILABLE", "STOCK OUT", "EXPECTED CLOSING", "CLOSING STOCK", "UNIT PRICE (RWF)", "CLOSING VALUE (RWF)", "LOAN (RWF)", "REMARKS"];
+const WIDTHS = [6, 32, 11, 10, 12, 10, 11, 11, 13, 16, 13, 34];
+const COLUMNS = "ABCDEFGHIJKL";
 
 // Indexes into cellXfs below.
-const STYLE = { title: 1, meta: 2, head: 3, text: 4, number: 5, money: 6, totalText: 7, totalMoney: 8, counted: 9, sign: 10 };
+const STYLE = { title: 1, meta: 2, head: 3, text: 4, number: 5, money: 6, totalText: 7, totalMoney: 8, counted: 9, sign: 10, loan: 11 };
 
 // Text is written as text, never as a formula, so a remark cannot run anything in Excel.
 const xml = (s: string) =>
@@ -26,7 +26,23 @@ export function sheetXml(sheet: CloseSheet, business: string): string {
   const first = 6;
   const end = first + rows.length - 1;
   const total = end + 1;
-  const sign = total + 3;
+  const after: string[] = [];
+  const merged: number[] = [];
+  let next = total + 1;
+  if (out.length) {
+    after.push(row(next, text(`A${next}`, STYLE.sign, `SOLD OUT: ${out.join(", ")}`), 20));
+    merged.push(next++);
+  }
+  if (sheet.data.money) {
+    next++;
+    after.push(row(next, text(`B${next}`, STYLE.meta, "MONEY OF THE DAY (RWF)"), 20));
+    for (const [label, amount] of moneyLines(sheet.data.money)) {
+      next++;
+      after.push(row(next, text(`B${next}`, STYLE.text, label) + number(`C${next}`, amount < 0 ? STYLE.loan : STYLE.money, amount), 20));
+    }
+    next++;
+  }
+  const sign = Math.max(total + 3, next + 1);
 
   const body = rows.map((line, i) => {
     const r = first + i;
@@ -43,7 +59,8 @@ export function sheetXml(sheet: CloseSheet, business: string): string {
       line.closing === null ? text(`H${r}`, STYLE.counted, "") : number(`H${r}`, STYLE.counted, line.closing),
       number(`I${r}`, STYLE.money, line.price),
       line.closing === null ? text(`J${r}`, STYLE.money, "") : number(`J${r}`, STYLE.money, line.value, `ROUND(H${r}*I${r},0)`),
-      text(`K${r}`, STYLE.text, remarks),
+      line.owed ? number(`K${r}`, STYLE.loan, -line.owed) : text(`K${r}`, STYLE.money, ""),
+      text(`L${r}`, STYLE.text, remarks),
     ].join(""), remarks.length > 36 ? undefined : 20);
   });
 
@@ -56,13 +73,14 @@ export function sheetXml(sheet: CloseSheet, business: string): string {
     row(total, [...COLUMNS].map((c) => {
       if (c === "A") return text(`A${total}`, STYLE.totalText, "TOTAL");
       if (c === "J") return number(`J${total}`, STYLE.totalMoney, totalValue(rows), rows.length ? `SUM(J${first}:J${end})` : undefined);
+      if (c === "K") return number(`K${total}`, totalOwed(rows) ? STYLE.loan : STYLE.totalMoney, -totalOwed(rows), rows.length ? `SUM(K${first}:K${end})` : undefined);
       return text(`${c}${total}`, STYLE.totalText, "");
     }).join(""), 22),
-    out.length ? row(total + 1, text(`A${total + 1}`, STYLE.sign, `SOLD OUT: ${out.join(", ")}`), 20) : "",
-    row(sign, text(`B${sign}`, STYLE.sign, "Cashier signature: ______________________") + text(`G${sign}`, STYLE.sign, "Manager signature: ______________________"), 24),
+    ...after,
+    row(sign, text(`B${sign}`, STYLE.sign, "Cashier signature: ______________________") + text(`H${sign}`, STYLE.sign, "Manager signature: ______________________"), 24),
   ].join("");
 
-  const merges = ["A1:K1", "A2:K2", "A3:E3", "F3:K3", `A${total}:I${total}`, ...(out.length ? [`A${total + 1}:K${total + 1}`] : [])];
+  const merges = ["A1:L1", "A2:L2", "A3:E3", "F3:L3", `A${total}:I${total}`, ...merged.map((r) => `A${r}:L${r}`)];
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
     `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>` +
     `<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
@@ -82,11 +100,11 @@ const xf = (fontId: number, fillId: number, borderId: number, numFmtId: number, 
 
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
   // Fonts: plain, title, white bold heading, bold.
-  `<fonts count="4">${font(11)}${font(16, "<b/>", "FF003A63")}${font(10, "<b/>", "FFFFFFFF")}${font(11, "<b/>")}</fonts>` +
-  `<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill("FF004A7C")}${fill("FFE8EEF4")}</fills>` +
+  `<fonts count="5">${font(11)}${font(16, "<b/>", "FF003A63")}${font(10, "<b/>", "FFFFFFFF")}${font(11, "<b/>")}${font(11, "<b/>", "FF9C0006")}</fonts>` +
+  `<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill("FF004A7C")}${fill("FFE8EEF4")}${fill("FFFFC7CE")}</fills>` +
   `<borders count="2"><border/><border>${side("left")}${side("right")}${side("top")}${side("bottom")}<diagonal/></border></borders>` +
   `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+  `<cellXfs count="12"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
   xf(1, 0, 0, 0, `horizontal="center"`) +
   xf(3, 0, 0, 0, `horizontal="left"`) +
   xf(2, 2, 1, 0, `horizontal="center" wrapText="1"`) +
@@ -97,6 +115,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleShe
   xf(3, 3, 1, 3, `horizontal="right"`) +
   xf(3, 0, 1, 0, `horizontal="center"`) +
   xf(0, 0, 0, 0, `horizontal="left"`) +
+  xf(4, 4, 1, 3, `horizontal="right"`) +
   `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 const CRC = Array.from({ length: 256 }, (_, n) => {

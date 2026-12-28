@@ -1,4 +1,6 @@
-import type { Product, StockItem, StockMovement } from "@/lib/types";
+import { lineRecipe } from "@/lib/calc";
+import type { Draft } from "@/lib/drafts";
+import type { Order, Product, StockItem, StockMovement } from "@/lib/types";
 
 /**
  * The one figure a person can write over; left out, it follows the system. Opening stock, stock out
@@ -25,6 +27,9 @@ export type SheetRow = {
   /** What should be left: total, less stock out and recorded losses. */
   expected: number;
   remarks: string;
+  /** How much of the stock out left on loan that day and is still unpaid, and what is owed for it. */
+  loan?: number;
+  owed?: number;
   /** Recorded losses, which are not part of stock out. */
   lost?: number;
   typed?: Typed;
@@ -35,13 +40,16 @@ export type SheetRow = {
 export type CloseSheet = {
   id: string;
   at: number;
-  data: { date: string; by: string; rows: SheetRow[] };
+  data: { date: string; by: string; rows: SheetRow[]; money?: DayMoney };
   /** Set once the server has it. */
   sent?: boolean;
 };
 
 /** A line as the system sees it, before anyone writes on it. */
-export type OpenRow = Pick<SheetRow, "stockId" | "name" | "opening" | "stockIn" | "stockOut" | "price"> & { lost: number };
+export type OpenRow = Pick<SheetRow, "stockId" | "name" | "opening" | "stockIn" | "stockOut" | "price" | "loan" | "owed"> & { lost: number };
+
+/** The day's takings: what came in by each way of paying, and what left on loan and is still owed. */
+export type DayMoney = { cash: number; momo: number; card: number; loan: number };
 
 // Adding 0 turns a -0 into 0.
 const round = (n: number) => Math.round(n * 1000) / 1000 + 0;
@@ -81,10 +89,19 @@ export function latestPerDay(sheets: CloseSheet[]): CloseSheet[] {
  * The stock products to count. Each opens with its last closing count of an earlier day; before the
  * first count it opens with what the stock list held at midnight.
  */
-export function openRows(stock: StockItem[], products: Product[], movements: StockMovement[], sheets: CloseSheet[], now: number): OpenRow[] {
+export function openRows(stock: StockItem[], products: Product[], movements: StockMovement[], sheets: CloseSheet[], now: number, drafts: Draft[] = []): OpenRow[] {
   const today = dateKey(now);
   const earlier = latestPerDay(sheets.filter((s) => s.data.date < today));
   const midnight = new Date(now).setHours(0, 0, 0, 0);
+
+  const loans = new Map<string, { loan: number; owed: number }>();
+  for (const line of loansOf(drafts, today).flatMap((d) => d.lines)) {
+    const recipe = lineRecipe(line, products);
+    // A dish made of several items has no one row to owe on; its money is in the day's total.
+    if (recipe.length !== 1) continue;
+    const before = loans.get(recipe[0].stockId) ?? { loan: 0, owed: 0 };
+    loans.set(recipe[0].stockId, { loan: round(before.loan + recipe[0].qty * line.qty), owed: before.owed + lineTotal(line) });
+  }
 
   return stock.flatMap((item) => {
     const price = unitPrice(item.id, products);
@@ -106,13 +123,14 @@ export function openRows(stock: StockItem[], products: Product[], movements: Sto
     // Stock-page corrections are left out: they would count the same shortage twice.
     const stockOut = round(-sum(after.filter((m) => m.reason === "sale" || m.reason === "void")));
     const lost = round(-sum(after.filter((m) => m.reason === "wastage")));
-    return [{ stockId: item.id, name: item.name, opening, stockIn, stockOut, lost, price }];
+    return [{ stockId: item.id, name: item.name, opening, stockIn, stockOut, lost, price, ...loans.get(item.id) }];
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** The line as it reads with what has been written on it. */
 export function buildRow(auto: OpenRow, entry: Entry = {}): SheetRow {
-  const { closing, remarks = "" } = entry;
+  // A line with a loan says so until someone writes their own remark.
+  const { closing, remarks = auto.owed ? "Loan" : "" } = entry;
   const typed: Typed = entry.stockIn === undefined || entry.stockIn === auto.stockIn ? {} : { stockIn: entry.stockIn };
   const { opening, stockOut, price } = auto;
   const stockIn = typed.stockIn ?? auto.stockIn;
@@ -124,13 +142,14 @@ export function buildRow(auto: OpenRow, entry: Entry = {}): SheetRow {
     expected: round(total - stockOut - auto.lost),
     remarks: remarks.trim(),
     lost: auto.lost,
+    ...(auto.owed && { loan: auto.loan, owed: auto.owed }),
     typed,
     changed: typed.stockIn === undefined ? "" : `Changed: stock in (system: ${auto.stockIn})`,
   };
 }
 
 /** What was written on a saved line, to carry on editing it. */
-export const entryOf = (row: SheetRow): Entry => ({ ...row.typed, closing: row.closing ?? undefined, remarks: row.remarks });
+export const entryOf = (row: SheetRow): Entry => ({ ...row.typed, closing: row.closing ?? undefined, remarks: row.remarks || undefined });
 
 export const totalValue = (rows: SheetRow[]) => rows.reduce((s, r) => s + r.value, 0);
 
@@ -152,3 +171,24 @@ export const reportParts = (rows: SheetRow[]) => ({ lines: rows.filter((r) => !i
 
 /** The remarks of a report line, saying when it sold out. */
 export const reportRemarks = (r: SheetRow) => [soldOut(r) && !/sold out/i.test(r.remarks) && "Sold out", r.remarks].filter(Boolean).join(". ");
+
+const lineTotal = (l: Draft["lines"][number]) => l.qty * (l.unitPrice - (l.discount ?? 0));
+const loansOf = (drafts: Draft[], date: string) => drafts.filter((d) => d.loan && dateKey(d.at) === date);
+
+export function dayMoney(orders: Order[], drafts: Draft[], date: string): DayMoney {
+  const money: DayMoney = { cash: 0, momo: 0, card: 0, loan: 0 };
+  for (const o of orders) if (o.status === "paid" && dateKey(o.createdAt) === date) money[o.method] += o.total;
+  money.loan = loansOf(drafts, date).flatMap((d) => d.lines).reduce((s, l) => s + lineTotal(l), 0);
+  return money;
+}
+
+export const totalOwed = (rows: SheetRow[]) => rows.reduce((s, r) => s + (r.owed ?? 0), 0);
+
+/** The money lines of a report, in the order they are read. */
+export const moneyLines = (m: DayMoney): [label: string, amount: number][] => [
+  ["Cash received", m.cash],
+  ["MoMo received", m.momo],
+  ["Card received", m.card],
+  ["On loan, not paid", -m.loan],
+  ["Total sold", m.cash + m.momo + m.card + m.loan],
+];

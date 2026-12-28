@@ -8,14 +8,15 @@ import { PageHeader } from "@/components/PageHeader";
 import { useCurrent } from "@/components/useMe";
 import { money } from "@/lib/calc";
 import { db } from "@/lib/db";
+import { loadDrafts } from "@/lib/drafts";
 import { useSettings } from "@/lib/settings";
 import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
 import { actorName } from "../stock/actions";
 import { sheetXlsx } from "./excel";
-import { buildRow, dateKey, difference, entryOf, idle, latestPerDay, longDate, openRows, reportParts, reportRemarks, totalValue, type CloseSheet, type Entry, type OpenRow, type SheetRow } from "./logic";
+import { buildRow, dateKey, dayMoney, difference, entryOf, idle, latestPerDay, longDate, moneyLines, openRows, reportParts, reportRemarks, totalOwed, totalValue, type CloseSheet, type DayMoney, type Entry, type OpenRow, type SheetRow } from "./logic";
 
-const HEAD = ["N", "Item / product", "Opening stock", "Stock in", "Total available", "Stock out", "Expected closing stock", "Closing stock", "Unit price", "Closing value", "Remarks"];
+const HEAD = ["N", "Item / product", "Opening stock", "Stock in", "Total available", "Stock out", "Expected closing stock", "Closing stock", "Unit price", "Closing value", "Loan", "Remarks"];
 const num = "text-right tabular-nums whitespace-nowrap";
 const qty = (n: number) => n.toLocaleString("en-US");
 const noChanges = () => () => {};
@@ -27,21 +28,37 @@ function download(sheet: CloseSheet, business: string) {
   URL.revokeObjectURL(url);
 }
 
-async function save(rows: SheetRow[]) {
+async function save(rows: SheetRow[], money: DayMoney) {
   const by = await actorName();
   const at = Date.now();
-  await db.close_sheets.add({ id: crypto.randomUUID(), at, data: { date: dateKey(at), by, rows } });
+  await db.close_sheets.add({ id: crypto.randomUUID(), at, data: { date: dateKey(at), by, rows, money } });
 }
 
-function Table({ children, total }: { children: React.ReactNode; total: number }) {
+const owedText = (owed?: number) => (owed ? `-${money(owed)}` : "");
+const owedCell = (owed?: number) => `${num} ${owed ? "bg-bad/15 font-semibold text-bad" : ""}`;
+
+function MoneySummary({ day }: { day: DayMoney }) {
+  return (
+    <dl className="grid max-w-xs gap-1 border-t border-line px-4 py-3">
+      <div className="text-[15px] font-semibold">Money of the day</div>
+      {moneyLines(day).map(([label, amount]) => (
+        <div key={label} className={`flex justify-between gap-4 ${amount < 0 ? "font-semibold text-bad" : ""} ${label === "Total sold" ? "border-t border-line pt-1 font-semibold" : ""}`}>
+          <dt>{label}</dt><dd className="tabular-nums">{amount < 0 ? owedText(-amount) : money(amount)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Table({ children, total, owed }: { children: React.ReactNode; total: number; owed: number }) {
   return (
     <div className="overflow-x-auto">
       <table className="table">
-        <thead><tr>{HEAD.map((h, i) => <th key={h} className={i > 1 && i < 10 ? "text-right" : undefined}>{h}</th>)}</tr></thead>
+        <thead><tr>{HEAD.map((h, i) => <th key={h} className={i > 1 && i < 11 ? "text-right" : undefined}>{h}</th>)}</tr></thead>
         <tbody>
           {children}
           <tr className="border-t border-line font-semibold">
-            <td colSpan={9}>Total closing value</td><td className={num}>{money(total)}</td><td />
+            <td colSpan={9}>Total closing value</td><td className={num}>{money(total)}</td><td className={owedCell(owed)}>{owedText(owed)}</td><td />
           </tr>
         </tbody>
       </table>
@@ -50,11 +67,11 @@ function Table({ children, total }: { children: React.ReactNode; total: number }
 }
 
 type Figure = "stockIn" | "closing";
-type Draft = Partial<Record<Figure, string>> & { remarks: string };
+type Draft = Partial<Record<Figure, string>> & { remarks?: string };
 
 const draftOf = (entry: Entry = {}): Draft => {
   const text = (n?: number) => (n === undefined ? undefined : String(n));
-  return { stockIn: text(entry.stockIn), closing: text(entry.closing), remarks: entry.remarks ?? "" };
+  return { stockIn: text(entry.stockIn), closing: text(entry.closing), remarks: entry.remarks };
 };
 
 const entryFrom = (draft: Draft): Entry => {
@@ -63,7 +80,7 @@ const entryFrom = (draft: Draft): Entry => {
 };
 
 /** Today's sheet. It can be saved as often as needed until the day ends. */
-function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
+function DaySheet({ rows, saved, takings }: { rows: OpenRow[]; saved?: CloseSheet; takings: DayMoney }) {
   const [edits, setEdits] = useState<Record<string, Draft>>({});
   const [message, setMessage] = useState<{ ok: boolean; text: string }>();
   const [busy, setBusy] = useState(false);
@@ -77,7 +94,8 @@ function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
   // What has none at all is left off the screen, but still saved, so the report can name it.
   const shown = lines.filter((l) => !idle(l.line));
   const counted = shown.filter((l) => l.line.closing !== null).length;
-  const unsaved = Object.keys(edits).length > 0;
+  // A sale or a loan since the last save is worth saving too.
+  const unsaved = Object.keys(edits).length > 0 || (saved !== undefined && JSON.stringify(saved.data.money) !== JSON.stringify(takings));
 
   function write(stockId: string, draft: Draft) {
     setEdits({ ...edits, [stockId]: draft });
@@ -88,7 +106,7 @@ function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
     event.preventDefault();
     setBusy(true);
     try {
-      await save(built);
+      await save(built, takings);
       setEdits({});
       setMessage({ ok: true, text: "Saved. You can still change it today." });
       // Offline it stays on this device and goes with the next sync.
@@ -119,7 +137,7 @@ function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
           come from the system. Record purchases on the Stock page.
         </div>
       </div>
-      <Table total={totalValue(built)}>
+      <Table total={totalValue(built)} owed={totalOwed(built)}>
         {shown.map(({ auto, draft, line }, i) => (
           <tr key={auto.stockId}>
             <td>{i + 1}</td>
@@ -138,13 +156,15 @@ function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
             </td>
             <td className={num}>{money(line.price)}</td>
             <td className={num}>{line.closing === null ? "—" : money(line.value)}</td>
+            <td className={owedCell(line.owed)}>{owedText(line.owed)}</td>
             <td>
               <input className="field w-44" maxLength={200} aria-label={`${auto.name} remarks`}
-                value={draft.remarks} onChange={(e) => write(auto.stockId, { ...draft, remarks: e.target.value })} />
+                value={draft.remarks ?? line.remarks} onChange={(e) => write(auto.stockId, { ...draft, remarks: e.target.value })} />
             </td>
           </tr>
         ))}
       </Table>
+      <MoneySummary day={takings} />
       <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
         <button className="btn btn-primary" disabled={busy || (saved !== undefined && !unsaved)}><Save size={14} />Save</button>
         <span className="text-muted">{counted} of {shown.length} counted{unsaved && " · Not saved yet"}</span>
@@ -154,11 +174,11 @@ function DaySheet({ rows, saved }: { rows: OpenRow[]; saved?: CloseSheet }) {
   );
 }
 
-function SheetTable({ rows }: { rows: SheetRow[] }) {
+function SheetTable({ rows, day }: { rows: SheetRow[]; day?: DayMoney }) {
   const { lines, out } = reportParts(rows);
   return (
     <>
-    <Table total={totalValue(rows)}>
+    <Table total={totalValue(rows)} owed={totalOwed(rows)}>
       {lines.map((r, i) => (
         <tr key={r.stockId}>
           <td>{i + 1}</td>
@@ -171,11 +191,13 @@ function SheetTable({ rows }: { rows: SheetRow[] }) {
           <td className={num}>{r.closing === null ? "—" : qty(r.closing)}{difference(r) && <div className="text-xs text-bad">{difference(r)}</div>}</td>
           <td className={num}>{money(r.price)}</td>
           <td className={num}>{r.closing === null ? "—" : money(r.value)}</td>
+          <td className={owedCell(r.owed)}>{owedText(r.owed)}</td>
           <td>{reportRemarks(r)}{r.changed && <div className="text-xs text-warn">{r.changed}</div>}</td>
         </tr>
       ))}
     </Table>
     {out.length > 0 && <div className="border-t border-line px-4 py-3"><span className="font-semibold">Sold out:</span> {out.join(", ")}</div>}
+    {day && <MoneySummary day={day} />}
     </>
   );
 }
@@ -207,7 +229,7 @@ function Submitted({ sheets }: { sheets: CloseSheet[] }) {
             </button>
             <button type="button" className="btn" onClick={() => download(sheet, business)}><Download size={14} />Download Excel</button>
           </div>
-          {open === sheet.id && <SheetTable rows={sheet.data.rows} />}
+          {open === sheet.id && <SheetTable rows={sheet.data.rows} day={sheet.data.money} />}
         </div>
       ))}
     </div>
@@ -220,11 +242,13 @@ export default function CloseDayPage() {
   // The date is only known in the browser: the page is prerendered ahead of time.
   const today = useSyncExternalStore(noChanges, () => dateKey(Date.now()), () => "");
   const data = useLiveQuery(async () => {
-    const [stock, products, movements, sheets] = await Promise.all([
+    const midnight = new Date().setHours(0, 0, 0, 0);
+    const [stock, products, movements, sheets, orders, drafts] = await Promise.all([
       db.stock.toArray(), db.products.toArray(), db.movements.toArray(), db.close_sheets.orderBy("at").reverse().toArray(),
+      db.orders.where("createdAt").aboveOrEqual(midnight).toArray(), loadDrafts(),
     ]);
     const days = latestPerDay(sheets);
-    return { days, saved: days.find((s) => s.data.date === today), rows: openRows(stock, products, movements, sheets, Date.now()) };
+    return { days, saved: days.find((s) => s.data.date === today), rows: openRows(stock, products, movements, sheets, Date.now(), drafts), takings: dayMoney(orders, drafts, today) };
   }, [today]);
 
   // Other tills' sales have to be here before the count is compared with them.
@@ -234,7 +258,7 @@ export default function CloseDayPage() {
     <>
       <PageHeader title="Close day" description={today ? longDate(today) : ""} />
       {data && cashier && (data.rows.length
-        ? <DaySheet key={today} rows={data.rows} saved={data.saved} />
+        ? <DaySheet key={today} rows={data.rows} saved={data.saved} takings={data.takings} />
         : <div className="card p-8 text-center text-muted">No stock products to count. A menu item has to take from stock to be listed here.</div>)}
       {data && <Submitted sheets={data.days} />}
     </>
