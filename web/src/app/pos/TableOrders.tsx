@@ -12,7 +12,7 @@ import { lineOptionLabels, hasLineOptions } from "@/lib/options";
 import { supabase } from "@/lib/supabase";
 import { pullOrdersNow, syncNow } from "@/lib/sync";
 import type { CartLine, PaymentMethod } from "@/lib/types";
-import { usePoll } from "@/lib/usePoll";
+import { useLive } from "@/lib/useLive";
 
 type NewOrder = { id: string; table_name: string; lines: CartLine[]; total: number; note: string };
 type Call = { id: string; table_name: string };
@@ -51,7 +51,7 @@ export function TableOrders({ business }: { business: string }) {
     if (orders.error || calls.error || open.error || claims.error || paid.error) return;
     setBoard({ orders: orders.data, calls: calls.data, open: open.data, claims: claims.data, paid: paid.data.map((p) => p.sale_id) });
   }, [business]);
-  usePoll(refresh, 4000);
+  useLive(business, ["guest_orders", "table_calls", "orders", "payment_claims"], refresh);
 
   useEffect(() => {
     if (!board) return;

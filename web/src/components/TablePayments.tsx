@@ -8,7 +8,7 @@ import { chime } from "@/lib/chime";
 import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
 import type { CartLine, PaymentMethod } from "@/lib/types";
-import { usePoll } from "@/lib/usePoll";
+import { useLive } from "@/lib/useLive";
 
 type Sale = { id: string; order_no: number; table_no: string | null; lines: CartLine[]; total: number };
 type Claim = { sale_id: string; method: PaymentMethod };
@@ -35,7 +35,7 @@ export function TablePayments({ business, show }: { business: string; show?: (sa
     if (sales.error || claims.error) return;
     setData({ sales: sales.data, claims: claims.data });
   }, [business]);
-  usePoll(refresh, 4000);
+  useLive(business, ["orders", "payment_claims"], refresh);
 
   // Sound when a payment starts waiting for the other person.
   useEffect(() => {

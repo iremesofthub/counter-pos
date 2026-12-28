@@ -19,8 +19,7 @@ import { SyncButton } from "@/components/SyncButton";
 import { UpdateButton } from "@/components/UpdateButton";
 import { useIsElectron } from "@/lib/electron";
 import type { CartLine } from "@/lib/types";
-import { usePoll } from "@/lib/usePoll";
-import { useBusinessRealtime } from "@/lib/realtime";
+import { useLive } from "@/lib/useLive";
 import { matches, NO_FILTER } from "./filter";
 import { ThreadCard } from "./ThreadCard";
 import { threads, type Message } from "./threads";
@@ -181,10 +180,7 @@ export default function WaiterBoard() {
       setError(`Could not load: ${e instanceof Error ? e.message : e}`);
     }
   }, [business]);
-  usePoll(refresh, 4000);
-  // Realtime: a new order, call or message from another device lands here
-  // immediately instead of waiting for the next poll.
-  useBusinessRealtime(business ?? null, true, refresh);
+  useLive(business, ["guest_orders", "table_calls", "table_messages", "orders", "payment_claims"], refresh);
 
   const ready = board?.sales.filter((s) => s.prep_status === "ready") ?? [];
   const cooking = board?.sales.filter((s) => s.prep_status === "new" || s.prep_status === "preparing") ?? [];

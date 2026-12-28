@@ -1,70 +1,58 @@
 import { useEffect, useRef } from "react";
 import { supabase } from "./supabase";
 
-/** Tables whose changes matter across the till, kitchen and waiter screens. */
-const TABLES = ["orders", "table_messages", "table_calls"] as const;
+/** What changed, by table name. `null` means "catch up": the connection was just (re)made. */
+type Listener = (table: string | null) => void;
 
-/** Subscribe to realtime changes for one business.
- *
- *  Whenever a row is inserted or updated in `orders`, `table_messages` or
- *  `table_calls` for this business, `onChange` fires. Returns an unsubscribe
- *  function. When there is no Supabase backend this is a no-op.
+const channels = new Map<string, { listeners: Set<Listener>; close: () => void }>();
+
+/**
+ * Hear every change in one business. The database sends a small note naming the table
+ * (migration announce_changes), so devices ask for data only when there is some.
+ * All listeners share one channel. Without a Supabase backend this does nothing.
  */
-export function subscribeToBusiness(business: string, onChange: () => void): {
-  unsubscribe: () => void;
-} {
+export function subscribeToBusiness(business: string, onChange: Listener): { unsubscribe: () => void } {
   if (!supabase) return { unsubscribe: () => {} };
-
   const client = supabase;
-  // A name of its own: screens and the background sync listen at the same time.
-  const channel = client.channel(`realtime:${business}:${Math.random().toString(36).slice(2)}`);
-  const handler = () => onChange();
-  for (const table of TABLES) {
-    channel.on(
-      "postgres_changes",
-      { event: "*", schema: "public", table, filter: `business_id=eq.${business}` },
-      handler,
-    );
+  let shared = channels.get(business);
+  if (!shared) {
+    const listeners = new Set<Listener>();
+    const tell = (table: string | null) => listeners.forEach((listen) => listen(table));
+    const channel = client
+      .channel(`changes:${business}`, { config: { private: true } })
+      .on("broadcast", { event: "change" }, ({ payload }) => tell((payload as { table: string }).table));
+    let closed = false;
+    // Notes sent while disconnected are not repeated, so catch up on each (re)connect.
+    const join = () => {
+      if (!closed) channel.subscribe((status) => { if (status === "SUBSCRIBED") tell(null); });
+    };
+    // A private channel needs the signed-in user's token before it joins.
+    client.realtime.setAuth().then(join, join);
+    shared = { listeners, close: () => { closed = true; void client.removeChannel(channel); } };
+    channels.set(business, shared);
   }
-  // Changes made while disconnected are not replayed, so catch up each time it (re)connects.
-  channel.subscribe((status) => {
-    if (status === "SUBSCRIBED") onChange();
-  });
-
+  const { listeners, close } = shared;
+  listeners.add(onChange);
   return {
     unsubscribe: () => {
-      client.removeChannel(channel);
+      listeners.delete(onChange);
+      if (listeners.size || channels.get(business)?.listeners !== listeners) return;
+      channels.delete(business);
+      close();
     },
   };
 }
 
-/** Hook: keep a business's live data in sync via Supabase Realtime.
- *
- *  `onChange` runs whenever a relevant row changes. It is the caller's job to
- *  refresh local state (for example `syncNow()` pulls the server's latest into
- *  Dexie, which then re-renders the live-query boards).
- */
-export function useBusinessRealtime(
-  business: string | null | undefined,
-  enabled: boolean,
-  onChange: () => void,
-): void {
+/** Hook: `onChange` runs when something in the business changes. */
+export function useBusinessRealtime(business: string | null | undefined, onChange: Listener): void {
   const cbRef = useRef(onChange);
   useEffect(() => {
     cbRef.current = onChange;
   });
-  const channelRef = useRef<{ unsubscribe: () => void } | null>(null);
 
   useEffect(() => {
-    if (!business || !enabled || !supabase) {
-      channelRef.current?.unsubscribe();
-      channelRef.current = null;
-      return;
-    }
-    channelRef.current = subscribeToBusiness(business, () => cbRef.current());
-    return () => {
-      channelRef.current?.unsubscribe();
-      channelRef.current = null;
-    };
-  }, [business, enabled]);
+    if (!business) return;
+    const { unsubscribe } = subscribeToBusiness(business, (table) => cbRef.current(table));
+    return unsubscribe;
+  }, [business]);
 }
