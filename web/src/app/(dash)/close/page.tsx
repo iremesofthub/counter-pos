@@ -14,57 +14,15 @@ import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
 import { actorName } from "../stock/actions";
 import { EmailStatus, useCloseDelivery } from "./EmailStatus";
-import { sheetXlsx } from "./excel";
-import { buildRow, dateKey, dayMoney, difference, entryOf, idle, latestPerDay, longDate, moneyLines, openRows, reportParts, reportRemarks, totalOwed, totalValue, type CloseSheet, type DayMoney, type Entry, type OpenRow, type SheetRow } from "./logic";
+import { buildRow, dateKey, dayMoney, difference, entryOf, idle, latestPerDay, longDate, openRows, totalOwed, totalValue, type CloseSheet, type DayMoney, type Entry, type OpenRow, type SheetRow } from "./logic";
+import { download, MoneySummary, num, owedCell, owedText, qty, SheetTable, Table } from "./SheetView";
 
-const HEAD = ["N", "Item / product", "Opening stock", "Stock in", "Total available", "Stock out", "Expected closing stock", "Closing stock", "Unit price", "Closing value", "Loan", "Remarks"];
-const num = "text-right tabular-nums whitespace-nowrap";
-const qty = (n: number) => n.toLocaleString("en-US");
 const noChanges = () => () => {};
-
-function download(sheet: CloseSheet, business: string) {
-  const type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-  const url = URL.createObjectURL(new Blob([sheetXlsx(sheet, business)], { type }));
-  Object.assign(document.createElement("a"), { href: url, download: `close-day-${sheet.data.date}.xlsx` }).click();
-  URL.revokeObjectURL(url);
-}
 
 async function save(rows: SheetRow[], money: DayMoney) {
   const by = await actorName();
   const at = Date.now();
   await db.close_sheets.add({ id: crypto.randomUUID(), at, data: { date: dateKey(at), by, rows, money } });
-}
-
-const owedText = (owed?: number) => (owed ? `-${money(owed)}` : "");
-const owedCell = (owed?: number) => `${num} ${owed ? "bg-bad/15 font-semibold text-bad" : ""}`;
-
-function MoneySummary({ day }: { day: DayMoney }) {
-  return (
-    <dl className="grid max-w-xs gap-1 border-t border-line px-4 py-3">
-      <div className="text-[15px] font-semibold">Money of the day</div>
-      {moneyLines(day).map(([label, amount]) => (
-        <div key={label} className={`flex justify-between gap-4 ${amount < 0 ? "font-semibold text-bad" : ""} ${label === "Total sold" ? "border-t border-line pt-1 font-semibold" : ""}`}>
-          <dt>{label}</dt><dd className="tabular-nums">{amount < 0 ? owedText(-amount) : money(amount || 0)}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Table({ children, total, owed }: { children: React.ReactNode; total: number; owed: number }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="table">
-        <thead><tr>{HEAD.map((h, i) => <th key={h} className={i > 1 && i < 11 ? "text-right" : undefined}>{h}</th>)}</tr></thead>
-        <tbody>
-          {children}
-          <tr className="border-t border-line font-semibold">
-            <td colSpan={9}>Total closing value</td><td className={num}>{money(total)}</td><td className={owedCell(owed)}>{owedText(owed)}</td><td />
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  );
 }
 
 type Figure = "stockIn" | "closing";
@@ -172,34 +130,6 @@ function DaySheet({ rows, saved, takings }: { rows: OpenRow[]; saved?: CloseShee
         {message && <span role="status" className={`font-medium ${message.ok ? "text-ok" : "text-bad"}`}>{message.text}</span>}
       </div>
     </form>
-  );
-}
-
-function SheetTable({ rows, day }: { rows: SheetRow[]; day?: DayMoney }) {
-  const { lines, out } = reportParts(rows);
-  return (
-    <>
-    <Table total={totalValue(rows)} owed={totalOwed(rows)}>
-      {lines.map((r, i) => (
-        <tr key={r.stockId}>
-          <td>{i + 1}</td>
-          <td className="font-medium">{r.name}</td>
-          <td className={num}>{qty(r.opening)}</td>
-          <td className={num}>{qty(r.stockIn)}</td>
-          <td className={num}>{qty(r.total)}</td>
-          <td className={num}>{qty(r.stockOut)}</td>
-          <td className={num}>{qty(r.expected)}</td>
-          <td className={num}>{r.closing === null ? "—" : qty(r.closing)}{difference(r) && <div className="text-xs text-bad">{difference(r)}</div>}</td>
-          <td className={num}>{money(r.price)}</td>
-          <td className={num}>{r.closing === null ? "—" : money(r.value)}</td>
-          <td className={owedCell(r.owed)}>{owedText(r.owed)}</td>
-          <td>{reportRemarks(r)}{r.changed && <div className="text-xs text-warn">{r.changed}</div>}</td>
-        </tr>
-      ))}
-    </Table>
-    {out.length > 0 && <div className="border-t border-line px-4 py-3"><span className="font-semibold">Sold out:</span> {out.join(", ")}</div>}
-    {day && <MoneySummary day={day} />}
-    </>
   );
 }
 

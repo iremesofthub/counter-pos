@@ -10,6 +10,7 @@ import { today } from "@/lib/plan";
 import { Badge, call, Failed, loadPlans, Loading, planStatus, SuspendDialog, useLoad } from "../shared";
 import { Activity } from "./Activity";
 import { Catalog } from "./Catalog";
+import { CloseDays } from "./CloseDays";
 import { People } from "./People";
 import { SalesTab } from "./Sales";
 import { SettingsTab } from "./Settings";
@@ -17,7 +18,7 @@ import { Subscription } from "./Subscription";
 import { Summary } from "./Summary";
 import type { Details } from "./types";
 
-const TABS = ["Summary", "Sales", "Menu and stock", "Staff and tables", "Subscription", "Settings", "Activity"] as const;
+const TABS = ["Summary", "Sales", "Close day", "Menu and stock", "Staff and tables", "Subscription", "Settings", "Activity"] as const;
 
 function Business({ id }: { id: string }) {
   const load = useCallback(async () => {
@@ -58,6 +59,7 @@ function Business({ id }: { id: string }) {
       <div className="mb-4"><Tabs tabs={TABS} value={tab} onChange={setTab} /></div>
       {tab === "Summary" && <Summary {...props} />}
       {tab === "Sales" && <SalesTab id={id} />}
+      {tab === "Close day" && <CloseDays id={id} name={b.name} />}
       {tab === "Menu and stock" && <Catalog {...props} />}
       {tab === "Staff and tables" && <People {...props} />}
       {tab === "Subscription" && <Subscription {...props} />}
