@@ -22,7 +22,7 @@ describe("close day email", () => {
     // One line that sold out today and one with no stock at all, so both of the page's rules are compared.
     const extra = (name: string, opening: number, stockOut: number) =>
       buildRow({ stockId: name, name, opening, stockIn: 0, stockOut, price: 500, lost: 0 }, {});
-    const sheet = { id: "s", at: Date.parse("2026-12-27T21:59:00Z"), data: { ...base, rows: [...base.rows, extra("Ran out", 2, 2), extra("Gone", 0, 0)] } };
+    const sheet = { id: "s", at: Date.parse("2026-12-27T21:59:00Z"), data: { ...base, rows: [...base.rows, extra("Ran out", 2, 2), extra("Gone", 0, 0), { ...extra("Lent", 3, 1), owed: 500 }], money: { cash: 1000, momo: 0, card: 0, loan: 500 } } };
     const zone = process.env.TZ;
     process.env.TZ = "Africa/Kigali";
     try {
