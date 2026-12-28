@@ -18,10 +18,10 @@ export function download(sheet: CloseSheet, business: string) {
 export const owedText = (owed?: number) => (owed ? `-${money(owed)}` : "");
 export const owedCell = (owed?: number) => `${num} ${owed ? "bg-bad/15 font-semibold text-bad" : ""}`;
 
-export function MoneySummary({ day }: { day: DayMoney }) {
+export function MoneySummary({ day, title = "Money of the day" }: { day: DayMoney; title?: string }) {
   return (
     <dl className="grid max-w-xs gap-1 border-t border-line px-4 py-3">
-      <div className="text-[15px] font-semibold">Money of the day</div>
+      <div className="text-[15px] font-semibold">{title}</div>
       {moneyLines(day).map(([label, amount]) => (
         <div key={label} className={`flex justify-between gap-4 ${amount < 0 ? "font-semibold text-bad" : ""} ${label === "Total sold" ? "border-t border-line pt-1 font-semibold" : ""}`}>
           <dt>{label}</dt><dd className="tabular-nums">{amount < 0 ? owedText(-amount) : money(amount || 0)}</dd>

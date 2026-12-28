@@ -123,7 +123,7 @@ function DaySheet({ rows, saved, takings }: { rows: OpenRow[]; saved?: CloseShee
           </tr>
         ))}
       </Table>
-      <MoneySummary day={takings} />
+      <MoneySummary day={takings} title="Money from stock" />
       <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
         <button className="btn btn-primary" disabled={busy || (saved !== undefined && !unsaved)}><Save size={14} />Save</button>
         <span className="text-muted">{counted} of {shown.length} counted{unsaved && " · Not saved yet"}</span>
@@ -182,7 +182,7 @@ export default function CloseDayPage() {
       db.orders.where("createdAt").aboveOrEqual(midnight).toArray(), loadDrafts(),
     ]);
     const days = latestPerDay(sheets);
-    return { days, saved: days.find((s) => s.data.date === today), rows: openRows(stock, products, movements, sheets, Date.now(), drafts), takings: dayMoney(orders, drafts, today) };
+    return { days, saved: days.find((s) => s.data.date === today), rows: openRows(stock, products, movements, sheets, Date.now(), drafts), takings: dayMoney(orders, drafts, products, today) };
   }, [today]);
 
   // Other tills' sales have to be here before the count is compared with them.

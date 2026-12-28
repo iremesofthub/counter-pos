@@ -172,13 +172,22 @@ export const reportParts = (rows: SheetRow[]) => ({ lines: rows.filter((r) => !i
 /** The remarks of a report line, saying when it sold out. */
 export const reportRemarks = (r: SheetRow) => [soldOut(r) && !/sold out/i.test(r.remarks) && "Sold out", r.remarks].filter(Boolean).join(". ");
 
-const lineTotal = (l: Draft["lines"][number]) => l.qty * (l.unitPrice - (l.discount ?? 0));
+const lineTotal = (l: Pick<Draft["lines"][number], "qty" | "unitPrice" | "discount">) => l.qty * (l.unitPrice - (l.discount ?? 0));
 const loansOf = (drafts: Draft[], date: string) => drafts.filter((d) => d.loan && dateKey(d.at) === date);
 
-export function dayMoney(orders: Order[], drafts: Draft[], date: string): DayMoney {
+/** The day's money for counted stock only. Menu dishes, which take no single stock item, are left out. */
+export function dayMoney(orders: Order[], drafts: Draft[], products: Product[], date: string): DayMoney {
   const money: DayMoney = { cash: 0, momo: 0, card: 0, loan: 0 };
-  for (const o of orders) if (o.status === "paid" && dateKey(o.createdAt) === date) money[o.method] += o.total;
-  money.loan = loansOf(drafts, date).flatMap((d) => d.lines).reduce((s, l) => s + lineTotal(l), 0);
+  const sum = (lines: Order["lines"]) => lines.reduce((s, l) => s + lineTotal(l), 0);
+  // The same rule as a row's loan: what the sale took, or else the product's recipe, is one stock item.
+  const stock = (l: Order["lines"][number]) => (l.ingredients ?? lineRecipe(l, products)).length === 1;
+  for (const o of orders) {
+    if (o.status !== "paid" || dateKey(o.createdAt) !== date) continue;
+    const all = sum(o.lines);
+    // A discount on the whole sale is shared between its stock and menu lines.
+    if (all) money[o.method] += Math.round((o.total * sum(o.lines.filter(stock))) / all);
+  }
+  money.loan = sum(loansOf(drafts, date).flatMap((d) => d.lines).filter(stock));
   return money;
 }
 

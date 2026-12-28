@@ -123,10 +123,13 @@ describe("loans and the day's money", () => {
   });
 
   it("splits what came in from what is owed", () => {
-    const order = { status: "paid" as const, method: "cash" as const, total: 4000, createdAt: at(2, 9) };
-    const day = dayMoney([order, { ...order, status: "void" as never }] as never, [draft], "2026-12-02");
-    expect(day).toEqual({ cash: 4000, momo: 0, card: 0, loan: 3000 });
-    expect(moneyLines(day).at(-1)).toEqual(["Total sold", 7000]);
+    const fanta = { productId: "beer", name: "beer", qty: 2, unitPrice: 1500, choices: [] };
+    const latte = { productId: "latte", name: "latte", qty: 1, unitPrice: 3000, choices: [] };
+    // 1,500 off a sale of 3,000 stock and 3,000 menu: half the discount is the stock's.
+    const order = { status: "paid" as const, method: "cash" as const, total: 4500, createdAt: at(2, 9), lines: [fanta, latte] };
+    const day = dayMoney([order, { ...order, status: "void" as never }] as never, [{ ...draft, lines: [...draft.lines, latte] }], [product("beer", "beer", 1500)], "2026-12-02");
+    expect(day).toEqual({ cash: 2250, momo: 0, card: 0, loan: 3000 });
+    expect(moneyLines(day).at(-1)).toEqual(["Total sold", 5250]);
   });
 
   it("writes both into the Excel sheet", () => {
