@@ -44,7 +44,7 @@ function MoneySummary({ day }: { day: DayMoney }) {
       <div className="text-[15px] font-semibold">Money of the day</div>
       {moneyLines(day).map(([label, amount]) => (
         <div key={label} className={`flex justify-between gap-4 ${amount < 0 ? "font-semibold text-bad" : ""} ${label === "Total sold" ? "border-t border-line pt-1 font-semibold" : ""}`}>
-          <dt>{label}</dt><dd className="tabular-nums">{amount < 0 ? owedText(-amount) : money(amount)}</dd>
+          <dt>{label}</dt><dd className="tabular-nums">{amount < 0 ? owedText(-amount) : money(amount || 0)}</dd>
         </div>
       ))}
     </dl>
