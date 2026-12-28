@@ -1,4 +1,4 @@
-// The Close day email: the cashier's sheet with the stock report of the same day, and both in one Excel file.
+// The Close day email: the cashier's sheet with the stock report of the same day. The Excel file is `sheet.ts`.
 import type { Cell, Sheet } from "./excel.ts";
 import { escapeHtml, money, profitColor, qty, salesHtml, show, stat, statRow, heading, table } from "./html.ts";
 
@@ -23,7 +23,7 @@ const difference = (r: Row) => {
 };
 
 /** `sales` are the three sheets of `reportSheets` for the day the close sheet belongs to. */
-export function closeReport(business: string, data: Row, sales: Sheet[]): { subject: string; html: string; sheets: Sheet[]; date: string } {
+export function closeReport(business: string, data: Row, sales: Sheet[]): { subject: string; html: string; date: string } {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(text(data.date)) ? text(data.date) : "unknown-date";
   const day = date === "unknown-date" ? date
     : new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -33,34 +33,9 @@ export function closeReport(business: string, data: Row, sales: Sheet[]): { subj
   const short = rows.filter((r) => gap(r) < 0);
   const missingValue = Math.round(short.reduce((s, r) => s - gap(r) * num(r.price), 0));
   const notes = (r: Row) => [text(r.remarks), text(r.changed)].filter(Boolean).join(". ");
-  const title = [business, `Close day · ${day} · saved by ${text(data.by)}`];
-
-  const sheet: Sheet = {
-    name: "Close day",
-    title,
-    widths: [6, 30, 12, 10, 12, 10, 12, 12, 12, 16, 26, 44],
-    head: ["N", "Item / product", "Opening stock", "Stock in", "Total available", "Stock out", "Expected closing", "Closing stock", "Unit price", "Closing value", "Difference", "Remarks"],
-    rows: rows.map((r, i) => [
-      i + 1, text(r.name), num(r.opening), num(r.stockIn), num(r.total), num(r.stockOut), num(r.expected),
-      typeof r.closing === "number" ? r.closing : null, num(r.price), num(r.value), difference(r), notes(r),
-    ]),
-    total: [null, "Total", null, null, null, null, null, null, null, total, short.length ? `${short.length} with stock missing` : "", null],
-  };
 
   const [inStock, onMenu, conclusion] = sales;
   const [stockSales, menuMoney, profit] = conclusion.rows.map((r) => r[1]);
-  const summary: Sheet = {
-    ...conclusion,
-    title,
-    rows: [
-      ...conclusion.rows,
-      ["Closing stock value", total],
-      ["Stock products counted", `${counted} of ${rows.length}`],
-      ["Items with stock missing", short.length],
-      ["Selling value of missing stock", missingValue],
-    ],
-  };
-
   const stats = statRow([
     stat("Total sales", show(conclusion.total![1], 1, [1])),
     stat("Profit from stock", show(profit, 1, [1]), profitColor(profit)),
@@ -85,13 +60,13 @@ export function closeReport(business: string, data: Row, sales: Sheet[]): { subj
     ${heading("Close day stock")}
     ${table(["Item", "Opening", "In", "Out", "Closing"], lines)}
     ${salesHtml([inStock, onMenu])}
-    <p style="font-size:11px;color:#999;margin-top:16px;">The attached Excel file holds the full close day sheet and the day's stock report. Sales are those paid when the sheet was saved. It can be changed until midnight; each save with closing counts is sent again.</p>
+    <p style="font-size:11px;color:#999;margin-top:16px;">The attached Excel file is the close day sheet. Sales are those paid when the sheet was saved. It can be changed until midnight; each save with closing counts is sent again.</p>
   </div>`;
 
   const cells: Cell[] = [stockSales, menuMoney];
   const taken = cells.reduce<number>((s, c) => s + num(c), 0);
   return {
     subject: `Close day — ${business} (${date}) — sales ${money(taken)}`,
-    html, sheets: [sheet, inStock, onMenu, summary].map((s) => ({ ...s, title })), date,
+    html, date,
   };
 }

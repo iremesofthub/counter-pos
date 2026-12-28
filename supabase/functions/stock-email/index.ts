@@ -14,8 +14,9 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { closeReport, isCounted } from "./close.ts";
-import { reportSheets, type Sheet, xlsx } from "./excel.ts";
+import { reportSheets, xlsx } from "./excel.ts";
 import { escapeHtml, money, profitColor, qty, salesHtml, show, stat, statRow, table } from "./html.ts";
+import { type CloseSheet, sheetXlsx } from "./sheet.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -70,9 +71,9 @@ async function sendEmail(p: {
 }
 
 /** The email still goes out if the file cannot be made. */
-function excelFile(filename: string, sheets: Sheet[]): Attachment | undefined {
+function excelFile(filename: string, make: () => Uint8Array): Attachment | undefined {
   try {
-    return { filename, content: btoa(Array.from(xlsx(sheets), (b) => String.fromCharCode(b)).join("")) };
+    return { filename, content: btoa(Array.from(make(), (b) => String.fromCharCode(b)).join("")) };
   } catch (e) {
     console.error("Could not make the Excel file:", e);
   }
@@ -301,7 +302,7 @@ async function buildReport(kind: Kind, businessId: string): Promise<{ subject: s
     <p style="font-size:11px;color:#999;margin-top:16px;">The attached Excel file holds these tables. Profit counts only stock products with a cost price. Sent by your stock system.</p>
   </div>`;
 
-  const file = excelFile(`stock-report-${kind}-${new Date(from + KIGALI_OFFSET_MS).toISOString().slice(0, 10)}.xlsx`, sheets);
+  const file = excelFile(`stock-report-${kind}-${new Date(from + KIGALI_OFFSET_MS).toISOString().slice(0, 10)}.xlsx`, () => xlsx(sheets));
 
   const subjectKind = kind === "daily" ? "Daily summary" : kind === "weekly" ? "Weekly report" : "Monthly report";
   return { subject: `${subjectKind} — ${name} (${label})`, html, file };
@@ -350,10 +351,12 @@ async function sendClose(businessId: string, sheetId: string) {
   const [orders, products, stock] = await Promise.all(["orders", "products", "stock_items"].map((t) => allRows(t, businessId)));
   // The sheet's day in Kigali.
   const from = Date.parse(`${str((sheet.data as Row).date)}T00:00:00Z`) - KIGALI_OFFSET_MS;
-  const report = closeReport(biz ? String(biz.name) : "Your business", sheet.data as Row,
+  const business = biz ? String(biz.name) : "Your business";
+  const report = closeReport(business, sheet.data as Row,
     reportSheets(orders, products, stock, from, from + DAY_MS));
   const result = await sendEmail({
-    to, subject: report.subject, bodyHtml: report.html, file: excelFile(`close-day-${report.date}.xlsx`, report.sheets),
+    to, subject: report.subject, bodyHtml: report.html, file: excelFile(`close-day-${report.date}.xlsx`, () =>
+      sheetXlsx({ at: Date.parse(String(sheet.closed_at)), data: sheet.data as CloseSheet["data"] }, business)),
   });
   await admin.from("email_log").insert({
     business_id: businessId, kind: "close", recipient: to,

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { closeReport, isCounted } from "../../../../../supabase/functions/stock-email/close";
-import { reportSheets, xlsx } from "../../../../../supabase/functions/stock-email/excel";
+import { reportSheets } from "../../../../../supabase/functions/stock-email/excel";
+import { sheetXlsx as emailed } from "../../../../../supabase/functions/stock-email/sheet";
+import { sheetXlsx } from "./excel";
 import { buildRow } from "./logic";
 
 const auto = { stockId: "a", name: "TEST <Beer>", opening: 10, stockIn: 2, stockOut: 3, price: 1000, lost: 0 };
@@ -15,18 +17,24 @@ describe("close day email", () => {
     expect(isCounted(data(0))).toBe(true);
   });
 
-  it("puts the sheet and the day's stock report in one file", () => {
+  it("attaches the very file the Close day page downloads", () => {
+    const sheet = { id: "s", at: Date.parse("2026-12-27T21:59:00Z"), data: data(7) };
+    const zone = process.env.TZ;
+    process.env.TZ = "Africa/Kigali";
+    try {
+      expect(emailed(sheet, "TEST Cafe")).toEqual(sheetXlsx(sheet, "TEST Cafe"));
+    } finally {
+      process.env.TZ = zone;
+    }
+  });
+
+  it("shows the day's sales and what is missing, with text escaped", () => {
     const report = closeReport("TEST Cafe", data(7), sales);
     expect(report.subject).toBe("Close day — TEST Cafe (2026-12-27) — sales RWF 3,000");
-    expect(report.sheets.map((s) => s.name)).toEqual(["Close day", "Stock products", "Menu only", "Conclusion"]);
-    expect(report.sheets[3].rows).toContainEqual(["Selling value of missing stock", 2000]);
-    expect(report.sheets[3].rows).toContainEqual(["Closing stock value", 7000]);
+    expect(report.html).toContain("Closing stock value");
     expect(report.html).toContain("2 missing");
     expect(report.html).toContain("RWF 1,200");
     expect(report.html).toContain("TEST &lt;Beer&gt;");
     expect(report.html).not.toContain("<Beer>");
-    const file = new TextDecoder().decode(xlsx(report.sheets));
-    expect(file).toContain("TEST &lt;Beer&gt;");
-    expect(file).toContain('<pane ySplit="4"');
   });
 });
