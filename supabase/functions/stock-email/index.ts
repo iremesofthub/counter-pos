@@ -2,6 +2,7 @@
 //
 // Actions:
 //   status | save | test — called by the Settings page with a user JWT (save/test: owner only).
+//   delivery             — the Close day page: did the emailed sheet arrive? (owner, manager, cashier).
 //   digest               — called by pg_cron with the shared secret from `cron_auth`.
 //   close                — called by the close_sheets database trigger with the same secret.
 //   GET ?sig=…           — the Excel download button in the Close day email; the link is signed (link.ts).
@@ -19,6 +20,7 @@ import { reportSheets, xlsx } from "./excel.ts";
 import { escapeHtml, money, profitColor, qty, salesHtml, show, stat, statRow, table } from "./html.ts";
 import { type CloseSheet, sheetXlsx } from "./sheet.ts";
 import { excelLink, readExcelLink } from "./link.ts";
+import { closeDelivery, type DeliveryRow, reportRecipients, seesClose } from "./delivery.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -337,10 +339,20 @@ async function runDigest(kind: Kind) {
 
 // ---------------------------------------------------------------- close day
 
+/** The admin's address (Settings) and the addresses the cashiers set on their Profile page. */
+async function closeRecipients(businessId: string): Promise<{ admin: string; all: string[] }> {
+  const [{ data: settings }, { data: emails }, { data: cashiers }] = await Promise.all([
+    admin.from("business_email").select("recipient").eq("business_id", businessId).maybeSingle(),
+    admin.from("report_emails").select("user_id, email").eq("business_id", businessId),
+    admin.from("memberships").select("user_id").eq("business_id", businessId).eq("role", "cashier"),
+  ]);
+  const main = str(settings?.recipient).trim().toLowerCase();
+  return { admin: main, all: reportRecipients(main, emails ?? [], (cashiers ?? []).map((c) => String(c.user_id))) };
+}
+
 async function sendClose(businessId: string, sheetId: string) {
-  const { data: settings } = await admin.from("business_email").select("recipient").eq("business_id", businessId).maybeSingle();
-  const to = str(settings?.recipient);
-  if (!to) return { ok: true, skipped: "No email address set." };
+  const recipients = (await closeRecipients(businessId)).all;
+  if (!recipients.length) return { ok: true, skipped: "No email address set." };
   const { data: sheet } = await admin.from("close_sheets").select("closed_at, data")
     .eq("business_id", businessId).eq("id", sheetId).maybeSingle();
   if (!sheet || !isCounted(sheet.data as Row)) return { ok: true, skipped: "Nothing counted." };
@@ -357,19 +369,48 @@ async function sendClose(businessId: string, sheetId: string) {
   const report = closeReport(business, sheet.data as Row,
     reportSheets(orders, products, stock, from, from + DAY_MS),
     await excelLink(`${SUPABASE_URL}/functions/v1/stock-email`, SERVICE_KEY, businessId, sheetId));
-  const result = await sendEmail({
-    to, subject: report.subject, bodyHtml: report.html, file: excelFile(`close-day-${report.date}.xlsx`, () =>
-      sheetXlsx({ at: Date.parse(String(sheet.closed_at)), data: sheet.data as CloseSheet["data"] }, business)),
-  });
-  await admin.from("email_log").insert({
-    business_id: businessId, kind: "close", recipient: to,
-    status: result.ok ? "sent" : "failed", error: result.ok ? null : result.detail.slice(0, 500),
-  });
-  if (result.ok) {
+  const file = excelFile(`close-day-${report.date}.xlsx`, () =>
+    sheetXlsx({ at: Date.parse(String(sheet.closed_at)), data: sheet.data as CloseSheet["data"] }, business));
+  const results: { ok: boolean; detail: string }[] = [];
+  // One message each, so nobody sees the others' addresses.
+  for (const to of recipients) {
+    if (results.length) await new Promise((resolve) => setTimeout(resolve, 600)); // Resend limits the rate.
+    const result = await sendEmail({ to, subject: report.subject, bodyHtml: report.html, file });
+    await logClose(businessId, to, str((sheet.data as Row).date), result);
+    results.push(result);
+  }
+  if (results.some((r) => r.ok)) {
     await admin.from("business_email").update({ last_sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq("business_id", businessId);
   }
-  return { ok: result.ok, detail: result.detail.slice(0, 200) };
+  return { ok: results.every((r) => r.ok), sent: results.filter((r) => r.ok).length, detail: results.map((r) => r.detail.slice(0, 200)).join(" ") };
+}
+
+async function logClose(businessId: string, to: string, day: string, result: { ok: boolean; detail: string }) {
+  let providerId: string | null = null;
+  try { providerId = str(JSON.parse(result.detail).id) || null; } catch { /* a failure answers with text */ }
+  await admin.from("email_log").insert({
+    business_id: businessId, kind: "close", recipient: to,
+    sheet_date: /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null, provider_id: providerId,
+    status: result.ok ? "sent" : "failed", error: result.ok ? null : result.detail.slice(0, 500),
+  });
+}
+
+// ---------------------------------------------------------------- delivery
+
+async function delivery(businessId: string) {
+  const main = (await closeRecipients(businessId)).admin;
+  const { data, error } = await admin.from("email_log").select("id, sheet_date, recipient, status, provider_id, delivery, at")
+    .eq("business_id", businessId).eq("kind", "close").not("sheet_date", "is", null)
+    .order("at", { ascending: false }).limit(30);
+  if (error) return { ok: false, message: error.message };
+  // The page reports the admin's copy.
+  const rows = ((data ?? []) as DeliveryRow[]).filter((r) => r.recipient.toLowerCase() === main);
+  const days = await closeDelivery(rows, async (id) => {
+    const res = await fetch(`${RESEND_URL}/${encodeURIComponent(id)}`, { headers: { "Authorization": `Bearer ${RESEND_API_KEY}` } });
+    return res.ok ? str((await res.json()).last_event) : null;
+  }, async (id, state) => await admin.from("email_log").update({ delivery: state }).eq("id", id));
+  return { ok: true, days };
 }
 
 // ---------------------------------------------------------------- download
@@ -429,6 +470,10 @@ Deno.serve(async (req: Request) => {
   const role = await roleOf(businessId, user.id);
   if (!role) return json({ ok: false, message: "You are not a member of this business." }, 403);
 
+  if (action === "delivery") {
+    if (!seesClose(role)) return json({ ok: false, message: "You cannot see Close day." }, 403);
+    return json(await delivery(businessId));
+  }
   if (action === "status") return json(await status(businessId));
   if (action === "save" || action === "test") {
     if (role !== "owner") return json({ ok: false, message: "Only the owner can change email settings." }, 403);

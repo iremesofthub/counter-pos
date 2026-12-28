@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { AuthGate } from "./AuthGate";
 import { ImpersonationBar } from "./ImpersonationBar";
 import { PrintProvider } from "./Print";
+import { ReportEmailPrompt } from "./ReportEmail";
 import { RoleGate } from "./RoleGate";
 import { Sync } from "./Sync";
 import { ThemeSync } from "./ThemeSync";
@@ -17,6 +18,7 @@ export function Gates({ children }: { children: React.ReactNode }) {
       <ThemeSync />
       <PrintProvider>
         <RoleGate>{children}</RoleGate>
+        <ReportEmailPrompt />
         <ImpersonationBar />
       </PrintProvider>
       <Sync />

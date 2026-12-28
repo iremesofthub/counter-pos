@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { closeReport, isCounted } from "../../../../../supabase/functions/stock-email/close";
 import { excelLink, readExcelLink } from "../../../../../supabase/functions/stock-email/link";
+import { closeDelivery, deliveryOf, reportRecipients, seesClose, type DeliveryRow } from "../../../../../supabase/functions/stock-email/delivery";
 import { reportSheets } from "../../../../../supabase/functions/stock-email/excel";
 import { sheetXlsx as emailed } from "../../../../../supabase/functions/stock-email/sheet";
 import { sheetXlsx } from "./excel";
@@ -60,5 +61,32 @@ describe("close day email", () => {
       changed.searchParams.set(key, value);
       expect(await readExcelLink(changed, "TEST secret", 1), key).toBeNull();
     }
+  });
+
+  it("shows delivery only to the roles that have Close day", () => {
+    expect(["owner", "manager", "cashier"].every(seesClose)).toBe(true);
+    expect(["kitchen", "waiter", "", undefined].some(seesClose)).toBe(false);
+  });
+
+  it("tells the newest email of each day, and remembers a final answer", async () => {
+    expect(["delivered", "opened", "bounced", "delivery_delayed", null].map(deliveryOf)).toEqual(["delivered", "delivered", "failed", "sent", "sent"]);
+    const row = (id: string, sheet_date: string, more: Partial<DeliveryRow> = {}): DeliveryRow =>
+      ({ id, sheet_date, recipient: "admin@files.test", status: "sent", provider_id: `p-${id}`, delivery: null, at: "2026-12-28T10:00:00Z", ...more });
+    const asked: string[] = [];
+    const kept: string[] = [];
+    const days = await closeDelivery(
+      [row("new", "2026-12-28"), row("old", "2026-12-28"), row("known", "2026-12-27", { delivery: "delivered" }), row("refused", "2026-12-26", { status: "failed", provider_id: null })],
+      async (id) => { asked.push(id); return "delivered"; },
+      async (id, state) => { kept.push(`${id}:${state}`); },
+    );
+    expect(Object.values(days).map((d) => d.state)).toEqual(["delivered", "delivered", "failed"]);
+    expect(asked).toEqual(["p-new"]);
+    expect(kept).toEqual(["new:delivered"]);
+  });
+
+  it("sends to the admin and to each cashier's own address, once each", () => {
+    const emails = [{ user_id: "c1", email: "Cash@files.test" }, { user_id: "k1", email: "cook@files.test" }, { user_id: "c2", email: "admin@files.test" }];
+    expect(reportRecipients("admin@files.test", emails, ["c1", "c2"])).toEqual(["admin@files.test", "cash@files.test"]);
+    expect(reportRecipients("", [], [])).toEqual([]);
   });
 });

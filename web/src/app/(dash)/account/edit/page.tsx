@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { MyPinCard } from "@/components/MyPinCard";
 import { PageHeader } from "@/components/PageHeader";
+import { ReportEmailCard } from "@/components/ReportEmail";
 import { useAccount, useCurrent } from "@/components/useMe";
 import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
@@ -28,6 +29,7 @@ export default function EditProfilePage() {
         {signedIn ? (
           <>
             <MyPinCard business={account.business} person={person} onSaved={() => { syncNow().catch(() => {}); }} />
+            <ReportEmailCard />
             {switched && (
               <p className="card p-4 text-sm text-muted">
                 You are using the till as <strong className="text-text">{me.name}</strong>. Name and PIN changes apply to the signed-in account, {loginName(account.email)}.

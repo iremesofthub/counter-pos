@@ -13,6 +13,7 @@ import { useSettings } from "@/lib/settings";
 import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
 import { actorName } from "../stock/actions";
+import { EmailStatus, useCloseDelivery } from "./EmailStatus";
 import { sheetXlsx } from "./excel";
 import { buildRow, dateKey, dayMoney, difference, entryOf, idle, latestPerDay, longDate, moneyLines, openRows, reportParts, reportRemarks, totalOwed, totalValue, type CloseSheet, type DayMoney, type Entry, type OpenRow, type SheetRow } from "./logic";
 
@@ -207,6 +208,7 @@ function Submitted({ sheets }: { sheets: CloseSheet[] }) {
   const [open, setOpen] = useState("");
   const [day, setDay] = useState("");
   const shown = day ? sheets.filter((s) => s.data.date === day) : sheets;
+  const emails = useCloseDelivery(sheets.map((s) => `${s.id}:${s.sent ? 1 : 0}`).join());
   return (
     <div className="card mt-4">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
@@ -224,6 +226,8 @@ function Submitted({ sheets }: { sheets: CloseSheet[] }) {
                 {supabase && !sheet.sent && <span className="text-warn"> · Waiting to sync</span>}
               </div>
             </div>
+            {/* A sheet still on this device has not been emailed yet. */}
+            {sheet.sent && <EmailStatus email={emails[sheet.data.date]} />}
             <button type="button" className="btn" aria-expanded={open === sheet.id} onClick={() => setOpen(open === sheet.id ? "" : sheet.id)}>
               {open === sheet.id ? "Hide" : "View"}
             </button>

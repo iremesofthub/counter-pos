@@ -64,6 +64,13 @@ async function call(action: string, body: Record<string, unknown> = {}): Promise
   return result;
 }
 
+export type DayDelivery = { to: string; state: "delivered" | "sent" | "failed"; at: number };
+
+/** The newest Close day email of each day, by date. */
+export async function loadCloseDelivery(): Promise<Record<string, DayDelivery>> {
+  return ((await call("delivery")).days ?? {}) as Record<string, DayDelivery>;
+}
+
 /** `status` is null when this business has no email settings yet; throws when the function cannot be reached. */
 export async function loadEmailStatus(): Promise<{ status: EmailStatus | null; serverReady: boolean }> {
   const result = await call("status");
