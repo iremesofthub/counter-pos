@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, CreditCard, LogOut, Moon, Settings, SlidersHorizontal, Sun, User, Users, ArrowLeftRight, Zap } from "lucide-react";
+import { ChevronDown, ChevronUp, CreditCard, LogOut, Moon, Printer, Settings, SlidersHorizontal, Sun, User, Users, ArrowLeftRight, Zap } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/lib/account";
@@ -10,6 +10,7 @@ import { usePlan } from "@/lib/config";
 import { canOpen, ROLE_LABEL } from "@/lib/roles";
 import { useSettings } from "@/lib/settings";
 import { lock } from "@/lib/staff";
+import { PrinterDialog } from "./PrinterDialog";
 import { useCurrent } from "./useMe";
 
 const THEME_OPTIONS = [
@@ -27,6 +28,7 @@ export function ProfileMenu({ children }: { children?: React.ReactNode }) {
   const { branch } = useSettings();
   const [open, setOpen] = useState(false);
   const [theme, chooseTheme] = useTheme(me?.userId ?? "");
+  const [printer, setPrinter] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -76,6 +78,9 @@ export function ProfileMenu({ children }: { children?: React.ReactNode }) {
             </Link>
           )}
           {can("/settings") && <Link href="/settings" className={row} onClick={close}><Settings size={18} />Settings</Link>}
+          {me?.role === "cashier" && (
+            <button type="button" className={row} onClick={() => { close(); setPrinter(true); }}><Printer size={18} />Printer settings</button>
+          )}
           {(me?.unlockers.length ?? 0) > 1 && (
             <button type="button" className={row} onClick={() => { close(); lock(); }}><ArrowLeftRight size={18} />Switch user</button>
           )}
@@ -100,6 +105,7 @@ export function ProfileMenu({ children }: { children?: React.ReactNode }) {
           </button>
         </div>
       )}
+      {printer && <PrinterDialog onClose={() => setPrinter(false)} />}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { receiptImages } from "./images";
 import { eposXml, escpos, starXml } from "./encoders";
 import { desktopPrint, hasDesktopBridge, resolveWindowsPrinterName } from "./desktop";
 import { normalizeReceiptTemplate } from "../receipt-templates";
-import { receiptOps, receiptQrText, testOps, type Op } from "./ops";
+import { receiptOps, receiptQrText, testOps, widthOps, type Op } from "./ops";
 import { kitchenOps } from "./ops";
 import { pairBluetooth, pairSerial, pairUsb, sendBluetooth, sendEpson, sendSerial, sendNetwork, sendStar, sendUsb, type Paired } from "./transports";
 
@@ -14,7 +14,7 @@ export { PrintError } from "./transports";
 
 /** Sends operations to the printer the device is set up with. Throws a PrintError the owner can read. */
 export async function sendOps(config: PrinterConfig, ops: Op[]): Promise<void> {
-  const nativeBytes = escpos(ops) as Uint8Array<ArrayBuffer>;
+  const nativeBytes = escpos(ops, config.columns) as Uint8Array<ArrayBuffer>;
   if (config.kind === "windows") {
     if (!hasDesktopBridge()) throw new Error("Windows printer printing is only available in the CULINA desktop app.");
     const printerName = await resolveWindowsPrinterName(config.printerName);
@@ -47,6 +47,11 @@ export async function printOrder(config: PrinterConfig, order: Order, settings: 
 
 export function printTest(config: PrinterConfig, businessName: string, drawer = false): Promise<void> {
   return sendOps(config, testOps(businessName, { columns: config.columns, cut: config.cut, drawer }));
+}
+
+/** Printed as wide paper whatever is chosen, so narrow paper visibly loses the end of the 80 mm line. */
+export function printWidthCheck(config: PrinterConfig): Promise<void> {
+  return sendOps({ ...config, columns: 42 }, widthOps().filter((op) => config.cut || op.t !== "cut"));
 }
 
 /** The items someone has to make: a product no longer on the menu is kept, so a ticket is never empty. */

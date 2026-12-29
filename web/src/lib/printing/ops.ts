@@ -162,7 +162,9 @@ function classicOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
   const rule = "-".repeat(columns);
   const ops: Op[] = [];
   const line = (s: string, extra: Partial<Extract<Op, { t: "text" }>> = {}) => ops.push({ t: "text", s: plain(s), ...extra });
-  const centered = (s: string, extra: Partial<Extract<Op, { t: "text" }>> = {}) => wrap(s, columns).forEach((s2) => line(s2, { align: "center", ...extra }));
+  // Double-size letters take two columns each.
+  const centered = (s: string, extra: Partial<Extract<Op, { t: "text" }>> = {}) =>
+    wrap(s, extra.big ? Math.floor(columns / 2) : columns).forEach((s2) => line(s2, { align: "center", ...extra }));
 
   if (o.logo) ops.push(o.logo);
   centered(settings.name, { bold: true, big: true });
@@ -178,7 +180,11 @@ function classicOps(order: Order, settings: Settings, o: PrintOptions): Op[] {
   line(row("Printed by", order.cashier, columns));
   line(rule);
   for (const l of order.lines) {
-    line(row(`${l.qty} x ${l.name}`, money(l.unitPrice * l.qty, ""), columns));
+    // A long name goes on to the next line, so narrow paper never cuts it.
+    const amount = money(l.unitPrice * l.qty, "").trim();
+    const [first, ...rest] = wrap(`${l.qty} x ${l.name}`, columns - amount.length - 1);
+    line(row(first, amount, columns));
+    rest.forEach((part) => line(`  ${part}`));
     if (hasLineOptions(l)) wrap(lineOptionLabels(l, ", "), columns - 2).forEach((c) => line(`  ${c}`));
   }
   line(rule);
@@ -331,6 +337,18 @@ export function kitchenOps(order: Order, lines: Order["lines"], o: Pick<PrintOpt
   ops.push({ t: "feed", n: 3 });
   if (o.cut) ops.push({ t: "cut" });
   return ops;
+}
+
+/** Two lines ending in END, one as wide as each paper: the widest one that shows END whole is the paper. */
+export function widthOps(): Op[] {
+  const sized = (label: string, columns: number): Op => ({ t: "text", s: `${label} ${"-".repeat(columns - label.length - 5)} END` });
+  return [
+    { t: "text", s: "PAPER WIDTH CHECK", bold: true },
+    sized("58 mm", 32),
+    sized("80 mm", 42),
+    { t: "feed", n: 3 },
+    { t: "cut" },
+  ];
 }
 
 /** A short page to prove the connection works, without needing a sale. */
