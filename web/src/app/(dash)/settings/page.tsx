@@ -204,7 +204,7 @@ export default function SettingsPage() {
       {loadedAt > 0 && ownsProfile && missingSetup(form).length > 0 && (
         <p role="status" className="card mb-4 border-accent p-3">Set up your business: add your {missingSetup(form).join(" and ")}, then press Save.</p>
       )}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <form className="space-y-4" onSubmit={async (e) => {
           e.preventDefault();
           setPhoneTouched(true);
@@ -220,7 +220,7 @@ export default function SettingsPage() {
         }}>
           <section className="card space-y-4 p-4">
             {heading(Store, "Business")}
-            <div className="grid gap-x-3 gap-y-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
               {businessField("name", "Business name", Building2, { required: true, autoComplete: "organization" })}
               {businessField("branch", "Branch", MapPin, { required: true, autoComplete: "off", placeholder: "e.g. Kigali branch" })}
               <PhoneField value={form.phone} disabled={!ownsProfile} touched={phoneTouched}
@@ -242,7 +242,7 @@ export default function SettingsPage() {
           <section className="card space-y-3 p-4">
             {heading(ReceiptText, "Proforma invoice details")}
             <p className="text-xs text-muted">Printed by the Proforma invoice receipt, with your logo, address and phone.</p>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {receiptText("addressLine2", "Second address line", "Sector / District", 80)}
               {receiptText("tin", "TIN", "Tax identification number", 30)}
               {receiptText("momoCode", "MoMo Pay code", "Merchant code", 20)}
@@ -258,7 +258,7 @@ export default function SettingsPage() {
             </label>
             {form.wifiOn && (
               <>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {wifiText("wifiName", "Wi-Fi network name", true)}
                   {wifiText("wifiPassword", "Wi-Fi password")}
                 </div>
