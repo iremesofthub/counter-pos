@@ -218,13 +218,13 @@ export const dayMoney = (orders: Order[], drafts: Draft[], products: Product[], 
 /** Everything the counted stock does not cover: what was sold, dish by dish, and its money. */
 export function menuSheet(orders: Order[], drafts: Draft[], products: Product[], date: string): MenuSheet {
   const menu = (l: Order["lines"][number]) => !fromStock(l, products);
-  const rows = new Map<string, MenuRow>();
+  const rows = new Map<string, { dish: string; row: MenuRow }>();
   const add = (line: Order["lines"][number], lent: boolean) => {
     const price = line.unitPrice - (line.discount ?? 0);
     // A size or other choice, and another price (a discount), each make their own row.
     const name = line.choices?.length ? `${line.name} (${line.choices.join(", ")})` : line.name;
     const key = `${line.productId}|${name}|${price}`;
-    const row = rows.get(key) ?? { productId: line.productId, name, qty: 0, price, amount: 0, remarks: "" };
+    const row = rows.get(key)?.row ?? { productId: line.productId, name, qty: 0, price, amount: 0, remarks: "" };
     row.qty += line.qty;
     row.amount += lineTotal(line);
     if (lent) {
@@ -232,11 +232,11 @@ export function menuSheet(orders: Order[], drafts: Draft[], products: Product[],
       row.owed = (row.owed ?? 0) + lineTotal(line);
       row.remarks = "Loan";
     }
-    rows.set(key, row);
+    rows.set(key, { dish: line.name, row });
   };
   for (const o of orders) if (o.status === "paid" && dateKey(o.createdAt) === date) o.lines.filter(menu).forEach((l) => add(l, false));
   loansOf(drafts, date).flatMap((d) => d.lines).filter(menu).forEach((l) => add(l, true));
-  return { rows: [...rows.values()].sort((a, b) => a.name.localeCompare(b.name) || a.price - b.price), money: moneyOf(orders, drafts, date, menu) };
+  return { rows: [...rows.values()].sort((a, b) => a.dish.localeCompare(b.dish) || a.row.price - b.row.price).map((r) => r.row), money: moneyOf(orders, drafts, date, menu) };
 }
 
 export const totalOwed = (rows: SheetRow[]) => rows.reduce((s, r) => s + (r.owed ?? 0), 0);
