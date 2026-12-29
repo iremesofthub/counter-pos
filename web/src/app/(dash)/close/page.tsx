@@ -14,6 +14,7 @@ import { supabase } from "@/lib/supabase";
 import { syncNow } from "@/lib/sync";
 import { actorName } from "../stock/actions";
 import { EmailStatus, useCloseDelivery } from "./EmailStatus";
+import { AlreadySaved } from "./AlreadySaved";
 import { buildRow, dateKey, dayMoney, difference, entryOf, idle, latestPerDay, longDate, openRows, totalOwed, totalValue, type CloseSheet, type DayMoney, type Entry, type OpenRow, type SheetRow } from "./logic";
 import { download, MoneySummary, num, owedCell, owedText, qty, SheetTable, Table } from "./SheetView";
 
@@ -38,11 +39,13 @@ const entryFrom = (draft: Draft): Entry => {
   return { stockIn: num(draft.stockIn), closing: num(draft.closing), remarks: draft.remarks };
 };
 
-/** Today's sheet. It can be saved as often as needed until the day ends. */
+/** Today's sheet. It is saved once; after that it only shows what was saved. */
 function DaySheet({ rows, saved, takings }: { rows: OpenRow[]; saved?: CloseSheet; takings: DayMoney }) {
   const [edits, setEdits] = useState<Record<string, Draft>>({});
   const [message, setMessage] = useState<{ ok: boolean; text: string }>();
   const [busy, setBusy] = useState(false);
+  const [warn, setWarn] = useState(false);
+  const locked = saved !== undefined;
 
   const lines = rows.map((auto) => {
     const before = saved?.data.rows.find((r) => r.stockId === auto.stockId);
@@ -53,8 +56,7 @@ function DaySheet({ rows, saved, takings }: { rows: OpenRow[]; saved?: CloseShee
   // What has none at all is left off the screen, but still saved, so the report can name it.
   const shown = lines.filter((l) => !idle(l.line));
   const counted = shown.filter((l) => l.line.closing !== null).length;
-  // A sale or a loan since the last save is worth saving too.
-  const unsaved = Object.keys(edits).length > 0 || (saved !== undefined && JSON.stringify(saved.data.money) !== JSON.stringify(takings));
+  const unsaved = !locked && Object.keys(edits).length > 0;
 
   function write(stockId: string, draft: Draft) {
     setEdits({ ...edits, [stockId]: draft });
@@ -63,11 +65,12 @@ function DaySheet({ rows, saved, takings }: { rows: OpenRow[]; saved?: CloseShee
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (locked) return setWarn(true);
     setBusy(true);
     try {
       await save(built, takings);
       setEdits({});
-      setMessage({ ok: true, text: "Saved. You can still change it today." });
+      setMessage({ ok: true, text: "Saved. Today's sheet is closed." });
       // Offline it stays on this device and goes with the next sync.
       syncNow().catch(() => {});
     } catch (e) {
@@ -79,7 +82,7 @@ function DaySheet({ rows, saved, takings }: { rows: OpenRow[]; saved?: CloseShee
   // Shows the system's figure until someone types another; a box left empty goes back to it.
   const cell = (auto: OpenRow, draft: Draft, key: Figure, label: string, system?: number) => (
     <>
-      <input type="number" min="0" step="any" inputMode="decimal" className="field w-24 text-right" aria-label={`${auto.name} ${label}`}
+      <input type="number" min="0" step="any" inputMode="decimal" readOnly={locked} className="field w-24 text-right" aria-label={`${auto.name} ${label}`}
         value={draft[key] ?? system ?? ""}
         onChange={(e) => write(auto.stockId, { ...draft, [key]: e.target.value })}
         onBlur={() => { if (draft[key] === "") write(auto.stockId, { ...draft, [key]: undefined }); }} />
@@ -92,8 +95,9 @@ function DaySheet({ rows, saved, takings }: { rows: OpenRow[]; saved?: CloseShee
       <div className="border-b border-line px-4 py-3">
         <div className="text-[15px] font-semibold">Today&apos;s sheet</div>
         <div className="text-xs text-muted">
-          Type what you counted under Closing stock when you close, then save. Opening stock, stock out (sales and loans) and unit price
-          come from the system. Record purchases on the Stock page.
+          {locked
+            ? "Today's sheet is saved and can no longer be changed."
+            : "Count everything first: you can save only once a day. Type what you counted under Closing stock, then save. Opening stock, stock out (sales and loans) and unit price come from the system. Record purchases on the Stock page."}
         </div>
       </div>
       <Table total={totalValue(built)} owed={totalOwed(built)}>
@@ -117,7 +121,7 @@ function DaySheet({ rows, saved, takings }: { rows: OpenRow[]; saved?: CloseShee
             <td className={num}>{line.closing === null ? "—" : money(line.value)}</td>
             <td className={owedCell(line.owed)}>{owedText(line.owed)}</td>
             <td>
-              <input className="field w-44" maxLength={200} aria-label={`${auto.name} remarks`}
+              <input className="field w-44" maxLength={200} readOnly={locked} aria-label={`${auto.name} remarks`}
                 value={draft.remarks ?? line.remarks} onChange={(e) => write(auto.stockId, { ...draft, remarks: e.target.value })} />
             </td>
           </tr>
@@ -125,10 +129,11 @@ function DaySheet({ rows, saved, takings }: { rows: OpenRow[]; saved?: CloseShee
       </Table>
       <MoneySummary day={takings} title="Money from stock" />
       <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
-        <button className="btn btn-primary" disabled={busy || (saved !== undefined && !unsaved)}><Save size={14} />Save</button>
+        <button className="btn btn-primary" disabled={busy}><Save size={14} />Save</button>
         <span className="text-muted">{counted} of {shown.length} counted{unsaved && " · Not saved yet"}</span>
         {message && <span role="status" className={`font-medium ${message.ok ? "text-ok" : "text-bad"}`}>{message.text}</span>}
       </div>
+      {warn && saved && <AlreadySaved sheet={saved} onClose={() => setWarn(false)} />}
     </form>
   );
 }
