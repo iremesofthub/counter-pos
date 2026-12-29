@@ -4,8 +4,8 @@ import { ProductImage } from "@/components/ProductImage";
 import { money } from "@/lib/calc";
 import type { MenuRow } from "./logic";
 
-/** The same dish at another price is another line. */
-export const menuKey = (r: Pick<MenuRow, "productId" | "price">) => `${r.productId}|${r.price}`;
+/** The same dish in another size or at another price is another line. */
+export const menuKey = (r: Pick<MenuRow, "productId" | "name" | "price">) => `${r.productId}|${r.name}|${r.price}`;
 
 const amountCell = "text-right tabular-nums whitespace-nowrap max-sm:!border-0 max-sm:!p-0";
 const phone = "max-sm:!border-0 max-sm:!p-0";
