@@ -195,7 +195,7 @@ const lineTotal = (l: Pick<Draft["lines"][number], "qty" | "unitPrice" | "discou
 const loansOf = (drafts: Draft[], date: string) => drafts.filter((d) => d.loan && dateKey(d.at) === date);
 
 // The same rule as a row's loan: what the sale took, or else the product's recipe, is one stock item.
-const fromStock = (l: Order["lines"][number], products: Product[]) => (l.ingredients ?? lineRecipe(l, products)).length === 1;
+const fromStock = (l: Order["lines"][number], products: Product[]) => (l.ingredients?.length ? l.ingredients : lineRecipe(l, products)).length === 1;
 
 /** The day's money for one half of the sales: the lines `mine` accepts. */
 function moneyOf(orders: Order[], drafts: Draft[], date: string, mine: (l: Order["lines"][number]) => boolean): DayMoney {
@@ -221,9 +221,10 @@ export function menuSheet(orders: Order[], drafts: Draft[], products: Product[],
   const rows = new Map<string, MenuRow>();
   const add = (line: Order["lines"][number], lent: boolean) => {
     const price = line.unitPrice - (line.discount ?? 0);
-    // The same dish at another price (a large one, a discount) is its own row.
-    const key = `${line.productId}|${price}`;
-    const row = rows.get(key) ?? { productId: line.productId, name: line.name, qty: 0, price, amount: 0, remarks: "" };
+    // A size or other choice, and another price (a discount), each make their own row.
+    const name = line.choices?.length ? `${line.name} (${line.choices.join(", ")})` : line.name;
+    const key = `${line.productId}|${name}|${price}`;
+    const row = rows.get(key) ?? { productId: line.productId, name, qty: 0, price, amount: 0, remarks: "" };
     row.qty += line.qty;
     row.amount += lineTotal(line);
     if (lent) {
