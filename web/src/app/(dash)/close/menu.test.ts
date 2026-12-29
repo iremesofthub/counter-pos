@@ -117,8 +117,7 @@ describe("menu sheet: discounts and sizes", () => {
     expect(menu(orders).money).toEqual({ cash: 7000, momo: 3000, card: 0, loan: 0 });
   });
 
-  // BUG: both rows are called "Juice"; nothing says which is the large one.
-  it.fails("says on each row which size it is", () => {
+  it("says on each row which size it is", () => {
     const rows = menu([sale([sized("Juice", "Small"), sized("Juice", "Large")])]).rows;
     expect(rows.map((r) => r.name)).toEqual([expect.stringMatching(/Small/), expect.stringMatching(/Large/)]);
   });
@@ -159,17 +158,16 @@ describe("menu sheet: sizes that each take their own stock", () => {
     expect(bottleStock().find((r) => r.stockId === "wine")).toMatchObject({ stockOut: 0.2 });
   });
 
-  // BUG: the sale's snapshot is the product's own (empty) recipe, not the size's, so the glass is
-  // listed under the menu although the stock table counts it too.
-  it.fails("does not list a paid glass under the menu as well", () => {
+  // The sale's snapshot is the product's own (empty) recipe, so the size's recipe has to be read.
+  it("does not list a paid glass under the menu as well", () => {
     expect(menu([sale([glass])]).rows).toEqual([]);
   });
 
-  it.fails("puts a paid glass in the money from stock", () => {
+  it("puts a paid glass in the money from stock", () => {
     expect(money([sale([glass])]).cash).toBe(2000);
   });
 
-  it("treats a lent glass as stock (so paid and lent disagree until the bug above is fixed)", () => {
+  it("treats a lent glass the same as a paid one", () => {
     expect(menu([], [loan([glass])]).rows).toEqual([]);
     expect(money([], [loan([glass])]).loan).toBe(2000);
   });
