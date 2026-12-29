@@ -53,6 +53,14 @@ describe("close day email", () => {
     expect(new TextDecoder().decode(emailed(file, "TEST Cafe"))).toContain("MENU SOLD");
   });
 
+  it("does not list a dish of several stock items as stock too when the sheet has a menu", () => {
+    const orders = [{ ...paid, lines: [...paid.lines, { productId: "m", name: "TEST Mix", unitPrice: 2000, qty: 1 }] }];
+    const products = [{ id: "p", name: "TEST <Beer>", recipe: [{ stockId: "a", qty: 1 }] }, { id: "m", name: "TEST Mix", recipe: [{ stockId: "a", qty: 1 }, { stockId: "b", qty: 1 }] }];
+    const names = (oneItemOnly: boolean) => reportSheets(orders, products, [], Date.parse("2026-12-26T22:00:00Z"), Date.parse("2026-12-27T22:00:00Z"), oneItemOnly)[0].rows.map((r) => r[0]);
+    expect(names(false)).toContain("TEST Mix");
+    expect(names(true)).toEqual(["TEST <Beer>"]);
+  });
+
   it("prints a sheet with nothing from the menu as before", () => {
     const stock = { ...data(7), money: { cash: 3000, momo: 0, card: 0, loan: 0 } };
     const none = { rows: [], money: { cash: 0, momo: 0, card: 0, loan: 0 } };

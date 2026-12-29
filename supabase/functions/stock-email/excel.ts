@@ -6,7 +6,7 @@ type Row = Record<string, unknown>;
 type Ingredient = { stockId: string; qty: number };
 type Line = {
   productId: string; name: string; unitPrice: number; qty: number; unitCost?: number;
-  choices?: string[]; selected?: { name: string; amount: number }[]; ingredients?: Ingredient[];
+  choices?: string[]; selected?: { group?: string; name: string; amount: number }[]; ingredients?: Ingredient[];
 };
 
 /** A cell is text, a number or empty. */
@@ -18,8 +18,21 @@ const list = <T>(v: unknown) => (Array.isArray(v) ? (v as T[]) : []);
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const rwf = (n: number) => `RWF ${Math.round(n).toLocaleString("en-US")}`;
 
-/** `from` and `to` are UTC milliseconds; `to` is not included. */
-export function reportSheets(orders: Row[], products: Row[], stock: Row[], from: number, to: number): Sheet[] {
+type Recipes = { recipe?: Ingredient[]; options?: { name?: string; choices?: { name?: string; recipe?: Ingredient[] }[] }[] };
+
+/** What one unit of a line takes: what the sale recorded, or else the chosen options' recipes, or else the product's. */
+function taken(line: Line, product: Recipes | undefined): Ingredient[] {
+  if (line.ingredients?.length) return line.ingredients;
+  const chosen = (line.selected ?? []).flatMap((s) =>
+    list<NonNullable<Recipes["options"]>[number]>(product?.options).find((g) => g.name === s.group)?.choices?.find((c) => c.name === s.name)?.recipe ?? []);
+  return chosen.length ? [...new Map(chosen.map((i) => [i.stockId, i])).values()] : list<Ingredient>(product?.recipe);
+}
+
+/**
+ * `from` and `to` are UTC milliseconds; `to` is not included. With `oneItemOnly`, stock means what the Close day
+ * sheet counts (a line that takes exactly one stock item), so nothing on its Menu part is listed as stock too.
+ */
+export function reportSheets(orders: Row[], products: Row[], stock: Row[], from: number, to: number, oneItemOnly = false): Sheet[] {
   const items = new Map(stock.map((s) => [String(s.id), s]));
   const menu = new Map(products.map((p) => [String(p.id), p]));
   const offStock = (p: Row) =>
@@ -27,6 +40,7 @@ export function reportSheets(orders: Row[], products: Row[], stock: Row[], from:
     !list<{ choices?: { recipe?: unknown[] }[] }>(p.options).some((g) => list<{ recipe?: unknown[] }>(g.choices).some((c) => c.recipe?.length));
   const fromStock = (line: Line) => {
     const product = menu.get(line.productId);
+    if (oneItemOnly) return taken(line, product as Recipes | undefined).length === 1;
     return product ? !offStock(product) : !!line.ingredients?.length;
   };
 

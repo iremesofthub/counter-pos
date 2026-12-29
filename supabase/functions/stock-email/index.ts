@@ -18,7 +18,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { closeReport, isCounted } from "./close.ts";
 import { reportSheets, xlsx } from "./excel.ts";
 import { escapeHtml, money, profitColor, qty, salesHtml, show, stat, statRow, table } from "./html.ts";
-import { type CloseSheet, sheetXlsx } from "./sheet.ts";
+import { type CloseSheet, menuOf, sheetXlsx } from "./sheet.ts";
 import { excelLink, readExcelLink } from "./link.ts";
 import { closeDelivery, type DeliveryRow, reportRecipients, seesClose } from "./delivery.ts";
 
@@ -367,7 +367,8 @@ async function sendClose(businessId: string, sheetId: string) {
   const from = Date.parse(`${str((sheet.data as Row).date)}T00:00:00Z`) - KIGALI_OFFSET_MS;
   const business = biz ? String(biz.name) : "Your business";
   const report = closeReport(business, sheet.data as Row,
-    reportSheets(orders, products, stock, from, from + DAY_MS),
+    // A sheet with a Menu part splits stock from menu the way the sheet itself does.
+    reportSheets(orders, products, stock, from, from + DAY_MS, Boolean(menuOf(sheet.data as CloseSheet["data"]))),
     await excelLink(`${SUPABASE_URL}/functions/v1/stock-email`, SERVICE_KEY, businessId, sheetId));
   const file = excelFile(`close-day-${report.date}.xlsx`, () =>
     sheetXlsx({ at: Date.parse(String(sheet.closed_at)), data: sheet.data as CloseSheet["data"] }, business));
