@@ -19,6 +19,14 @@ const number = (at: string, style: number, value: number, formula?: string) =>
   `<c r="${at}" s="${style}">${formula ? `<f>${formula}</f>` : ""}<v>${value}</v></c>`;
 const row = (r: number, cells: string, height?: number) => `<row r="${r}"${height ? ` ht="${height}" customHeight="1"` : ""}>${cells}</row>`;
 
+/** The menu's part of a sheet, or nothing: an old sheet, or a day with nothing from the menu. */
+export const menuOf = (data: CloseSheet["data"]) =>
+  data.menu && (data.menu.rows.length || Object.values(data.menu.money).some(Boolean)) ? data.menu : undefined;
+
+type Money = NonNullable<CloseSheet["data"]["money"]>;
+export const addMoney = (a: Money, b: Money): Money => ({ cash: a.cash + b.cash, momo: a.momo + b.momo, card: a.card + b.card, loan: a.loan + b.loan });
+const NO_MONEY: Money = { cash: 0, momo: 0, card: 0, loan: 0 };
+
 export function sheetXml(sheet: CloseSheet, business: string): string {
   const { date, by } = sheet.data;
   const { lines: rows, out } = reportParts(sheet.data.rows);
@@ -28,19 +36,71 @@ export function sheetXml(sheet: CloseSheet, business: string): string {
   const total = end + 1;
   const after: string[] = [];
   const merged: number[] = [];
+  const gaps: number[] = [];
+  const totals: number[] = [];
   let next = total + 1;
   if (out.length) {
     after.push(row(next, text(`A${next}`, STYLE.sign, `SOLD OUT: ${out.join(", ")}`), 20));
     merged.push(next++);
   }
-  if (sheet.data.money) {
+  const menu = menuOf(sheet.data);
+  const heading = (label: string) => {
     next++;
-    after.push(row(next, text(`B${next}`, STYLE.meta, "MONEY OF THE DAY (RWF)"), 20));
-    for (const [label, amount] of moneyLines(sheet.data.money)) {
+    after.push(row(next, text(`B${next}`, STYLE.meta, label), 20));
+  };
+  const moneyBlock = (label: string, money: Money) => {
+    heading(label);
+    for (const [name, amount] of moneyLines(money)) {
       next++;
-      after.push(row(next, text(`B${next}`, STYLE.text, label) + number(`C${next}`, amount < 0 ? STYLE.loan : STYLE.money, amount), 20));
+      after.push(row(next, text(`B${next}`, STYLE.text, name) + number(`C${next}`, amount < 0 ? STYLE.loan : STYLE.money, amount), 20));
     }
     next++;
+  };
+  // With a menu on the sheet, each half's money says whose it is.
+  if (sheet.data.money) {
+    next++;
+    moneyBlock(menu ? "STOCK MONEY (RWF)" : "MONEY OF THE DAY (RWF)", sheet.data.money);
+  }
+  if (menu) {
+    next++;
+    if (menu.rows.length) {
+      // The columns line up with the stock's price, value, loan and remarks; the stock counts in between stay empty.
+      const line = (cells: (at: (c: string) => string) => string, style: number, height?: number) => {
+        const r = ++next;
+        const gap = [..."DEFGH"].map((c) => text(`${c}${r}`, style, "")).join("");
+        after.push(row(r, cells((c) => `${c}${r}`).replace("<!--gap-->", gap), height));
+        gaps.push(r);
+      };
+      after.push(row(next, text(`A${next}`, STYLE.title, "MENU SOLD (not part of the stock above)"), 22));
+      merged.push(next);
+      line((at) => ["No.", "DISH / DRINK", "QUANTITY"].map((h, i) => text(at(COLUMNS[i]), STYLE.head, h)).join("") + "<!--gap-->" +
+        ["UNIT PRICE (RWF)", "AMOUNT (RWF)", "LOAN (RWF)", "REMARKS"].map((h, i) => text(at("IJKL"[i]), STYLE.head, h)).join(""), STYLE.head, 32);
+      const top = next + 1;
+      menu.rows.forEach((dish, i) => {
+        const remarks = [dish.remarks, dish.loan && `(${dish.loan} on loan)`].filter(Boolean).join(" ");
+        line((at) =>
+          number(at("A"), STYLE.number, i + 1) + text(at("B"), STYLE.text, dish.name) + number(at("C"), STYLE.number, dish.qty) + "<!--gap-->" +
+          number(at("I"), STYLE.money, dish.price) + number(at("J"), STYLE.money, dish.amount, `${at("C")}*${at("I")}`) +
+          (dish.owed ? number(at("K"), STYLE.loan, -dish.owed) : text(at("K"), STYLE.money, "")) +
+          text(at("L"), STYLE.text, remarks), STYLE.text, remarks.length > 36 || dish.name.length > 30 ? undefined : 20);
+      });
+      const bottom = next;
+      const amount = menu.rows.reduce((s, r) => s + r.amount, 0);
+      const owed = menu.rows.reduce((s, r) => s + (r.owed ?? 0), 0);
+      const r = ++next;
+      after.push(row(r, [...COLUMNS].map((c) => {
+        if (c === "A") return text(`A${r}`, STYLE.totalText, "MENU TOTAL");
+        if (c === "J") return number(`J${r}`, STYLE.totalMoney, amount, `SUM(J${top}:J${bottom})`);
+        if (c === "K") return number(`K${r}`, owed ? STYLE.loan : STYLE.totalMoney, -owed, `SUM(K${top}:K${bottom})`);
+        return text(`${c}${r}`, STYLE.totalText, "");
+      }).join(""), 22));
+      totals.push(r);
+      next++;
+    } else next--;
+    next++;
+    moneyBlock("MENU MONEY (RWF)", menu.money);
+    next++;
+    moneyBlock("DAY TOTAL: STOCK + MENU (RWF)", addMoney(sheet.data.money ?? NO_MONEY, menu.money));
   }
   const sign = Math.max(total + 3, next + 1);
 
@@ -80,7 +140,7 @@ export function sheetXml(sheet: CloseSheet, business: string): string {
     row(sign, text(`B${sign}`, STYLE.sign, "Cashier signature: ______________________") + text(`H${sign}`, STYLE.sign, "Manager signature: ______________________"), 24),
   ].join("");
 
-  const merges = ["A1:L1", "A2:L2", "A3:E3", "F3:L3", `A${total}:I${total}`, ...merged.map((r) => `A${r}:L${r}`)];
+  const merges = ["A1:L1", "A2:L2", "A3:E3", "F3:L3", `A${total}:I${total}`, ...merged.map((r) => `A${r}:L${r}`), ...gaps.map((r) => `D${r}:H${r}`), ...totals.map((r) => `A${r}:I${r}`)];
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
     `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>` +
     `<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +

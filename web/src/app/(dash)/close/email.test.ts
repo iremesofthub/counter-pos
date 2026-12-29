@@ -19,12 +19,55 @@ describe("close day email", () => {
     expect(isCounted(data(0))).toBe(true);
   });
 
+  const menu = {
+    rows: [
+      { productId: "m", name: "TEST <Stew>", qty: 3, price: 2000, amount: 6000, loan: 1, owed: 2000, remarks: "Loan" },
+      { productId: "n", name: "TEST Tea", qty: 2, price: 500, amount: 1000, remarks: "" },
+    ],
+    money: { cash: 3000, momo: 2000, card: 0, loan: 2000 },
+  };
+
+  it("puts the menu and the day total apart from the stock", () => {
+    const stock = { ...data(7), money: { cash: 3000, momo: 0, card: 0, loan: 0 } };
+    const sheet = { id: "s", at: 0, data: { ...stock, menu } };
+    for (const file of [sheetXlsx(sheet, "TEST Cafe"), emailed(sheet, "TEST Cafe")]) {
+      const xml = new TextDecoder().decode(file);
+      for (const words of ["STOCK MONEY (RWF)", "MENU SOLD", "TEST &lt;Stew&gt;", "MENU TOTAL", "<v>-2000</v>", "(1 on loan)", "MENU MONEY (RWF)", "DAY TOTAL: STOCK + MENU (RWF)", "<v>10000</v>"]) expect(xml, words).toContain(words);
+    }
+    const report = closeReport("TEST Cafe", { ...stock, menu }, sales);
+    expect(report.subject).toContain("sales RWF 8,000");
+    for (const words of ["Stock RWF 3,000 · Menu RWF 5,000", "Menu sold (RWF)", "TEST &lt;Stew&gt;", "−2,000", "Menu money", "Day total: stock + menu", "RWF 10,000"]) expect(report.html, words).toContain(words);
+    expect(report.html).not.toContain("<Stew>");
+  });
+
+  it("sends and prints a sheet of a business that sells only from the menu", () => {
+    const only = { date: "2026-12-27", by: "TEST cashier", rows: [], money: { cash: 0, momo: 0, card: 0, loan: 0 }, menu };
+    expect(isCounted(only)).toBe(true);
+    expect(isCounted({ ...only, menu: undefined })).toBe(false);
+    expect(isCounted({ ...only, rows: data().rows })).toBe(false);
+    const { html } = closeReport("TEST Cafe", only, sales);
+    expect(html).toContain("Menu sold (RWF)");
+    for (const words of ["Stock count", "Stock money", "Closing stock value", "Missing"]) expect(html, words).not.toContain(words);
+    const file = { id: "s", at: 0, data: only };
+    expect(new TextDecoder().decode(sheetXlsx(file, "TEST Cafe"))).toContain("MENU SOLD");
+    expect(new TextDecoder().decode(emailed(file, "TEST Cafe"))).toContain("MENU SOLD");
+  });
+
+  it("prints a sheet with nothing from the menu as before", () => {
+    const stock = { ...data(7), money: { cash: 3000, momo: 0, card: 0, loan: 0 } };
+    const none = { rows: [], money: { cash: 0, momo: 0, card: 0, loan: 0 } };
+    const file = (extra: object) => sheetXlsx({ id: "s", at: 0, data: { ...stock, ...extra } }, "TEST Cafe");
+    expect(file({ menu: none })).toEqual(file({}));
+    expect(new TextDecoder().decode(file({}))).toContain("MONEY OF THE DAY (RWF)");
+    expect(closeReport("TEST Cafe", { ...stock, menu: none }, sales)).toEqual(closeReport("TEST Cafe", stock, sales));
+  });
+
   it("attaches the very file the Close day page downloads", () => {
     const base = data(7);
     // One line that sold out today and one with no stock at all, so both of the page's rules are compared.
     const extra = (name: string, opening: number, stockOut: number) =>
       buildRow({ stockId: name, name, opening, stockIn: 0, stockOut, price: 500, lost: 0 }, {});
-    const sheet = { id: "s", at: Date.parse("2026-12-27T21:59:00Z"), data: { ...base, rows: [...base.rows, extra("Ran out", 2, 2), extra("Gone", 0, 0), { ...extra("Lent", 3, 1), owed: 500 }], money: { cash: 1000, momo: 0, card: 0, loan: 500 } } };
+    const sheet = { id: "s", at: Date.parse("2026-12-27T21:59:00Z"), data: { ...base, rows: [...base.rows, extra("Ran out", 2, 2), extra("Gone", 0, 0), { ...extra("Lent", 3, 1), owed: 500 }], money: { cash: 1000, momo: 0, card: 0, loan: 500 }, menu } };
     const zone = process.env.TZ;
     process.env.TZ = "Africa/Kigali";
     try {
