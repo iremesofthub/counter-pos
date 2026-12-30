@@ -3,6 +3,7 @@
 import { ArrowBigUp, ArrowBigUpDash, Check, ChevronDown, CornerDownLeft, Delete, ArrowRight, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { DIGITS, LETTER_ROWS, SYMBOL_ROWS, backspaceAt, insertAt, keyboardFor, numberValue, typeNumber, type KeyboardKind } from "./keyboard";
+import { keyboardTurnedOff } from "./keyboard-pref";
 import { loadSoundEnabled, playKeySound, saveSoundEnabled, type KeySoundKind } from "./key-sounds";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
@@ -115,13 +116,13 @@ export function TouchKeyboard() {
   useEffect(() => {
     // Before focus, so the system keyboard never gets the chance to show.
     const down = (e: PointerEvent) => {
-      if (root.current?.contains(e.target as Node) || onPhone()) return;
+      if (root.current?.contains(e.target as Node) || onPhone() || keyboardTurnedOff()) return;
       const found = fieldAt(e.target);
       if (found) quiet(found.field);
     };
     // A tap opens it; focus set by the page itself (autofocus) does not.
     const click = (e: MouseEvent) => {
-      if (root.current?.contains(e.target as Node) || onPhone() || e.detail === 0) return;
+      if (root.current?.contains(e.target as Node) || onPhone() || keyboardTurnedOff() || e.detail === 0) return;
       const found = fieldAt(e.target);
       if (!found) return;
       if (document.activeElement !== found.field) found.field.focus();

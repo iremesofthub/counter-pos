@@ -1,5 +1,6 @@
 "use client";
 
+import { useKeyboardChoice } from "./keyboard/keyboard-pref";
 import { useCurrent, useAccount } from "./useMe";
 import { useTheme } from "@/lib/theme";
 
@@ -10,5 +11,6 @@ export function ThemeSync() {
   const ready = !!me;
   const userId = me ? (me.locked ? account?.userId ?? "" : me.userId) : "";
   useTheme(userId, ready);
+  useKeyboardChoice(userId, ready);
   return null;
 }

@@ -88,12 +88,14 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
       router.replace("/settings");
     });
   }, [pathname, canSetUp, router]);
-  const business = missing.includes("name") ? BRAND : settings.name;
+  // The Platform belongs to the app, not to a cafe, so it carries the app's own name and logo.
+  const business = platform || missing.includes("name") ? BRAND : settings.name;
+  const logo = platform ? "/logo.png" : settings.logo;
   const corner = (
     <>
-      {settings.logo
-        // eslint-disable-next-line @next/next/no-img-element -- a data URL from this device
-        ? <img src={settings.logo} alt="" className="size-8 shrink-0 rounded-md bg-white object-contain" />
+      {logo
+        // eslint-disable-next-line @next/next/no-img-element -- a data URL from this device, or the app's own file
+        ? <img src={logo} alt="" className="size-8 shrink-0 rounded-md bg-white object-contain" />
         : <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent font-bold text-accent-contrast">{business[0]}</span>}
       <span className={`truncate font-semibold ${open ? "" : "md:hidden"}`}>{business}</span>
     </>

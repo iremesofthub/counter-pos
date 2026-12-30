@@ -76,7 +76,7 @@ export function RoleGate({ children }: { children: React.ReactNode }) {
   const suspended = useSuspended();
   const platform = isPlatformPath(path);
   const noBusiness = useAccount()?.business === PLATFORM;
-  const blocked = !!supabase && !!me && !me.locked && (!canOpen(me.role, path) || (platform && superadmin === false) || (noBusiness && !platform));
+  const blocked = !!supabase && !!me && !me.locked && (!canOpen(me.role, path) || (platform && superadmin === false) || (noBusiness && !platform && path !== "/account/preferences"));
   const to = me && blocked ? (noBusiness ? "/superadmin" : home(me.role)) : "";
 
   useEffect(() => {
