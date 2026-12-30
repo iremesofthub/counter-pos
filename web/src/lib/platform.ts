@@ -23,8 +23,20 @@ async function ask(userId: string) {
   const { data, error } = await supabase.rpc("is_superadmin");
   // No answer (offline, say): keep what was known and ask again next time.
   if (error) return void asked.delete(userId);
-  localStorage.setItem(KEY, JSON.stringify({ userId, yes: data === true }));
+  remember(userId, data === true);
+}
+
+function remember(userId: string, yes: boolean) {
+  localStorage.setItem(KEY, JSON.stringify({ userId, yes }));
   listeners.forEach((l) => l());
+}
+
+/** Asked at sign-in, for an account with no business. Throws when the server cannot say. */
+export async function checkSuperadmin(userId: string): Promise<boolean> {
+  const { data, error } = await supabase!.rpc("is_superadmin");
+  if (error) throw new Error(error.message);
+  remember(userId, data === true);
+  return data === true;
 }
 
 function cached(value: string | null, userId: string): boolean | undefined {

@@ -4,6 +4,7 @@ import { Armchair, ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, Clipboa
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { PLATFORM } from "@/lib/account";
 import { BRAND } from "@/lib/brand";
 import { useConfig } from "@/lib/config";
 import { has, type FeatureKey } from "@/lib/features";
@@ -12,7 +13,7 @@ import { canOpen } from "@/lib/roles";
 import { loadSettings, missingSetup, useSettings } from "@/lib/settings";
 import { HeaderTools } from "./HeaderTools";
 import { useIsElectron } from "@/lib/electron";
-import { useCurrent } from "./useMe";
+import { useAccount, useCurrent } from "./useMe";
 
 type Item = { href: string; label: string; icon: typeof Package; feature?: FeatureKey };
 
@@ -69,7 +70,8 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
     return () => document.removeEventListener("keydown", escape);
   }, [drawer]);
   const router = useRouter();
-  const canSetUp = me?.role === "owner";
+  const noBusiness = useAccount()?.business === PLATFORM;
+  const canSetUp = me?.role === "owner" && !noBusiness;
   const missing = missingSetup(settings);
   // The till opens straight on the point of sale; after that a cashier may open Overview.
   useEffect(() => {

@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ACCOUNT_KEY, findBusiness, INVITE_KEY, openBusiness, readAccount, signOut } from "@/lib/account";
+import { ACCOUNT_KEY, findBusiness, INVITE_KEY, openBusiness, PLATFORM, readAccount, signOut } from "@/lib/account";
 import { DB_KEY } from "@/lib/db";
+import { checkSuperadmin } from "@/lib/platform";
 import { supabase } from "@/lib/supabase";
 import type { Role } from "@/lib/roles";
 import { Join } from "./Join";
@@ -90,6 +91,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         if (stale) return;
         setError("");
         if (found) await open({ id: userId, email }, found.business, found.role);
+        // The superadmin needs no business of their own to run the Platform.
+        else if (await checkSuperadmin(userId)) await open({ id: userId, email }, PLATFORM, "owner");
         else setNeedsBusiness(true);
       } catch (e) {
         if (!stale) setError(e instanceof Error ? e.message : String(e));
