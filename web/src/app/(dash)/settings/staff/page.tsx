@@ -55,7 +55,7 @@ export default function StaffPage() {
     await syncNow().catch(() => {});
   };
 
-  async function call(action: "set_staff_role" | "remove_staff" | "cancel_invite", args: Record<string, unknown>) {
+  async function call(action: "set_staff_role" | "set_stock_access" | "remove_staff" | "cancel_invite", args: Record<string, unknown>) {
     const { error } = await supabase!.rpc(action, { target: business, ...args });
     if (error) setError(error.message);
     else await refresh();
@@ -110,7 +110,7 @@ export default function StaffPage() {
                         <div><div className="font-medium">{p.name}{p.user_id === account.userId && <span className="text-muted"> (you)</span>}</div><div className="text-xs text-muted max-sm:hidden">{loginName(p.email ?? "")}</div><div className="text-xs text-muted sm:hidden">{ROLE_LABEL[p.role]} · {p.pin_hash ? "PIN set" : "No PIN"}</div></div>
                       </div>
                     </td>
-                    <td className="max-sm:hidden"><span className="rounded-md bg-tint px-2 py-1 text-xs font-medium">{ROLE_LABEL[p.role]}</span></td>
+                    <td className="max-sm:hidden"><span className="rounded-md bg-tint px-2 py-1 text-xs font-medium">{ROLE_LABEL[p.role]}</span>{p.stock_access && <span className="ml-1.5 text-xs text-muted">adds stock</span>}</td>
                     <td className={`max-sm:hidden ${p.pin_hash ? "text-ok" : "text-muted"}`}>{p.pin_hash ? "Set" : "Not set"}</td>
                     <td>
                       <div className="flex justify-end gap-1.5">
@@ -156,6 +156,7 @@ export default function StaffPage() {
       {person && (
         <PersonDrawer business={business} person={person} roles={roles} editable={editable(person)}
           onRole={(role) => call("set_staff_role", { member: person.user_id, new_role: role })}
+          onStockAccess={(allowed) => call("set_stock_access", { member: person.user_id, allowed })}
           onRemove={() => setRemoving(person)} onClose={() => setViewing("")} />
       )}
       {removing && (

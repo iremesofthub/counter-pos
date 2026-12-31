@@ -39,9 +39,9 @@ function Stat({ label, value, note }: { label: string; value: string | number; n
 }
 
 /** Everything about one person, in a panel on the right. */
-export function PersonDrawer({ business, person, roles, editable, onRole, onRemove, onClose }: {
+export function PersonDrawer({ business, person, roles, editable, onRole, onStockAccess, onRemove, onClose }: {
   business: string; person: Person; roles: Role[]; editable: boolean;
-  onRole: (role: Role) => void; onRemove: () => void; onClose: () => void;
+  onRole: (role: Role) => void; onStockAccess: (allowed: boolean) => void; onRemove: () => void; onClose: () => void;
 }) {
   const [data, setData] = useState<Overview>();
   const [error, setError] = useState("");
@@ -92,6 +92,16 @@ export function PersonDrawer({ business, person, roles, editable, onRole, onRemo
             {SCREENS.filter(([path]) => canOpen(person.role, path, person.hidden)).map(([path, label]) => <span key={path} className="rounded-md bg-tint px-2 py-1 text-xs font-medium">{label}</span>)}
           </div>
         </section>
+
+        {editable && person.role === "cashier" && (
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3">
+            <input type="checkbox" className="mt-0.5" checked={!!person.stock_access} onChange={(e) => onStockAccess(e.target.checked)} />
+            <span>
+              <span className="block font-medium">Can add stock</span>
+              <span className="block text-xs text-muted">Adds new stock items with a photo and starting quantity. Cannot change or remove stock. Takes effect when their till next syncs.</span>
+            </span>
+          </label>
+        )}
 
         {error && <p role="alert" className="text-bad">{error}</p>}
         {!data && !error && <p className="text-muted">Loading activity…</p>}

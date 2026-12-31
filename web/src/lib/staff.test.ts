@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkPin, hashPin, pinPassword, validPin } from "./pin";
 import { canOpen, manages } from "./roles";
-import { whoIs, type Person } from "./staff";
+import { canAddStock, whoIs, type Person } from "./staff";
 
 const person = (user_id: string, role: Person["role"], pin_hash: string | null = "x:y"): Person => ({ user_id, role, pin_hash, name: user_id, email: null });
 
@@ -62,5 +62,21 @@ describe("who is using the till", () => {
   it("uses the signed-in account name until the staff list has synced", () => {
     expect(whoIs("cashier-1", "cashier", [], "", "aline@example.com").name).toBe("aline");
     expect(whoIs("ann", "cashier", staff, "", "ann@example.com").name).toBe("ann");
+  });
+});
+
+describe("canAddStock", () => {
+  const cashier = (id: string, stock_access: boolean): Person => ({ ...person(id, "cashier"), stock_access });
+  const me = (userId: string, staff: Person[]) => ({ ...whoIs(userId, "cashier", staff, ""), userId });
+
+  it("needs the admin's switch", () => {
+    expect(canAddStock(me("a", [cashier("a", true)]), "a")).toBe(true);
+    expect(canAddStock(me("a", [cashier("a", false)]), "a")).toBe(false);
+  });
+
+  it("needs both the signed-in account and the person who unlocked the till", () => {
+    const staff = [cashier("a", true), cashier("b", false)];
+    expect(canAddStock(me("b", staff), "a")).toBe(false);
+    expect(canAddStock(me("a", staff), "b")).toBe(false);
   });
 });

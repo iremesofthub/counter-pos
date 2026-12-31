@@ -122,6 +122,8 @@ async function sendOrder(client: SupabaseClient, business: string, o: Order, cha
 
 export async function push(client: SupabaseClient, business: string) {
   const limited = await limitedRole();
+  // A cashier with stock access may only insert: a row already there is left alone.
+  const insertOnly = (await db.meta.get("role"))?.value === "cashier" ? { ignoreDuplicates: true } : undefined;
   // A suspended account is refused everything. That says nothing about the records, so they stay queued.
   const failed = async (rows: OutboxRow[], error: Error) => {
     if (!isTransient(error) && (await checkSuspended(client, business))) throw new Error(SUSPENDED);
@@ -143,7 +145,7 @@ export async function push(client: SupabaseClient, business: string) {
       try {
         const stock = await hostPictures(client, business, found(await db.stock.bulkGet(recordIds("stock"))), (id, was, image) =>
           db.stock.where("id").equals(id).and((s) => s.image === was).modify({ image }));
-        if (stock.length) await send(client.from("stock_items").upsert(stock.map((s) => stockToRow(business, s))));
+        if (stock.length) await send(client.from("stock_items").upsert(stock.map((s) => stockToRow(business, s)), insertOnly));
         await clearRows(stockRows);
       } catch (e) {
         await failed(stockRows, e as Error);
@@ -154,7 +156,7 @@ export async function push(client: SupabaseClient, business: string) {
     if (levelRows.length) {
       try {
         const levels = found(await db.stock_levels.bulkGet(recordIds("stockLevels")));
-        if (levels.length) await send(client.from("stock_levels").upsert(levels.map((l) => stockLevelToRow(business, l))));
+        if (levels.length) await send(client.from("stock_levels").upsert(levels.map((l) => stockLevelToRow(business, l)), insertOnly));
         await clearRows(levelRows);
       } catch (e) {
         await failed(levelRows, e as Error);
@@ -249,7 +251,7 @@ export function pullOrders(client: SupabaseClient, business: string): Promise<vo
 
 /** Every column but the picture. A new column in rows.ts must be listed here too, or it is not downloaded. */
 const PRODUCT_COLUMNS = "id, name, category, price, discount, options, recipe, available, prepared, popular, sort, area, review, added_by, updated_at";
-const STOCK_COLUMNS = "id, name, unit, reorder_level, pack_name, pack_size, cost, expiry_date, updated_at";
+const STOCK_COLUMNS = "id, name, unit, reorder_level, pack_name, pack_size, cost, expiry_date, added_by, updated_at";
 
 type Row = Record<string, unknown>;
 

@@ -7,7 +7,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const say = (message: string, status: number) => Response.json({ message }, { status });
 
-/** Stores one menu or stock picture for a business. Only its owner or a manager may. */
+/** Stores one menu or stock picture for a business. Its owner, a manager or a cashier may. */
 export async function POST(request: Request) {
   const { CLOUDINARY_CLOUD_NAME: cloud, CLOUDINARY_API_KEY: apiKey, CLOUDINARY_API_SECRET: secret } = process.env;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   const { data: who } = await client.auth.getUser(token);
   if (!who.user) return say("Sign in first.", 401);
   const { data: member } = await client.from("memberships").select("role").eq("business_id", business).eq("user_id", who.user.id).maybeSingle();
-  if (member?.role !== "owner" && member?.role !== "manager") return say("Only an owner or manager can change pictures.", 403);
+  if (!["owner", "manager", "cashier"].includes(member?.role)) return say("You cannot add pictures.", 403);
 
   // Named after its content, so the same picture is stored once and a link never changes what it shows.
   const id = `counter-pos/${business}/${createHash("sha1").update(image).digest("hex").slice(0, 20)}`;

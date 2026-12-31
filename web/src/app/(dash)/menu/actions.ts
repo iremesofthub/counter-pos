@@ -33,7 +33,7 @@ export function setPrepared(ids: string[], prepared: boolean) {
 }
 
 /** A cashier's item as they sent it: unique by name, sellable at once, waiting for the admin. */
-export async function addForReview(input: { name: string; category: string; price: number; prepared: boolean; addedBy: string }) {
+export async function addForReview(input: { name: string; category: string; price: number; prepared: boolean; addedBy: string; image?: string }) {
   if (!(input.price > 0)) throw new Error("Enter the price.");
   const { addedBy, ...fields } = input;
   const product: Product = {
