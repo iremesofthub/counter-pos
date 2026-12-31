@@ -24,7 +24,7 @@ import { bestSellers, dayOf } from "./reports/logic";
 import { DraftReceipt } from "./DraftReceipt";
 import { TYPE_NAME, dayBounds, draftTime, matchingDrafts } from "./drafts";
 
-const TABS = ["All orders", "Paid", "Voided", "Drafts"] as const;
+const TABS = ["All orders", "Paid", "Voided", "Drafts", "Loan"] as const;
 const noChanges = () => () => {};
 
 export default function Overview() {
@@ -73,14 +73,14 @@ export default function Overview() {
   const shown = (data?.today ?? []).filter(
     (o) =>
       (picked === "all" || o.lines.some((l) => areaOf(l.productId, products) === picked)) &&
-      tab !== "Drafts" &&
+      tab !== "Drafts" && tab !== "Loan" &&
       (tab === "All orders" || o.status === (tab === "Paid" ? "paid" : "void")) &&
       (!query || `#${o.orderNo} ${o.receiptNo} ${o.lines.map((l) => l.name).join(" ")}`.toLowerCase().includes(query)),
   );
   // Drafts are not sales: they are listed here but never counted in the cards above.
-  const shownDrafts = tab === "All orders" || tab === "Drafts"
+  const shownDrafts = tab === "All orders" || tab === "Drafts" || tab === "Loan"
     // Today lists every draft still waiting; an earlier day lists the ones saved that day.
-    ? matchingDrafts(drafts, search).filter((d) => (!past || dayOf(d.at) === day) && (picked === "all" || d.lines.some((l) => areaOf(l.productId, products) === picked)))
+    ? matchingDrafts(drafts, search).filter((d) => (tab !== "Loan" || d.loan) && (!past || dayOf(d.at) === day) && (picked === "all" || d.lines.some((l) => areaOf(l.productId, products) === picked)))
     : [];
   const top = bestSellers(inArea(data?.today ?? [])).slice(0, 5);
   const image = (name: string) => data?.products.find((p) => p.name === name)?.image;
@@ -121,7 +121,7 @@ export default function Overview() {
           </div>
           {shown.length === 0 && shownDrafts.length === 0 ? (
             <div className="border-t border-line p-8 text-center text-muted">
-              {tab === "Drafts" ? (drafts.length ? "No drafts match." : "No saved drafts.") : data?.today.length || drafts.length ? "No orders match." : past ? "No sales on this day." : canSell ? <>No sales yet. <Link href="/pos" className="text-link underline">Take the first order</Link>.</> : "No sales yet."}
+              {tab === "Loan" ? (drafts.some((d) => d.loan) ? "No loans match." : "No loans waiting.") : tab === "Drafts" ? (drafts.length ? "No drafts match." : "No saved drafts.") : data?.today.length || drafts.length ? "No orders match." : past ? "No sales on this day." : canSell ? <>No sales yet. <Link href="/pos" className="text-link underline">Take the first order</Link>.</> : "No sales yet."}
             </div>
           ) : (
             <div className="overflow-x-auto border-t border-line">
