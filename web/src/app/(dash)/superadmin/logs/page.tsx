@@ -1,13 +1,15 @@
 "use client";
 
+import { ChevronRight, ScrollText } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useState } from "react";
 import { DateField } from "@/components/Field";
 import { PageHeader } from "@/components/PageHeader";
 import { SearchField } from "@/components/ui";
+import { TYPE_LABEL } from "@/lib/features";
 import { loginName } from "@/lib/login";
-import { call, dateTime, Empty, Failed, loadBusinesses, Loading, useLoad, type Row } from "../shared";
+import { Badge, call, dateTime, day, Empty, Failed, loadBusinesses, Loading, num, useLoad, type Row } from "../shared";
 import { DONE, facts, KINDS, type LogEntry } from "./describe";
 
 type Filters = { target: string; kind: string; from: string; to: string };
@@ -78,7 +80,7 @@ function Entries({ filters }: { filters: Filters }) {
   );
 }
 
-/** The first screen: every business, to pick one by looking or searching. */
+/** The first screen: every business as a card, to pick one by looking or searching. */
 function Pick({ businesses }: { businesses: Row[] }) {
   const [search, setSearch] = useState("");
   const words = search.trim().toLowerCase();
@@ -86,21 +88,39 @@ function Pick({ businesses }: { businesses: Row[] }) {
 
   return (
     <>
-      <div className="mb-3"><SearchField value={search} onChange={setSearch} label="Search by business or owner" /></div>
-      <div className="card">
-        {rows.length === 0 ? <Empty>{businesses.length ? "No business matches." : "No business has signed up yet."}</Empty> : (
-          <ul className="divide-y divide-line">
-            {rows.map((b) => (
-              <li key={b.id}>
-                <Link href={`/superadmin/logs?business=${b.id}`} className="block px-4 py-3 hover:bg-tint">
-                  <div className="font-medium">{b.name}</div>
-                  <div className="break-all text-xs text-muted">{loginName(b.owner_email ?? "") || "No owner"}</div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex w-full max-w-md"><SearchField value={search} onChange={setSearch} label="Search by business or owner" /></div>
+        <p role="status" className="text-muted">{rows.length} of {businesses.length} {businesses.length === 1 ? "business" : "businesses"}</p>
       </div>
+      {rows.length === 0 ? <div className="card"><Empty>{businesses.length ? "No business matches." : "No business has signed up yet."}</Empty></div> : (
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {rows.map((b) => (
+            <li key={b.id} className="min-w-0">
+              <Link href={`/superadmin/logs?business=${b.id}`} className="card group flex h-full flex-col transition hover:!border-accent hover:shadow-md">
+                <div className="flex items-start gap-3 p-4">
+                  <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-lg bg-accent text-lg font-bold text-accent-contrast">{b.name.charAt(0).toUpperCase()}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[15px] font-semibold">{b.name}</div>
+                    <div className="truncate text-xs text-muted">{loginName(b.owner_email ?? "") || "No owner yet"}</div>
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {b.types.map((t) => <Badge key={t}>{TYPE_LABEL[t]}</Badge>)}
+                      {b.suspended_at && <Badge tone="bad">Suspended</Badge>}
+                    </div>
+                  </div>
+                </div>
+                <dl className="mt-auto grid grid-cols-2 gap-2 border-t border-line px-4 py-3 text-xs">
+                  <div><dt className="text-muted">People</dt><dd className="font-medium">{num(b.staff)}</dd></div>
+                  <div><dt className="text-muted">Last sale</dt><dd className="font-medium">{b.last_sale ? day(b.last_sale) : "None yet"}</dd></div>
+                </dl>
+                <div className="flex items-center justify-between border-t border-line px-4 py-2.5 font-medium text-link">
+                  <span className="flex items-center gap-2"><ScrollText size={15} />View logs</span>
+                  <ChevronRight size={16} className="transition-transform group-hover:translate-x-1" />
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }

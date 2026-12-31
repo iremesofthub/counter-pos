@@ -33,7 +33,8 @@ function Business({ id }: { id: string }) {
   const { details, plans } = data;
   const b = details.business;
   const status = planStatus({ full_access: b.fullAccess, plan_id: b.planId, paid_until: b.paidUntil }, plans, today());
-  const owner = details.staff.find((s) => s.role === "owner");
+  // A manager owns their business, so they stand in where nobody has the owner role.
+  const owner = details.staff.find((s) => s.role === "owner") ?? details.staff.find((s) => s.role === "manager");
   const props = { details, plans, reload };
 
   return (
