@@ -47,7 +47,7 @@ export function CloseDays({ id, name }: { id: string; name: string }) {
             </button>
             <button type="button" className="btn" onClick={() => download(sheet, name)}><Download size={14} />Download Excel</button>
           </div>
-          {open === sheet.id && <SheetTable rows={sheet.data.rows} day={sheet.data.money} />}
+          {open === sheet.id && <SheetTable rows={sheet.data.rows} day={sheet.data.money} menu={sheet.data.menu} />}
         </div>
       ))}
     </div>
