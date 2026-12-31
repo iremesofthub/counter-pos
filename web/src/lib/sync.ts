@@ -3,8 +3,10 @@ import { syncCloseSheets } from "./close-sync";
 import { checkSuspended, syncConfig } from "./config";
 import { db } from "./db";
 import { syncDrafts } from "./drafts-sync";
+import { loadDrafts, loadRemovedDrafts } from "./drafts";
 import { hostPictures, keepPictures } from "./pictures";
 import { syncProfile } from "./profile";
+import { removedOrders } from "./removed";
 import { syncStaff } from "./staff";
 import { deletedStockIds, hideDeletedMovements, hideDeletedStock } from "./tombstones";
 import {
@@ -236,14 +238,31 @@ const newest = (cursor: unknown, rows: Record<string, unknown>[]) =>
   Math.max(Number(cursor ?? 0), ...rows.map((r) => Date.parse(r.synced_at as string)));
 const sinceTime = (cursor: unknown) => (cursor ? new Date(Number(cursor) - OVERLAP_MS).toISOString() : undefined);
 
-/** Downloads only the orders that changed: small enough to run the moment another device changes one. */
-export function pullOrders(client: SupabaseClient, business: string): Promise<void> {
+/**
+ * Downloads only the orders that changed: small enough to run the moment another device changes one.
+ * Orders deleted on the server leave this device too. `all` downloads every order again and also
+ * drops any the server no longer has.
+ */
+export function pullOrders(client: SupabaseClient, business: string, all = false): Promise<void> {
   return withOrders(async () => {
-    const cursor = (await db.meta.get("ordersPulledAt"))?.value;
-    const orders = await fetchAll(client, "orders", business, sinceTime(cursor));
+    const cursor = all ? undefined : (await db.meta.get("ordersPulledAt"))?.value;
+    const [orders, deleted] = await Promise.all([
+      fetchAll(client, "orders", business, sinceTime(cursor)),
+      fetchAll(client, "deleted_orders", business, undefined, ["id"], "id"),
+    ]);
     await db.transaction("rw", [db.orders, db.outbox, db.failedOutbox, db.meta], async () => {
       const pending = await unsent();
       await db.orders.bulkPut(orders.map(rowToOrder).filter((o) => !pending.has(`orders:${o.id}`)));
+      const gone = removedOrders(
+        (await db.orders.toCollection().primaryKeys()) as string[],
+        deleted.map((r) => r.id as string),
+        pending,
+        all ? new Set(orders.map((r) => r.id as string)) : undefined,
+      );
+      await db.orders.bulkDelete(gone);
+      // A change still queued for a deleted order has nothing to change.
+      const dead = new Set(gone.map((id) => `orders:${id}`));
+      for (const table of [db.outbox, db.failedOutbox]) await table.filter((r) => dead.has(`${r.table}:${r.recordId}`)).delete();
       await db.meta.put({ key: "ordersPulledAt", value: newest(cursor, orders) });
     });
   });
@@ -492,6 +511,43 @@ export async function pullOrdersNow(): Promise<void> {
   pullWaiting = true;
   await withOrders(async () => { pullWaiting = false; });
   await pullOrders(client, business);
+}
+
+/** What this device has done that the server does not have yet. */
+async function stillWaiting(): Promise<number> {
+  const role = (await db.meta.get("role"))?.value;
+  let count = (await db.outbox.count()) + (await db.failedOutbox.count());
+  if (role === "cashier" || role === "waiter") {
+    count += (await loadDrafts()).filter((d) => !d.synced).length + (await loadRemovedDrafts()).length;
+  }
+  if (role === "cashier") count += await db.close_sheets.filter((s) => !s.sent).count();
+  return count;
+}
+
+/**
+ * Throws away the saved copies on this device and downloads them again. It syncs first and stops,
+ * clearing nothing, unless everything this device holds is on the server.
+ */
+export async function clearCache(): Promise<void> {
+  const client = supabase;
+  const business = await linkedBusiness();
+  if (!client || !business) throw new Error("Sign in first. Nothing was cleared.");
+  if (!navigator.onLine) throw new Error("No internet. Nothing was cleared.");
+  let synced = false;
+  try {
+    synced = await syncNow();
+  } catch (e) {
+    throw new Error(`Sync failed, so nothing was cleared. ${(e as Error).message}`);
+  }
+  if (!synced) throw new Error("Sync failed, so nothing was cleared. Sign in again and retry.");
+  const waiting = await stillWaiting();
+  if (waiting) throw new Error(`${waiting} change${waiting === 1 ? " has" : "s have"} not reached the server, so nothing was cleared.`);
+
+  // Forgetting how far each download got makes the next one fetch everything, pictures included.
+  await db.meta.bulkDelete(["pulledAt", "pictures:products", "pictures:stock_items"]);
+  await pullOrders(client, business, true);
+  if (typeof caches !== "undefined") await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+  await syncNow();
 }
 
 /** Retry a specific failed record by its id. */
