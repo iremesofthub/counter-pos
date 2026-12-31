@@ -89,10 +89,10 @@ export default function StaffPage() {
         <section className="card">
           <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
             <input className="field max-w-xs" type="search" placeholder="Search name or email" aria-label="Search staff" value={search} onChange={(e) => setSearch(e.target.value)} />
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-2">
               {(["all", ...present] as const).map((r) => (
                 <button key={r} type="button" aria-pressed={filter === r} onClick={() => setFilter(r)}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${filter === r ? "bg-tint" : "text-muted hover:bg-tint"}`}>
+                  className="chip">
                   {r === "all" ? "Everyone" : ROLE_LABEL[r]}
                 </button>
               ))}

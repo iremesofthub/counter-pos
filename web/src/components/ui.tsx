@@ -28,12 +28,13 @@ export function Change({ now, before, percent, than = "yesterday" }: { now: numb
   return <><span className={diff < 0 ? "text-bad" : "text-ok"}>{diff < 0 ? "▼" : "▲"} {Math.abs(diff)}{percent && "%"}</span> vs {than}</>;
 }
 
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: readonly T[]; value: T; onChange: (tab: T) => void }) {
+export function Tabs<T extends string>({ tabs, value, onChange, plain }: { tabs: readonly T[]; value: T; onChange: (tab: T) => void; plain?: boolean }) {
+  // `plain` is for moving between a page's sections; everything else is a filter.
   return (
-    <div className="flex min-w-0 overflow-x-auto [scrollbar-width:none]">
+    <div className={`flex min-w-0 ${plain ? "overflow-x-auto [scrollbar-width:none]" : "flex-wrap gap-2"}`}>
       {tabs.map((tab) => (
         <button key={tab} type="button" aria-pressed={value === tab} onClick={() => onChange(tab)}
-          className={`shrink-0 rounded-lg px-3 py-2 text-[13px] font-medium ${value === tab ? "bg-accent/10 text-link" : "hover:bg-tint"}`}>{tab}</button>
+          className={plain ? `shrink-0 rounded-lg px-3 py-2 text-[13px] font-medium ${value === tab ? "bg-accent/10 text-link" : "hover:bg-tint"}` : "chip"}>{tab}</button>
       ))}
     </div>
   );

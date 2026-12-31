@@ -20,9 +20,9 @@ export function OrderFilter({ orders, value, onChange }: { orders: Order[]; valu
       </div>
       {TICKET_TYPES.map(([type, label]) => (
         <button key={type} type="button" aria-pressed={value.type === type} onClick={() => onChange({ ...value, type })}
-          className={`btn min-h-11 rounded-full ${value.type === type ? "border-accent! font-semibold" : ""}`}>
+          className="chip min-h-11">
           {label}
-          <span className="rounded-full bg-tint px-2 text-sm text-muted">{type === "all" ? orders.length : orders.filter((o) => o.type === type).length}</span>
+          <span className="rounded-full bg-surface px-2 text-sm text-muted">{type === "all" ? orders.length : orders.filter((o) => o.type === type).length}</span>
         </button>
       ))}
     </div>

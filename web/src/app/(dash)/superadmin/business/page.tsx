@@ -57,7 +57,7 @@ function Business({ id }: { id: string }) {
           Suspended since {new Date(b.suspendedAt).toLocaleDateString("en-GB")}{b.suspendedReason && `: ${b.suspendedReason}`}
         </p>
       )}
-      <div className="mb-4"><Tabs tabs={TABS} value={tab} onChange={setTab} /></div>
+      <div className="mb-4"><Tabs plain tabs={TABS} value={tab} onChange={setTab} /></div>
       {tab === "Summary" && <Summary {...props} />}
       {tab === "Sales" && <SalesTab id={id} />}
       {tab === "Close day" && <CloseDays id={id} name={b.name} />}

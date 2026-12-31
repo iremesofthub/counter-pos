@@ -400,7 +400,7 @@ export default function WaiterBoard() {
               <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:bg-tint" onClick={() => setFilter({ ...filter, query: "" })} aria-label="Clear search"><X size={16} /></button>
             )}
           </div>
-          <button type="button" aria-pressed={filter.mine} className={`btn min-h-11 shrink-0 ${filter.mine ? "btn-primary" : ""}`} onClick={() => setFilter({ ...filter, mine: !filter.mine })}>My tables</button>
+          <button type="button" aria-pressed={filter.mine} className="chip min-h-11" onClick={() => setFilter({ ...filter, mine: !filter.mine })}>My tables</button>
         </div>
       </header>
 
