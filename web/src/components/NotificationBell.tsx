@@ -46,7 +46,7 @@ export function NotificationBell({ now }: { now: number }) {
     products: await db.products.toArray(),
   }));
 
-  const can = (path: string) => !!me && canOpen(me.role, path);
+  const can = (path: string) => !!me && canOpen(me.role, path, me.hidden);
   const preparing = !!config?.features.includes("kitchen");
   const serves = can("/pickup");
   const prefs = useNotificationPrefs(me?.userId ?? "device");

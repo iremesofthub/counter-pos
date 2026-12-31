@@ -9,7 +9,7 @@ export const KINDS: Record<string, string> = {
   close_sheets: "Close day sheet", drafts: "Draft or loan", memberships: "Staff member", invitations: "Staff invitation",
   staff_requests: "Staff request", businesses: "Business", branches: "Branch", business_email: "Report email settings",
   report_emails: "Cashier's report email", business_sms: "SMS settings", menu_settings: "Digital menu settings",
-  dining_tables: "Table", guest_orders: "Guest order", payment_claims: "Payment approval", subscription_payments: "Subscription payment",
+  dining_tables: "Table", guest_orders: "Guest order", payment_claims: "Payment approval", subscription_payments: "Subscription payment", page_limits: "Page access",
 };
 
 export const DONE = { insert: "added", update: "changed", delete: "deleted" } as const;

@@ -89,7 +89,7 @@ export function PersonDrawer({ business, person, roles, editable, onRole, onRemo
         <section>
           <h3 className="mb-2 font-semibold">Can open</h3>
           <div className="flex flex-wrap gap-1.5">
-            {SCREENS.filter(([path]) => canOpen(person.role, path)).map(([path, label]) => <span key={path} className="rounded-md bg-tint px-2 py-1 text-xs font-medium">{label}</span>)}
+            {SCREENS.filter(([path]) => canOpen(person.role, path, person.hidden)).map(([path, label]) => <span key={path} className="rounded-md bg-tint px-2 py-1 text-xs font-medium">{label}</span>)}
           </div>
         </section>
 

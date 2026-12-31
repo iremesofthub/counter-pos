@@ -46,7 +46,7 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
   // One business is opened from the list, so the list stays highlighted.
   const current = pathname === "/superadmin/business" ? "/superadmin/businesses" : pathname;
   const shown = (item: Item) =>
-    (!item.feature || (config !== undefined && has(config, item.feature))) && (!me || canOpen(me.role, item.href));
+    (!item.feature || (config !== undefined && has(config, item.feature))) && (!me || canOpen(me.role, item.href, me.hidden));
   const [collapsed, setCollapsed] = useState(true);
   // Desktop app: a collapsed sidebar opens over the page while the pointer is on it, or after a touch.
   const [peek, setPeek] = useState(false);

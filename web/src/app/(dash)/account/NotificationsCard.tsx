@@ -15,14 +15,14 @@ function Switch({ label, checked, onChange }: { label: string; checked: boolean;
 }
 
 /** What this person's bell shows, on this device. Only the kinds their role can receive are offered. */
-export function NotificationsCard({ userId, role }: { userId: string; role: Role }) {
+export function NotificationsCard({ userId, role, hidden }: { userId: string; role: Role; hidden: string[] }) {
   const config = useConfig();
   const prefs = useNotificationPrefs(userId);
   const preparing = !!config?.features.includes("kitchen");
   const kinds = ([
-    ["stock", "Low stock", canOpen(role, "/stock")],
-    ["kitchen", "New kitchen orders", preparing && canOpen(role, "/kitchen")],
-    ["ready", "Orders ready to serve", preparing && canOpen(role, "/pickup")],
+    ["stock", "Low stock", canOpen(role, "/stock", hidden)],
+    ["kitchen", "New kitchen orders", preparing && canOpen(role, "/kitchen", hidden)],
+    ["ready", "Orders ready to serve", preparing && canOpen(role, "/pickup", hidden)],
   ] as const).filter(([, , offered]) => offered);
   const save = (change: Partial<NotificationPrefs>) => saveNotificationPrefs(userId, { ...prefs, ...change });
 

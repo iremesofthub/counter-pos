@@ -28,6 +28,8 @@ function Business({ id }: { id: string }) {
   const { data, error, reload } = useLoad(load);
   const [tab, setTab] = useState<(typeof TABS)[number]>("Summary");
   const [suspending, setSuspending] = useState<boolean>();
+  const [granting, setGranting] = useState(false);
+  const [refused, setRefused] = useState("");
 
   if (!data) return error ? <Failed message={error} retry={reload} /> : <Loading />;
   const { details, plans } = data;
@@ -37,6 +39,18 @@ function Business({ id }: { id: string }) {
   const owner = details.staff.find((s) => s.role === "owner") ?? details.staff.find((s) => s.role === "manager");
   const props = { details, plans, reload };
 
+  async function setFullAccess(allow: boolean) {
+    setGranting(true);
+    setRefused("");
+    try {
+      await call("set_full_access", { target: id, allow });
+      reload();
+    } catch (e) {
+      setRefused(e instanceof Error ? e.message : String(e));
+    }
+    setGranting(false);
+  }
+
   return (
     <>
       <PageHeader
@@ -45,6 +59,10 @@ function Business({ id }: { id: string }) {
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={status.kind === "free" ? "plain" : "ok"}>{status.label}</Badge>
+            <label className="flex items-center gap-2" title="All paid features without a subscription">
+              <input type="checkbox" className="size-4" checked={b.fullAccess} disabled={granting} onChange={(e) => setFullAccess(e.target.checked)} />
+              Full access
+            </label>
             <button type="button" className={`btn ${b.suspendedAt ? "btn-primary" : "text-bad"}`} onClick={() => setSuspending(!b.suspendedAt)}>
               {b.suspendedAt ? "Reactivate" : "Suspend"}
             </button>
@@ -52,6 +70,7 @@ function Business({ id }: { id: string }) {
         }
       />
       {error && <Failed message={error} retry={reload} />}
+      {refused && <Failed message={refused} />}
       {b.suspendedAt && (
         <p role="status" className="card mb-4 border-bad p-3 text-bad">
           Suspended since {new Date(b.suspendedAt).toLocaleDateString("en-GB")}{b.suspendedReason && `: ${b.suspendedReason}`}

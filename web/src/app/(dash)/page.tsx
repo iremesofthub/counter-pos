@@ -36,10 +36,11 @@ export default function Overview() {
   const [viewing, setViewing] = useState<Draft | null>(null);
   const drafts = useLiveQuery(loadDrafts) ?? [];
   const types = useConfig()?.types ?? [];
-  const role = useCurrent()?.role;
+  const me = useCurrent();
+  const role = me?.role;
   const canVoid = role === "owner" || role === "manager";
   // Admin roles no longer open the till, so the Overview must not link into it.
-  const canSell = !!role && canOpen(role, "/pos");
+  const canSell = !!role && canOpen(role, "/pos", me?.hidden);
   const [area, setArea] = useState<Area | "all">("all");
   // The date is only known in the browser: the page is prerendered ahead of time.
   const today = useSyncExternalStore(noChanges, () => dayOf(Date.now()), () => "");
@@ -108,7 +109,7 @@ export default function Overview() {
         <StatCard label={past ? "Sales" : "Sales Today"} value={money(now.sales)} icon={ShoppingBag}><Change now={now.sales} before={before.sales} percent than={past ? "the day before" : "yesterday"} /></StatCard>
         <StatCard label={past ? "Orders" : "Orders Today"} value={String(now.orders)} icon={Receipt}><Change now={now.orders} before={before.orders} than={past ? "the day before" : "yesterday"} /></StatCard>
         <StatCard label="Low Stock Items" value={String(data?.low.length ?? 0)} icon={PackageX} tone={data?.low.length ? "bad" : "ok"}>
-          {role && canOpen(role, "/stock") ? <Link href="/stock" className="text-link">View stock</Link> : "At or below reorder level"}
+          {role && canOpen(role, "/stock", me?.hidden) ? <Link href="/stock" className="text-link">View stock</Link> : "At or below reorder level"}
         </StatCard>
         <StatCard label="Waiting to Sync" value={String(data?.queued ?? 0)} icon={CloudUpload} tone="ok">Saved on this device</StatCard>
       </StatRow>

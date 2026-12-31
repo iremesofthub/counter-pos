@@ -8,11 +8,13 @@ import { db } from "./db";
 import type { Role } from "./roles";
 
 /** One person as the server lists them. `pin_hash` is absent when this till may not act as them. */
-export type Person = { user_id: string; name: string; role: Role; email: string | null; pin_hash: string | null };
+export type Person = { user_id: string; name: string; role: Role; email: string | null; pin_hash: string | null; hidden?: string[] };
 
 export type Me = {
   role: Role;
   name: string;
+  /** Pages the superadmin has taken away from this person. */
+  hidden: string[];
   /** Who is using the till now; empty while it is locked. */
   userId: string;
   staff: Person[];
@@ -29,12 +31,13 @@ export function whoIs(accountId: string, accountRole: Role, staff: Person[], act
   const unlockers = staff.filter((p) => p.pin_hash);
   const usesPins = unlockers.length > 1 && unlockers.some((p) => p.user_id === accountId);
   const active = staff.find((p) => p.user_id === activeId && p.pin_hash);
-  if (usesPins && active) return { role: active.role, name: active.name, userId: active.user_id, staff, unlockers, locked: false };
+  if (usesPins && active) return { role: active.role, hidden: active.hidden ?? [], name: active.name, userId: active.user_id, staff, unlockers, locked: false };
   const own = staff.find((p) => p.user_id === accountId);
   const fallbackName = accountEmail.trim() ? accountEmail.split("@")[0] : BUSINESS.cashier;
   return {
     role: own?.role ?? accountRole,
     name: own?.name ?? fallbackName,
+    hidden: own?.hidden ?? [],
     userId: usesPins ? "" : accountId,
     staff,
     unlockers,

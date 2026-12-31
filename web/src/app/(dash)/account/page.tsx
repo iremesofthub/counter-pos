@@ -126,7 +126,7 @@ export default function ProfilePage() {
         />
 
         <div className="space-y-4">
-          <NotificationsCard userId={me.userId} role={me.role} />
+          <NotificationsCard userId={me.userId} role={me.role} hidden={me.hidden} />
 
           <section className="card p-4">
             <h2 className="border-b border-line pb-3 text-[15px] font-semibold">Account &amp; security</h2>

@@ -287,7 +287,7 @@ export default function Pos() {
         <Stats today={data?.today ?? []} yesterday={data?.yesterday ?? []} />
         {tables && business && <TableOrders business={business} />}
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
-          <MenuPanel canAdd={!!me && canOpen(me.role, "/new-product")} products={products} search={search} onSearch={setSearch} onPick={pick} onEnter={pickFirst} />
+          <MenuPanel canAdd={!!me && canOpen(me.role, "/new-product", me.hidden)} products={products} search={search} onSearch={setSearch} onPick={pick} onEnter={pickFirst} />
           <OrderPanel key={sales} tables={tables} cart={current} products={products} done={done} drafts={drafts} error={(paying || sending) ? "" : error}
             onChange={change} onCharge={() => { setError(""); setPaying(true); }} onSaveDraft={setAside} onResume={resume}
             onDelete={remove} onLoan={!supabase || me?.role === "cashier" ? loan : undefined}

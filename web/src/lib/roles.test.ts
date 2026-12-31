@@ -36,3 +36,23 @@ describe("roles", () => {
     expect(manages("kitchen")).toEqual([]);
   });
 });
+
+describe("pages the superadmin hides", () => {
+  it("takes a page away without touching the others", () => {
+    expect(canOpen("cashier", "/close", ["/close"])).toBe(false);
+    expect(canOpen("cashier", "/pos", ["/close"])).toBe(true);
+    expect(canOpen("manager", "/stock/reports", ["/stock"])).toBe(true);
+  });
+  it("covers the addresses under a page, but Tables is not Settings", () => {
+    expect(canOpen("manager", "/settings/staff", ["/settings"])).toBe(false);
+    expect(canOpen("manager", "/settings/tables", ["/settings"])).toBe(true);
+  });
+  it("never gives a role a page it does not have, or hides the account pages", () => {
+    expect(canOpen("kitchen", "/stock", [])).toBe(false);
+    expect(canOpen("cashier", "/account", ["/", "/pos"])).toBe(true);
+  });
+  it("lands on a page that is still open", () => {
+    expect(home("cashier", ["/pos"])).toBe("/");
+    expect(home("kitchen", ["/kitchen"])).toBe("/account");
+  });
+});

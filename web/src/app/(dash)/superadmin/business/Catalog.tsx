@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { TYPE_LABEL } from "@/lib/features";
 import { SearchField } from "@/components/ui";
 import { Badge, call, dateTime, Empty, Modal, num, Section } from "../shared";
 import type { Product, StockItem, TabProps } from "./types";
@@ -14,6 +15,8 @@ export function Catalog({ details, reload }: TabProps) {
   const [search, setSearch] = useState("");
   const [product, setProduct] = useState<Product>();
   const [item, setItem] = useState<StockItem>();
+  const [adding, setAdding] = useState(false);
+  const categories = [...new Set(products.map((p) => p.category))];
   const words = search.trim().toLowerCase();
   const shown = products.filter((p) => `${p.name} ${p.category}`.toLowerCase().includes(words));
   const items = stock.filter((s) => s.name.toLowerCase().includes(words));
@@ -22,7 +25,7 @@ export function Catalog({ details, reload }: TabProps) {
   return (
     <div className="space-y-4">
       <SearchField value={search} onChange={setSearch} label="Search products and stock" />
-      <Section title={`Menu (${shown.length})`}>
+      <Section title={`Menu (${shown.length})`} action={<button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>Add product</button>}>
         {shown.length === 0 ? <Empty>{products.length ? "No product matches." : "No products yet."}</Empty> : (
           <table className="table">
             <thead><tr><th>Product</th><th className="text-right">Price</th><th><span className="sr-only">Actions</span></th></tr></thead>
@@ -83,6 +86,41 @@ export function Catalog({ details, reload }: TabProps) {
         )}
       </Section>
 
+      {adding && (
+        <Modal title={`Add a product to ${business.name}`} submit="Add product" onClose={() => setAdding(false)}
+          onSave={async (form) => {
+            await call("superadmin_add_product", {
+              target: business.id, new_name: String(form.get("name")), new_category: String(form.get("category")),
+              new_price: Number(form.get("price")), is_prepared: form.has("prepared"),
+              new_area: business.types.length > 1 ? String(form.get("area")) : null,
+            });
+            reload();
+          }}>
+          <label className="block space-y-1">
+            <span className="font-medium">Name</span>
+            <input className="field" name="name" required autoFocus />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-medium">Category</span>
+            <input className="field" name="category" required list="categories" />
+            <datalist id="categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+          </label>
+          <label className="block space-y-1">
+            <span className="font-medium">Price (RWF)</span>
+            <input className="field" name="price" type="number" min={0} step={1} required />
+          </label>
+          {business.types.length > 1 && (
+            <label className="block space-y-1">
+              <span className="font-medium">Sold by</span>
+              <select className="field" name="area">{business.types.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}</select>
+            </label>
+          )}
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="prepared" defaultChecked /> Made to order (goes to the kitchen or bar)
+          </label>
+          <p className="text-xs text-muted">The business adds the photo, recipe and any discount.</p>
+        </Modal>
+      )}
       {product && (
         <Modal title={`Edit ${product.name}`} onClose={() => setProduct(undefined)}
           onSave={async (form) => {

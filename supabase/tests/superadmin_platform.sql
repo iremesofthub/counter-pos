@@ -111,7 +111,10 @@ declare
     format('select public.superadmin_save_stock(%s, ''TEST-s1'', ''TEST x'', 1)', a),
     format('select public.set_full_access(%s, false)', a),
     format('select public.record_payment(%s, gen_random_uuid(), current_date + 30, 1)', a),
-    'select public.save_plan(null, ''TEST plan'', 1, ''{}'', false)'
+    'select public.save_plan(null, ''TEST plan'', 1, ''{}'', false)',
+    format('select public.superadmin_page_limits(%s)', a),
+    format('select public.superadmin_set_pages(%s, ''cashier'', null, ''{}'')', a),
+    format('select public.superadmin_add_product(%s, ''TEST x'', ''x'', 1, true)', a)
   ];
   call text;
   who int;

@@ -44,7 +44,7 @@ export function ProfileMenu({ children }: { children?: React.ReactNode }) {
   const name = me?.name ?? "";
   // A superadmin with no business has no profile, team or settings pages to open.
   const noBusiness = useAccount()?.business === PLATFORM;
-  const can = (path: string) => !!me && !noBusiness && canOpen(me.role, path);
+  const can = (path: string) => !!me && !noBusiness && canOpen(me.role, path, me.hidden);
   const close = () => setOpen(false);
   const Chevron = open ? ChevronUp : ChevronDown;
 
