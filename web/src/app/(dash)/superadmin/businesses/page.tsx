@@ -46,9 +46,9 @@ export default function BusinessesPage() {
       {(error || failed) && <Failed message={error || failed} retry={reload} />}
       {!data ? (!error && <Loading />) : (
         <>
-          <div className="mb-3 flex flex-wrap items-center gap-3">
-            <SearchField value={search} onChange={setSearch} label="Search by business or owner" />
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
             <Tabs tabs={FILTERS} value={filter} onChange={setFilter} />
+            <div className="flex w-full max-w-sm sm:ml-auto"><SearchField value={search} onChange={setSearch} label="Search by business or owner" /></div>
           </div>
           <div className="card overflow-x-auto">
             {rows.length === 0 ? <Empty>{data.rows.length ? "No business matches." : "No business has signed up yet."}</Empty> : (
