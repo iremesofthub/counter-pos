@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { ACCOUNT_KEY, findBusiness, INVITE_KEY, openBusiness, PLATFORM, readAccount, signOut } from "@/lib/account";
 import { DB_KEY } from "@/lib/db";
 import { checkSuperadmin } from "@/lib/platform";
+import { linkReturn } from "@/lib/signin";
 import { supabase } from "@/lib/supabase";
 import type { Role } from "@/lib/roles";
 import { Join } from "./Join";
@@ -82,6 +83,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   const userId = user?.id;
   const email = user?.email ?? "";
+  // Back from linking Google: return to the page it was started from.
+  useEffect(() => {
+    const back = userId && linkReturn();
+    if (back) location.replace(back);
+  }, [userId]);
   useEffect(() => {
     if (!userId) return;
     let stale = false;

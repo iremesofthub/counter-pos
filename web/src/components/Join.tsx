@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { signOut } from "@/lib/account";
-import { hashPin, pinPassword } from "@/lib/pin";
+import { hashPin } from "@/lib/pin";
 import { ROLE_LABEL, type Role } from "@/lib/roles";
+import { savePinSignIn } from "@/lib/signin";
 import { supabase } from "@/lib/supabase";
 import { PinFields, pinProblem } from "./PinFields";
 import { Frame } from "./SignIn";
@@ -40,7 +41,7 @@ export function Join({ code, member, onJoined, onDrop }: {
       setBusy(false);
     } else {
       // Lets this account sign in later with its email and PIN.
-      await supabase!.auth.updateUser({ password: pinPassword(pin) });
+      await savePinSignIn(pin);
       await onJoined(data as string, invite!.role);
     }
   }

@@ -11,6 +11,13 @@ describe("Google sign-in through the browser", () => {
     expect(isSignInUrl("file:///c:/windows/system32/calc.exe")).toBe(false);
   });
 
+  it("opens Google's page when linking, only if it answers to the backend", () => {
+    const linking = (to: string) => `https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=${encodeURIComponent(to)}`;
+    expect(isSignInUrl(linking("https://abc.supabase.co/auth/v1/callback"))).toBe(true);
+    expect(isSignInUrl(linking("https://evil.example/callback"))).toBe(false);
+    expect(isSignInUrl("https://accounts.google.com/o/oauth2/v2/auth")).toBe(false);
+  });
+
   it("takes the answer only from an outside browser", () => {
     expect(get("/?code=abc")).toBe("/?code=abc");
     expect(get("/?error=x&error_description=no")).toBe("/?error=x&error_description=no");
