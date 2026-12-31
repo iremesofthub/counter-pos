@@ -60,8 +60,14 @@ export default function Pos() {
   const [search, setSearch] = useState("");
   const me = useCurrent();
   const owner = me?.userId ?? "";
-  const [cart, setCart] = useState<Cart>(() => heldCart(owner) ?? EMPTY_CART);
-  useEffect(() => holdCart(owner, cart), [owner, cart]);
+  const [cart, setCart] = useState<Cart>(EMPTY_CART);
+  // Who is at the till is read after the first render, so the waiting order is taken back once that is known.
+  const [restored, setRestored] = useState(false);
+  if (!restored && me && !me.locked) {
+    setRestored(true);
+    setCart(heldCart(owner) ?? EMPTY_CART);
+  }
+  useEffect(() => { if (restored) holdCart(owner, cart); }, [owner, restored, cart]);
   const [configuring, setConfiguring] = useState<Product | null>(null);
   const [paying, setPaying] = useState(false);
   const [done, setDone] = useState<Order | null>(null);

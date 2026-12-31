@@ -57,6 +57,8 @@ export type StockItem = {
   cost?: number;
   /** Expiry date, YYYY-MM-DD; alerts start 7 days before. */
   expiryDate?: string;
+  /** The cashier who added it, until the admin saves it. */
+  addedBy?: string;
 };
 
 /** Why stock was lost, so the loss report can separate the causes. */

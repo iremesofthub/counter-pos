@@ -79,10 +79,11 @@ export type SellOnMenu = StockMenuInput;
 
 /** Creates or edits a stock item. A new item may start with an opening quantity and a menu product.
  * For an existing item, `opening` is the quantity it should have at `location`; a difference is
- * recorded as a correction so the ledger stays accurate. `location` defaults to 'shop'. */
+ * recorded as a correction so the ledger stays accurate. `location` defaults to 'shop'.
+ * `addedBy` marks a new item, and its menu product, as a cashier's waiting for the admin. */
 export function saveItem(
   input: Omit<StockItem, "id"> & { id?: string },
-  opening?: number, menu?: SellOnMenu, location: "shop" | "kitchen" = "shop",
+  opening?: number, menu?: SellOnMenu, location: "shop" | "kitchen" = "shop", addedBy?: string,
 ) {
   const name = input.name.trim();
   const unit = input.unit.trim();
@@ -107,6 +108,7 @@ export function saveItem(
       packSize, packName: packSize ? input.packName?.trim() || "Pack" : undefined,
       ...(input.cost !== undefined && { cost: round(input.cost) }),
       ...(input.expiryDate?.trim() && { expiryDate: input.expiryDate.trim() }),
+      ...(addedBy && !input.id && { addedBy }),
     };
     await db.stock.put(saved);
     await db.outbox.add({ id: crypto.randomUUID(), table: "stock", recordId: id, at: Date.now() });
@@ -135,6 +137,7 @@ export function saveItem(
       } else {
         product = stockMenuProduct(saved, menu);
       }
+      if (addedBy && !linked) product = { ...product, review: "pending" as const, addedBy };
       uniqueProduct(product, existing);
       await db.products.put(product);
       await db.outbox.add({ id: crypto.randomUUID(), table: "products", recordId: product.id, at: Date.now() });

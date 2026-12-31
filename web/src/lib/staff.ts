@@ -8,7 +8,7 @@ import { db } from "./db";
 import type { Role } from "./roles";
 
 /** One person as the server lists them. `pin_hash` is absent when this till may not act as them. */
-export type Person = { user_id: string; name: string; role: Role; email: string | null; pin_hash: string | null };
+export type Person = { user_id: string; name: string; role: Role; email: string | null; pin_hash: string | null; stock_access?: boolean };
 
 export type Me = {
   role: Role;
@@ -40,6 +40,15 @@ export function whoIs(accountId: string, accountRole: Role, staff: Person[], act
     unlockers,
     locked: usesPins,
   };
+}
+
+/**
+ * A cashier adds stock only when the admin has switched it on for them. The server checks the signed-in
+ * account, so a till borrowed by PIN needs both the account and the person at it to be allowed.
+ */
+export function canAddStock(me: Me, accountId: string): boolean {
+  const allowed = (id: string) => me.staff.some((p) => p.user_id === id && p.stock_access);
+  return me.role === "cashier" && allowed(me.userId) && allowed(accountId);
 }
 
 async function read(accountId: string, accountRole?: Role, accountEmail?: string): Promise<Me> {

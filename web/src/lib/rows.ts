@@ -75,7 +75,7 @@ export const rowToProduct = (r: Row): Product => ({
 export const stockToRow = (business: string, s: StockItem): Row => ({
   business_id: business, id: s.id, name: s.name, unit: s.unit, reorder_level: s.reorderLevel,
   image: s.image ?? null, pack_name: s.packName ?? null, pack_size: s.packSize ?? null,
-  cost: s.cost ?? null, expiry_date: s.expiryDate ?? null,
+  cost: s.cost ?? null, expiry_date: s.expiryDate ?? null, added_by: s.addedBy ?? null,
   updated_at: new Date().toISOString(),
 });
 
@@ -86,6 +86,7 @@ export const rowToStock = (r: Row): StockItem => ({
   ...(r.pack_size != null && { packSize: Number(r.pack_size) }),
   ...(r.cost != null && { cost: Number(r.cost) }),
   ...(r.expiry_date != null && { expiryDate: String(r.expiry_date) }),
+  ...(r.added_by != null && { addedBy: r.added_by as string }),
 });
 
 export const stockLevelToRow = (business: string, s: StockLevel): Row => ({

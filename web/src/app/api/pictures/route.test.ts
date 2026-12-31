@@ -27,15 +27,15 @@ afterEach(() => {
 });
 
 describe("POST /api/pictures", () => {
-  it("stores a picture for an owner or manager", async () => {
-    for (role of ["owner", "manager"]) {
+  it("stores a picture for an owner, manager or cashier", async () => {
+    for (role of ["owner", "manager", "cashier"]) {
       const res = await ask({ business, image });
       expect(await res.json()).toEqual({ url: "https://res.cloudinary.com/x/a.webp" });
     }
   });
 
   it("refuses everyone else and uploads nothing", async () => {
-    for (role of ["cashier", "waiter", "kitchen", null]) expect((await ask({ business, image })).status).toBe(403);
+    for (role of ["waiter", "kitchen", null]) expect((await ask({ business, image })).status).toBe(403);
     expect((await ask({ business, image }, null)).status).toBe(401);
     signedIn = false;
     expect((await ask({ business, image })).status).toBe(401);

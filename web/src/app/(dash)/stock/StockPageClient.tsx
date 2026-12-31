@@ -261,6 +261,7 @@ export function StockPageClient() {
                           <ProductImage src={r.image} size={64} className="size-9 shrink-0" />
                           <Link href={`/stock/${r.id}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>{r.name}</Link>
                           <ExpiryBadge state={expState(r)} days={daysUntil(r.expiry, now)} />
+                          {r.item.addedBy && <span className="shrink-0 rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-medium text-warn">Added by {r.item.addedBy}</span>}
                         </div>
                       </td>
                       <td className="whitespace-nowrap">{r.unit}</td>
@@ -286,6 +287,7 @@ export function StockPageClient() {
                   <div className="mt-2 flex items-center gap-2 font-medium">
                     <Link href={`/stock/${r.id}`} className="hover:underline">{r.name}</Link>
                     <ExpiryBadge state={expState(r)} days={daysUntil(r.expiry, now)} />
+                    {r.item.addedBy && <span className="shrink-0 rounded-full bg-warn/10 px-2 py-0.5 text-[11px] font-medium text-warn">Added by {r.item.addedBy}</span>}
                   </div>
                   <div className="text-lg font-semibold tabular-nums">{r.item.packSize ? amountText(r.left, r.item) : qtyText(r.left)}</div>
                   <div className="mb-2 text-xs text-muted">Before {qtyText(r.before)} · Used/Sold {qtyText(r.used)} · Reorder point {qtyText(r.reorderLevel)}</div>
