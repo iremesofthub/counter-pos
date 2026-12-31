@@ -40,13 +40,32 @@ export type SheetRow = {
 export type CloseSheet = {
   id: string;
   at: number;
-  data: { date: string; by: string; rows: SheetRow[]; money?: DayMoney };
+  data: { date: string; by: string; rows: SheetRow[]; money?: DayMoney; menu?: MenuSheet };
   /** Set once the server has it. */
   sent?: boolean;
 };
 
 /** A line as the system sees it, before anyone writes on it. */
 export type OpenRow = Pick<SheetRow, "stockId" | "name" | "opening" | "stockIn" | "stockOut" | "price" | "loan" | "owed"> & { lost: number };
+
+/** One dish or drink of the menu that was sold or lent that day. */
+export type MenuRow = {
+  productId: string;
+  name: string;
+  /** All that left that day, paid and lent. */
+  qty: number;
+  /** One unit, after the line's own discount. */
+  price: number;
+  /** What all of them come to, paid and lent, before any discount on a whole sale. */
+  amount: number;
+  /** How many of them are on loan, and what is owed for those. */
+  loan?: number;
+  owed?: number;
+  remarks: string;
+};
+
+/** The menu's half of a day: what was sold and the money for it, apart from the counted stock. */
+export type MenuSheet = { rows: MenuRow[]; money: DayMoney };
 
 /** The day's takings: what came in by each way of paying, and what left on loan and is still owed. */
 export type DayMoney = { cash: number; momo: number; card: number; loan: number };
@@ -175,20 +194,49 @@ export const reportRemarks = (r: SheetRow) => [soldOut(r) && !/sold out/i.test(r
 const lineTotal = (l: Pick<Draft["lines"][number], "qty" | "unitPrice" | "discount">) => l.qty * (l.unitPrice - (l.discount ?? 0));
 const loansOf = (drafts: Draft[], date: string) => drafts.filter((d) => d.loan && dateKey(d.at) === date);
 
-/** The day's money for counted stock only. Menu dishes, which take no single stock item, are left out. */
-export function dayMoney(orders: Order[], drafts: Draft[], products: Product[], date: string): DayMoney {
+// The same rule as a row's loan: what the sale took, or else the product's recipe, is one stock item.
+const fromStock = (l: Order["lines"][number], products: Product[]) => (l.ingredients?.length ? l.ingredients : lineRecipe(l, products)).length === 1;
+
+/** The day's money for one half of the sales: the lines `mine` accepts. */
+function moneyOf(orders: Order[], drafts: Draft[], date: string, mine: (l: Order["lines"][number]) => boolean): DayMoney {
   const money: DayMoney = { cash: 0, momo: 0, card: 0, loan: 0 };
   const sum = (lines: Order["lines"]) => lines.reduce((s, l) => s + lineTotal(l), 0);
-  // The same rule as a row's loan: what the sale took, or else the product's recipe, is one stock item.
-  const stock = (l: Order["lines"][number]) => (l.ingredients ?? lineRecipe(l, products)).length === 1;
   for (const o of orders) {
     if (o.status !== "paid" || dateKey(o.createdAt) !== date) continue;
     const all = sum(o.lines);
     // A discount on the whole sale is shared between its stock and menu lines.
-    if (all) money[o.method] += Math.round((o.total * sum(o.lines.filter(stock))) / all);
+    if (all) money[o.method] += Math.round((o.total * sum(o.lines.filter(mine))) / all);
   }
-  money.loan = sum(loansOf(drafts, date).flatMap((d) => d.lines).filter(stock));
+  money.loan = sum(loansOf(drafts, date).flatMap((d) => d.lines).filter(mine));
   return money;
+}
+
+/** The day's money for counted stock only. Menu dishes, which take no single stock item, are left out. */
+export const dayMoney = (orders: Order[], drafts: Draft[], products: Product[], date: string): DayMoney =>
+  moneyOf(orders, drafts, date, (l) => fromStock(l, products));
+
+/** Everything the counted stock does not cover: what was sold, dish by dish, and its money. */
+export function menuSheet(orders: Order[], drafts: Draft[], products: Product[], date: string): MenuSheet {
+  const menu = (l: Order["lines"][number]) => !fromStock(l, products);
+  const rows = new Map<string, { dish: string; row: MenuRow }>();
+  const add = (line: Order["lines"][number], lent: boolean) => {
+    const price = line.unitPrice - (line.discount ?? 0);
+    // A size or other choice, and another price (a discount), each make their own row.
+    const name = line.choices?.length ? `${line.name} (${line.choices.join(", ")})` : line.name;
+    const key = `${line.productId}|${name}|${price}`;
+    const row = rows.get(key)?.row ?? { productId: line.productId, name, qty: 0, price, amount: 0, remarks: "" };
+    row.qty += line.qty;
+    row.amount += lineTotal(line);
+    if (lent) {
+      row.loan = (row.loan ?? 0) + line.qty;
+      row.owed = (row.owed ?? 0) + lineTotal(line);
+      row.remarks = "Loan";
+    }
+    rows.set(key, { dish: line.name, row });
+  };
+  for (const o of orders) if (o.status === "paid" && dateKey(o.createdAt) === date) o.lines.filter(menu).forEach((l) => add(l, false));
+  loansOf(drafts, date).flatMap((d) => d.lines).filter(menu).forEach((l) => add(l, true));
+  return { rows: [...rows.values()].sort((a, b) => a.dish.localeCompare(b.dish) || a.row.price - b.row.price).map((r) => r.row), money: moneyOf(orders, drafts, date, menu) };
 }
 
 export const totalOwed = (rows: SheetRow[]) => rows.reduce((s, r) => s + (r.owed ?? 0), 0);

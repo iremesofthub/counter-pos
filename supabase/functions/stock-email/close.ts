@@ -1,7 +1,7 @@
 // The Close day email: the cashier's sheet with the stock report of the same day. The Excel file is `sheet.ts`.
 import type { Cell, Sheet } from "./excel.ts";
 import { escapeHtml, money, qty } from "./html.ts";
-import { type CloseSheet, reportParts } from "./sheet.ts";
+import { addMoney, type CloseSheet, menuOf, reportParts } from "./sheet.ts";
 
 type Row = Record<string, unknown>;
 
@@ -11,8 +11,14 @@ const round = (n: number) => Math.round(n * 1000) / 1000 + 0;
 
 const rowsOf = (data: Row) => (Array.isArray(data.rows) ? (data.rows as Row[]) : []);
 
-/** A sheet saved in the morning has no closing counts yet, and is not worth sending. */
-export const isCounted = (data: Row) => rowsOf(data).some((r) => typeof r.closing === "number");
+/**
+ * A sheet saved in the morning has no closing counts yet, and is not worth sending. A business that
+ * sells only from the menu has nothing to count: its sheet is worth sending once something sold.
+ */
+export const isCounted = (data: Row) => {
+  const rows = rowsOf(data);
+  return rows.length ? rows.some((r) => typeof r.closing === "number") : Boolean(menuOf(data as unknown as CloseSheet["data"]));
+};
 
 /** Counted less expected: below zero is stock missing. Zero until counted. */
 const gap = (r: Row) => (typeof r.closing === "number" ? round(r.closing - num(r.expected)) : 0);
@@ -75,21 +81,30 @@ export function closeReport(business: string, data: Row, sales: Sheet[], excelUr
   const [stockSales, menuMoney, profit] = conclusion.rows.map((r) => r[1]);
   const taken = [stockSales, menuMoney].reduce<number>((s, c) => s + num(c), 0);
   const paid = data.money as { cash?: unknown; momo?: unknown; card?: unknown; loan?: unknown } | undefined;
-  const received = paid ? num(paid.cash) + num(paid.momo) + num(paid.card) : taken;
-  const loan = paid ? num(paid.loan) : lent.reduce((s, r) => s + num(r.owed), 0);
+  const stockReceived = paid ? num(paid.cash) + num(paid.momo) + num(paid.card) : taken;
+  const stockLoan = paid ? num(paid.loan) : lent.reduce((s, r) => s + num(r.owed), 0);
+  // The cashier's saved menu part. Old sheets have none, and read as they always did.
+  const menu = menuOf(data as unknown as CloseSheet["data"]);
+  const stockMoney = { cash: num(paid?.cash), momo: num(paid?.momo), card: num(paid?.card), loan: stockLoan };
+  const menuReceived = menu ? menu.money.cash + menu.money.momo + menu.money.card : 0;
+  const received = stockReceived + menuReceived;
+  const loan = stockLoan + (menu ? menu.money.loan : 0);
 
   const hero = `<div style="background:${C.okSoft};border-radius:12px;padding:16px 18px;">` +
     `<div style="font-size:13px;color:${C.ok};">Money received today</div>` +
-    `<div style="font-size:32px;line-height:40px;font-weight:700;color:${C.ok};">${money(received)}</div></div>`;
+    `<div style="font-size:32px;line-height:40px;font-weight:700;color:${C.ok};">${money(received)}</div>` +
+    (menu ? `<div style="font-size:13px;color:${C.ok};">Stock ${money(stockReceived)} · Menu ${money(menuReceived)}</div>` : "") +
+    `</div>`;
 
-  const moneyTable = `<div style="border:1px solid ${C.line};border-radius:10px;overflow:hidden;">` + tableTag(
-    (paid
-      ? moneyRow("Cash", money(num(paid.cash))) + moneyRow("MoMo", money(num(paid.momo))) + moneyRow("Card", money(num(paid.card)))
-      : "") +
-      (loan ? moneyRow("On loan, not paid", `−${money(loan)}`, C.bad) : "") +
-      moneyRow("Total sold", money(received + loan), C.text, true),
+  type Money = typeof stockMoney;
+  const moneyBox = (m: Money, ways = true) => `<div style="border:1px solid ${C.line};border-radius:10px;overflow:hidden;">` + tableTag(
+    (ways ? moneyRow("Cash", money(m.cash)) + moneyRow("MoMo", money(m.momo)) + moneyRow("Card", money(m.card)) : "") +
+      (m.loan ? moneyRow("On loan, not paid", `−${money(m.loan)}`, C.bad) : "") +
+      moneyRow("Total sold", money(ways ? m.cash + m.momo + m.card + m.loan : stockReceived + m.loan), C.text, true),
     "margin-top:-1px;",
   ) + `</div>`;
+  const menuOnly = Boolean(menu) && !rows.length;
+  const moneyTable = menuOnly ? "" : (menu ? title("Stock money") : "") + moneyBox(stockMoney, Boolean(paid));
 
   const tiles = tableTag(
     `<tr>${tile("Profit from stock", typeof profit === "number" ? money(profit) : "Not known", typeof profit !== "number" ? C.warn : profit >= 0 ? C.ok : C.bad)}` +
@@ -97,12 +112,14 @@ export function closeReport(business: string, data: Row, sales: Sheet[], excelUr
       `<tr>${tile("Closing stock value", money(total))}${tile("Items counted", `${counted} of ${rows.length}`)}</tr>`,
   );
 
-  const loans = lent.length
+  const owing = [...lent.map((r) => ({ name: text(r.name), owed: num(r.owed) })), ...(menu?.rows ?? []).flatMap((r) => (r.owed ? [{ name: r.name, owed: r.owed }] : []))];
+
+  const loans = owing.length
     ? `<div style="background:${C.badSoft};border-radius:10px;padding:12px 14px;">` +
       `<div style="font-size:13px;font-weight:700;color:${C.bad};padding-bottom:4px;">Still to be paid</div>` +
-      tableTag(lent.map((r) =>
-        `<tr><td style="font-size:13px;color:${C.text};padding:3px 0;">${escapeHtml(text(r.name))}</td>` +
-        `<td align="right" style="font-size:13px;font-weight:700;color:${C.bad};padding:3px 0;white-space:nowrap;">${money(num(r.owed))}</td></tr>`).join("")) +
+      tableTag(owing.map((r) =>
+        `<tr><td style="font-size:13px;color:${C.text};padding:3px 0;">${escapeHtml(r.name)}</td>` +
+        `<td align="right" style="font-size:13px;font-weight:700;color:${C.bad};padding:3px 0;white-space:nowrap;">${money(r.owed)}</td></tr>`).join("")) +
       `</div>`
     : "";
 
@@ -127,12 +144,34 @@ export function closeReport(business: string, data: Row, sales: Sheet[], excelUr
       ["Total", qty(num(inStock.total![2])), cash(inStock.total![5]), cash(inStock.total![7])],
     )
     : "";
-  const soldMenu = onMenu.rows.length
+  const soldMenu = !menu && onMenu.rows.length
     ? title("From the menu (RWF)") + list(
       ["Item", "Sold", "Money"],
       onMenu.rows.map((r) => [escapeHtml(String(r[0])) + (r[1] ? small(escapeHtml(String(r[1])), C.muted) : ""), qty(num(r[2])), cash(r[4])]),
       ["Total", qty(num(onMenu.total![2])), cash(onMenu.total![4])],
     )
+    : "";
+
+  const amount = menu?.rows.reduce((s, r) => s + r.amount, 0) ?? 0;
+  const owed = menu?.rows.reduce((s, r) => s + (r.owed ?? 0), 0) ?? 0;
+  const red = (n: number) => (n ? `<span style="color:${C.bad};">−${qty(Math.round(n))}</span>` : "");
+  const menuPart = menu
+    ? `<div style="border-top:3px solid ${C.text};padding-top:16px;">` +
+      (menu.rows.length
+        ? title("Menu sold (RWF)") + list(
+          ["Item", "Qty", "Amount", "Loan"],
+          // The price sits under the name: a fifth column leaves no room for the dish on a phone.
+          menu.rows.map((r) => [
+            escapeHtml(r.name) + small(`${qty(Math.round(r.price))} each`, C.muted) +
+              (r.remarks ? small(escapeHtml(r.remarks) + (r.loan ? ` (${qty(r.loan)} on loan)` : ""), r.owed ? C.bad : C.muted) : ""),
+            qty(r.qty), qty(Math.round(r.amount)), red(r.owed ?? 0),
+          ]),
+          ["Menu total", qty(menu.rows.reduce((s, r) => s + r.qty, 0)), qty(Math.round(amount)), red(owed)],
+        ) + `<div style="height:16px;"></div>`
+        : "") +
+      title("Menu money") + moneyBox(menu.money) + `<div style="height:16px;"></div>` +
+      title("Day total: stock + menu") + moneyBox(addMoney(stockMoney, menu.money)) +
+      `</div>`
     : "";
 
   const head = `<tr><td style="background:${C.accent};padding:20px;">` +
@@ -147,7 +186,7 @@ export function closeReport(business: string, data: Row, sales: Sheet[], excelUr
   const foot = `<div style="text-align:center;">${button}<div style="font-size:12px;color:${C.muted};padding-top:12px;">The same Excel file is attached to this email. The button works for 30 days. If today's sheet is changed, you get it again.</div></div>`;
 
   // The line a mail app shows beside the subject.
-  const preview = `Received ${money(received)}${loan ? ` · On loan ${money(loan)}` : ""} · Missing ${short.length ? money(missingValue) : "none"}`;
+  const preview = `Received ${money(received)}${loan ? ` · On loan ${money(loan)}` : ""}${menu && !rows.length ? "" : ` · Missing ${short.length ? money(missingValue) : "none"}`}`;
 
   const html = `<div style="background:${C.page};padding:16px 8px;font-family:Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;">` +
     `<div style="display:none;max-height:0;overflow:hidden;">${preview}</div>` +
@@ -155,15 +194,16 @@ export function closeReport(business: string, data: Row, sales: Sheet[], excelUr
     tableTag(
       head +
         block(hero, "padding:20px 20px 12px;") +
-        block(moneyTable, "padding:0 20px 12px;") +
-        block(tiles, "padding:0 16px 16px;") +
+        (moneyTable ? block(moneyTable, "padding:0 20px 12px;") : "") +
+        (menuOnly ? "" : block(tiles, "padding:0 16px 16px;")) +
         (loans ? block(loans) : "") +
-        block(stock) +
+        (menuOnly ? "" : block(stock)) +
         (soldStock ? block(soldStock) : "") +
         (soldMenu ? block(soldMenu) : "") +
+        (menuPart ? block(menuPart) : "") +
         block(foot, "padding:4px 20px 24px;"),
     ) +
     `</div></div>`;
 
-  return { subject: `Close day — ${business} (${date}) — sales ${money(taken)}`, html, date };
+  return { subject: `Close day — ${business} (${date}) — sales ${money(menu ? received : taken)}`, html, date };
 }

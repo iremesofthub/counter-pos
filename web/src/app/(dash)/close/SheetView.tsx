@@ -3,10 +3,14 @@
 // How a saved sheet is shown and downloaded: the Close day page and the superadmin's business page use it.
 import { money } from "@/lib/calc";
 import { sheetXlsx } from "./excel";
-import { difference, moneyLines, reportParts, reportRemarks, totalOwed, totalValue, type CloseSheet, type DayMoney, type SheetRow } from "./logic";
+import { MenuMoney } from "./MenuMoney";
+import { MenuTable } from "./MenuTable";
+import { difference, moneyLines, reportParts, reportRemarks, totalOwed, totalValue, type CloseSheet, type DayMoney, type MenuSheet, type SheetRow } from "./logic";
 
 const HEAD = ["N", "Item / product", "Opening stock", "Stock in", "Total available", "Stock out", "Expected closing stock", "Closing stock", "Unit price", "Closing value", "Loan", "Remarks"];
 export const num = "text-right tabular-nums whitespace-nowrap";
+/** The item's name stays in sight while the sheet is scrolled sideways. */
+export const stickyName = "sticky left-0 bg-surface";
 export const qty = (n: number) => n.toLocaleString("en-US");
 export function download(sheet: CloseSheet, business: string) {
   const type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -35,7 +39,7 @@ export function Table({ children, total, owed }: { children: React.ReactNode; to
   return (
     <div className="overflow-x-auto">
       <table className="table">
-        <thead><tr>{HEAD.map((h, i) => <th key={h} className={i > 1 && i < 11 ? "text-right" : undefined}>{h}</th>)}</tr></thead>
+        <thead><tr>{HEAD.map((h, i) => <th key={h} className={i === 1 ? stickyName : i > 1 && i < 11 ? "text-right" : undefined}>{h}</th>)}</tr></thead>
         <tbody>
           {children}
           <tr className="border-t border-line font-semibold">
@@ -47,15 +51,17 @@ export function Table({ children, total, owed }: { children: React.ReactNode; to
   );
 }
 
-export function SheetTable({ rows, day }: { rows: SheetRow[]; day?: DayMoney }) {
+export function SheetTable({ rows, day, menu, images }: { rows: SheetRow[]; day?: DayMoney; menu?: MenuSheet; images?: Map<string, string | undefined> }) {
   const { lines, out } = reportParts(rows);
+  // A sheet saved before the menu was kept, or with nothing sold from it, has no menu part.
+  const sold = menu && menu.rows.length > 0 ? menu : undefined;
   return (
     <>
-    <Table total={totalValue(rows)} owed={totalOwed(rows)}>
+    {rows.length > 0 && <Table total={totalValue(rows)} owed={totalOwed(rows)}>
       {lines.map((r, i) => (
         <tr key={r.stockId}>
           <td>{i + 1}</td>
-          <td className="font-medium">{r.name}</td>
+          <td className={`font-medium ${stickyName}`}>{r.name}</td>
           <td className={num}>{qty(r.opening)}</td>
           <td className={num}>{qty(r.stockIn)}</td>
           <td className={num}>{qty(r.total)}</td>
@@ -68,9 +74,16 @@ export function SheetTable({ rows, day }: { rows: SheetRow[]; day?: DayMoney }) 
           <td>{reportRemarks(r)}{r.changed && <div className="text-xs text-warn">{r.changed}</div>}</td>
         </tr>
       ))}
-    </Table>
+    </Table>}
     {out.length > 0 && <div className="border-t border-line px-4 py-3"><span className="font-semibold">Sold out:</span> {out.join(", ")}</div>}
-    {day && <MoneySummary day={day} />}
+    {day && rows.length > 0 && <MoneySummary day={day} title={sold ? "Money from stock" : undefined} />}
+    {sold && (
+      <>
+        <div className="border-t border-line px-4 py-3 text-[15px] font-semibold">Menu</div>
+        <MenuTable rows={sold.rows} images={images} />
+        <MenuMoney menu={sold} stock={day} />
+      </>
+    )}
     </>
   );
 }
