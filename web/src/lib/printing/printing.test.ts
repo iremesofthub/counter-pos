@@ -4,7 +4,7 @@ import type { Order } from "../types";
 import { cleanAddress } from "./config";
 import { eposXml, escpos, packBits, starXml } from "./encoders";
 import { qrImage, toMono, wifiText } from "./images";
-import { kitchenOps, plain, receiptOps, receiptQrText, row, testOps, wrap, type Op } from "./ops";
+import { kitchenOps, plain, receiptOps, receiptQrText, row, testOps, widthOps, wrap, type Op } from "./ops";
 import { sendNetwork } from "./transports";
 
 const ORDER: Order = {
@@ -201,7 +201,7 @@ describe("printer languages", () => {
   ];
   it("writes ESC/POS commands", () => {
     expect([...escpos(ops)]).toEqual([
-      0x1b, 0x40, // reset
+      0x1b, 0x40, 0x1b, 0x47, 1, // reset, darker print
       0x1b, 0x61, 1, 0x1b, 0x45, 1, 0x1d, 0x21, 0x11, 0x48, 0x69, 0x0a, // centered, bold, double size, "Hi", new line
       0x1b, 0x64, 2, // feed
       0x1b, 0x70, 0, 0x19, 0xfa, // drawer
@@ -221,6 +221,28 @@ describe("printer languages", () => {
     expect(body).toContain('<text emphasis="true">A &amp; &lt;B&gt;\n</text>');
     expect(body).toContain('<cutpaper feed="true" type="partial"/>');
     expect(body).toContain('<peripheral channel="1" on="200" off="200"/>');
+  });
+  it("tells the printer how wide the paper is", () => {
+    expect([...escpos([], 32)].slice(5)).toEqual([0x1d, 0x4c, 0, 0, 0x1d, 0x57, 0x80, 0x01]); // 384 dots, 58 mm
+    expect([...escpos([], 42)].slice(9)).toEqual([0x1d, 0x57, 0xf8, 0x01]); // 504 dots, 80 mm
+  });
+  it("centres a picture itself, for printers that print pictures from the left", () => {
+    const b = escpos([{ t: "image", w: 8, h: 1, px: new Uint8Array(8).fill(1) }], 32);
+    const at = b.findIndex((v, i) => v === 0x1d && b[i + 1] === 0x76);
+    const row = [...b.slice(at + 8, at + 8 + 48)];
+    // 8 black dots in the middle of 384: dots 188 to 195.
+    expect([b[at + 4], ...row.slice(23, 25), row.filter(Boolean).length]).toEqual([48, 0x0f, 0xf0, 2]);
+  });
+  it("keeps a whole item name, its price and a long business name on narrow paper", () => {
+    const ops = receiptOps(ORDER, { ...DEFAULT_SETTINGS, name: "The Very Long Business Name Cafe" }, { ...OPTS, columns: 32 });
+    const lines = ops.filter((o): o is Extract<Op, { t: "text" }> => o.t === "text");
+    for (const t of lines) expect(t.s.length).toBeLessThanOrEqual(t.big ? 16 : 32);
+    const words = lines.map((t) => t.s.trim()).join(" ").replace(/ +/g, " ");
+    expect(words).toContain("2 x Cafe & <Creme> with a 3,000 very long name that will not fit");
+  });
+  it("makes a width check with one line for each paper, both ending in END", () => {
+    const lines = widthOps().filter((o): o is Extract<Op, { t: "text" }> => o.t === "text").slice(1).map((o) => o.s);
+    expect(lines.map((s) => [s.length, s.slice(0, 5), s.slice(-3)])).toEqual([[32, "58 mm", "END"], [42, "80 mm", "END"]]);
   });
   it("makes a test page", () => {
     expect(testOps("Shop", { columns: 32, cut: true, drawer: false }).at(-1)).toEqual({ t: "cut" });
@@ -301,7 +323,7 @@ describe("logo and Wi-Fi code", () => {
   const img = { t: "image" as const, w: 8, h: 2, px: Uint8Array.from([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]) };
   it("sends the picture in every printer language", () => {
     const b = escpos([img]);
-    expect([...b.slice(2, 3)]).toEqual([0x1b]); // reset, then centre
+    expect([...b.slice(5, 8)]).toEqual([0x1b, 0x61, 1]); // reset, then centre
     const at = b.findIndex((v, i) => v === 0x1d && b[i + 1] === 0x76);
     expect([...b.slice(at, at + 8 + 2)]).toEqual([0x1d, 0x76, 0x30, 0, 1, 0, 2, 0, 0x80, 0x01]);
     expect(eposXml([img])).toMatch(/<image width="8" height="2" color="color_1" mode="mono">[A-Za-z0-9+/=]+<\/image>/);

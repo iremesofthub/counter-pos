@@ -33,7 +33,8 @@ function Business({ id }: { id: string }) {
   const { details, plans } = data;
   const b = details.business;
   const status = planStatus({ full_access: b.fullAccess, plan_id: b.planId, paid_until: b.paidUntil }, plans, today());
-  const owner = details.staff.find((s) => s.role === "owner");
+  // A manager owns their business, so they stand in where nobody has the owner role.
+  const owner = details.staff.find((s) => s.role === "owner") ?? details.staff.find((s) => s.role === "manager");
   const props = { details, plans, reload };
 
   return (
@@ -56,7 +57,7 @@ function Business({ id }: { id: string }) {
           Suspended since {new Date(b.suspendedAt).toLocaleDateString("en-GB")}{b.suspendedReason && `: ${b.suspendedReason}`}
         </p>
       )}
-      <div className="mb-4"><Tabs tabs={TABS} value={tab} onChange={setTab} /></div>
+      <div className="mb-4"><Tabs plain tabs={TABS} value={tab} onChange={setTab} /></div>
       {tab === "Summary" && <Summary {...props} />}
       {tab === "Sales" && <SalesTab id={id} />}
       {tab === "Close day" && <CloseDays id={id} name={b.name} />}

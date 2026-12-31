@@ -4,7 +4,10 @@
 function isSignInUrl(value) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && url.hostname.endsWith(".supabase.co") && url.pathname === "/auth/v1/authorize";
+    if (url.protocol !== "https:") return false;
+    if (url.hostname.endsWith(".supabase.co")) return url.pathname === "/auth/v1/authorize";
+    // Linking Google: our backend has already answered with Google's own page, which returns to it.
+    return url.hostname === "accounts.google.com" && new URL(url.searchParams.get("redirect_uri")).hostname.endsWith(".supabase.co");
   } catch {
     return false;
   }

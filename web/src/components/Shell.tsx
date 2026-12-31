@@ -4,6 +4,7 @@ import { Armchair, ArrowLeft, ArrowRight, BarChart3, BellRing, BookOpen, Clipboa
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { PLATFORM } from "@/lib/account";
 import { BRAND } from "@/lib/brand";
 import { useConfig } from "@/lib/config";
 import { has, type FeatureKey } from "@/lib/features";
@@ -12,7 +13,7 @@ import { canOpen } from "@/lib/roles";
 import { loadSettings, missingSetup, useSettings } from "@/lib/settings";
 import { HeaderTools } from "./HeaderTools";
 import { useIsElectron } from "@/lib/electron";
-import { useCurrent } from "./useMe";
+import { useAccount, useCurrent } from "./useMe";
 
 type Item = { href: string; label: string; icon: typeof Package; feature?: FeatureKey };
 
@@ -59,8 +60,18 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [peek]);
+  // Phones: the sidebar is hidden and slides over the page from the menu button. It belongs to the page it was opened on, so moving away closes it.
+  const [drawerOn, setDrawerOn] = useState<string>();
+  const drawer = drawerOn === pathname;
+  useEffect(() => {
+    if (!drawer) return;
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") setDrawerOn(undefined); };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [drawer]);
   const router = useRouter();
-  const canSetUp = me?.role === "owner";
+  const noBusiness = useAccount()?.business === PLATFORM;
+  const canSetUp = me?.role === "owner" && !noBusiness;
   const missing = missingSetup(settings);
   // The till opens straight on the point of sale; after that a cashier may open Overview.
   useEffect(() => {
@@ -77,14 +88,16 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
       router.replace("/settings");
     });
   }, [pathname, canSetUp, router]);
-  const business = missing.includes("name") ? BRAND : settings.name;
+  // The Platform belongs to the app, not to a cafe, so it carries the app's own name and logo.
+  const business = platform || missing.includes("name") ? BRAND : settings.name;
+  const logo = platform ? "/logo.png" : settings.logo;
   const corner = (
     <>
-      {settings.logo
-        // eslint-disable-next-line @next/next/no-img-element -- a data URL from this device
-        ? <img src={settings.logo} alt="" className="size-8 shrink-0 rounded-md bg-white object-contain" />
+      {logo
+        // eslint-disable-next-line @next/next/no-img-element -- a data URL from this device, or the app's own file
+        ? <img src={logo} alt="" className="size-8 shrink-0 rounded-md bg-white object-contain" />
         : <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent font-bold text-accent-contrast">{business[0]}</span>}
-      <span className={`truncate font-semibold max-md:hidden ${open ? "" : "hidden"}`}>{business}</span>
+      <span className={`truncate font-semibold ${open ? "" : "md:hidden"}`}>{business}</span>
     </>
   );
   return (
@@ -94,8 +107,9 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
         onPointerEnter={(e) => { if (e.pointerType === "mouse") setPeek(true); }}
         onPointerLeave={(e) => { if (e.pointerType === "mouse") setPeek(false); }}
         onPointerDown={(e) => { touched.current = e.pointerType !== "mouse"; }}
+        onClick={(e) => { if ((e.target as Element).closest("a")) setDrawerOn(undefined); }}
         onClickCapture={(e) => {
-          if (!desktop || !touched.current) return;
+          if (!desktop || drawer || !touched.current) return;
           // The first touch only opens it; a touch on a link in the open sidebar follows it and closes.
           if (!open) {
             e.preventDefault();
@@ -103,31 +117,33 @@ export function Shell({ children, header, full }: { children: React.ReactNode; h
             setPeek(true);
           } else if ((e.target as Element).closest("a")) setPeek(false);
         }}
-        className={`sticky top-[var(--titlebar-height)] h-[calc(100vh-var(--titlebar-height))] shrink-0 border-r border-line bg-bg ${open ? "w-[260px]" : "w-14"} ${overlaid ? "z-20 -mr-[204px] max-md:mr-0" : ""} max-md:w-14`}
+        className={`sticky top-[var(--titlebar-height)] flex h-[calc(100vh-var(--titlebar-height))] shrink-0 flex-col border-r border-line bg-bg ${open ? "w-[260px]" : "w-14"} ${overlaid ? "z-20 -mr-[204px]" : ""} max-md:fixed max-md:left-0 max-md:z-40 max-md:mr-0 max-md:h-[calc(100dvh-var(--titlebar-height))] max-md:w-[260px] max-md:transition-[translate,visibility] motion-reduce:transition-none ${drawer ? "" : "max-md:invisible max-md:-translate-x-full"}`}
       >
-        <div className="flex h-14 items-center gap-2 border-b border-line px-3">
+        <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3">
           {canSetUp
             ? <Link href="/settings" className="flex min-w-0 items-center gap-2" title={missing.length ? `Add your business ${missing.join(" and ")}` : business}>{corner}</Link>
             : corner}
         </div>
-        <nav className="space-y-4 p-2">
+        <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-2">
           {(platform ? PLATFORM_NAV : NAV).filter(({ items }) => items.some(shown)).map(({ group, items }) => (
             <div key={group}>
-              <div className={`px-2 pb-1 text-xs font-medium text-muted max-md:hidden ${open ? "" : "hidden"}`}>{group}</div>
+              <div className={`px-2 pb-1 text-xs font-medium text-muted ${open ? "" : "md:hidden"}`}>{group}</div>
               {items.filter(shown).map(({ href, label, icon: Icon }) => (
                 <Link key={href} href={href} title={label}
                   className={`flex items-center gap-2 rounded-lg px-3 h-[34px] text-[13px] font-medium ${current === href ? "bg-tint" : "hover:bg-tint"}`}>
                   <Icon size={16} className="shrink-0" />
-                  <span className={`max-md:hidden ${open ? "" : "hidden"}`}>{label}</span>
+                  <span className={open ? "" : "md:hidden"}>{label}</span>
                 </Link>
               ))}
             </div>
           ))}
         </nav>
       </aside>
+      {drawer && <div className="fixed inset-x-0 bottom-0 top-[var(--titlebar-height)] z-30 bg-black/40 md:hidden" onClick={() => setDrawerOn(undefined)} aria-hidden />}
       <div className="flex min-w-0 flex-1 flex-col">
         <header data-app-bar className="sticky top-[var(--titlebar-height)] z-10 flex h-14 items-center gap-3 border-b border-line bg-bg px-4">
           <button className="btn max-md:hidden" onClick={() => setCollapsed(!collapsed)} aria-label="Collapse sidebar"><PanelLeft size={16} /></button>
+          <button type="button" className="btn shrink-0 md:hidden" onClick={() => setDrawerOn(drawer ? undefined : pathname)} aria-label="Open menu" aria-expanded={drawer}><PanelLeft size={16} /></button>
           {/* The desktop window has no browser buttons. */}
           {desktop && (
             <div className="flex gap-1">

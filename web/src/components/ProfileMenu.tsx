@@ -3,14 +3,14 @@
 import { ChevronDown, ChevronUp, CreditCard, LogOut, Moon, Settings, SlidersHorizontal, Sun, User, Users, ArrowLeftRight, Zap } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { signOut } from "@/lib/account";
+import { PLATFORM, signOut } from "@/lib/account";
 import { avatarFor } from "@/lib/avatar";
 import { useTheme } from "@/lib/theme";
 import { usePlan } from "@/lib/config";
 import { canOpen, ROLE_LABEL } from "@/lib/roles";
 import { useSettings } from "@/lib/settings";
 import { lock } from "@/lib/staff";
-import { useCurrent } from "./useMe";
+import { useAccount, useCurrent } from "./useMe";
 
 const THEME_OPTIONS = [
   { value: "light", label: "Light theme", icon: Sun },
@@ -42,7 +42,9 @@ export function ProfileMenu({ children }: { children?: React.ReactNode }) {
   }, [open]);
 
   const name = me?.name ?? "";
-  const can = (path: string) => !!me && canOpen(me.role, path);
+  // A superadmin with no business has no profile, team or settings pages to open.
+  const noBusiness = useAccount()?.business === PLATFORM;
+  const can = (path: string) => !!me && !noBusiness && canOpen(me.role, path);
   const close = () => setOpen(false);
   const Chevron = open ? ChevronUp : ChevronDown;
 
@@ -60,12 +62,12 @@ export function ProfileMenu({ children }: { children?: React.ReactNode }) {
         <div className="absolute right-0 top-full z-20 mt-2 max-h-[calc(100dvh-4rem)] w-64 overflow-y-auto rounded-2xl border border-line bg-surface p-2 shadow-xl">
           <div className="px-3 py-1.5 leading-tight">
             <div className="truncate font-semibold">{name}</div>
-            <div className="truncate text-xs text-muted">{me ? ROLE_LABEL[me.role] : ""} · {branch}</div>
+            <div className="truncate text-xs text-muted">{noBusiness ? "Superadmin" : <>{me ? ROLE_LABEL[me.role] : ""} · {branch}</>}</div>
           </div>
 
-          <Link href="/account" className={row} onClick={close}><User size={18} />Profile</Link>
+          {!noBusiness && <Link href="/account" className={row} onClick={close}><User size={18} />Profile</Link>}
           {can("/settings/staff") && <Link href="/settings/staff" className={row} onClick={close}><Users size={18} />Team</Link>}
-          {me?.role === "owner" && (
+          {me?.role === "owner" && !noBusiness && (
             <Link href="/account" className={row} onClick={close}>
               <CreditCard size={18} />Subscription
               {plan && (
@@ -79,6 +81,8 @@ export function ProfileMenu({ children }: { children?: React.ReactNode }) {
           {(me?.unlockers.length ?? 0) > 1 && (
             <button type="button" className={row} onClick={() => { close(); lock(); }}><ArrowLeftRight size={18} />Switch user</button>
           )}
+
+          <Link href="/account/preferences" className={row} onClick={close}><SlidersHorizontal size={18} />My settings</Link>
 
           {children}
 

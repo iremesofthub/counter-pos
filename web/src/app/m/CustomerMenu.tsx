@@ -250,7 +250,7 @@ function TableMenu({ code }: { code: string }) {
         <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
           {categories.map((c) => (
             <button key={c} type="button" aria-pressed={picked === c && !wanted} onClick={() => { setCategory(c); setQuery(""); }}
-              className={`btn min-h-10 shrink-0 rounded-full ${picked === c && !wanted ? "btn-primary" : ""}`}>{c}</button>
+              className="chip min-h-10">{c}</button>
           ))}
         </div>
       </div>

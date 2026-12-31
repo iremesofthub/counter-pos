@@ -2,12 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { PLATFORM } from "@/lib/account";
 import { isPlatformPath, useSuperadmin } from "@/lib/platform";
+import { useAccount } from "./useMe";
 
 /** The superadmin's one login has two sides: every business, and their own cafe. */
 export function ViewSwitch() {
   const platform = isPlatformPath(usePathname());
-  if (!useSuperadmin()) return null;
+  const superadmin = useSuperadmin();
+  const noBusiness = useAccount()?.business === PLATFORM;
+  if (!superadmin || noBusiness) return null;
   return (
     <nav aria-label="View" className="flex shrink-0 gap-0.5 rounded-lg bg-tint p-0.5 text-[13px] font-medium">
       {[{ href: "/superadmin", label: "Platform", on: platform }, { href: "/", label: "My cafe", on: !platform }].map(({ href, label, on }) => (

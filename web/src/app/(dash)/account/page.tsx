@@ -147,7 +147,7 @@ export default function ProfilePage() {
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run(syncNow)}>Sync now</button>
-                    <Link href="/account/edit" className="btn">Change PIN</Link>
+                    <Link href="/account/edit" className="btn">PIN, password &amp; Google</Link>
                     {mine && <button type="button" className="btn" onClick={signOut}>Sign out</button>}
                   </div>
                 </>

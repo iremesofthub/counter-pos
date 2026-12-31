@@ -65,10 +65,10 @@ export function MenuPanel({ products, search, onSearch, onPick, onEnter, canAdd 
   return (
     <section className="card min-w-0 p-3" aria-label="Menu">
       <div className="flex items-start gap-2">
-        <div className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
+        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto [scrollbar-width:none]">
           {[ALL, POPULAR, ...categories].map((c) => (
             <button key={c} type="button" aria-pressed={category === c} onClick={() => open(c)}
-              className={`shrink-0 rounded-lg px-2 py-2 text-xs font-medium xl:px-3 xl:text-[13px] ${category === c ? "bg-accent/10 text-link" : "hover:bg-tint"}`}>{c}</button>
+              className="chip">{c}</button>
           ))}
         </div>
         <ViewToggle view={view} onChange={setView} />

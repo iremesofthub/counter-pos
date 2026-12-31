@@ -161,10 +161,10 @@ export default function StockReportsPage() {
       <PageHeader title="Stock reports" description="Sales and profit by day, week or month."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-lg border border-line" role="group" aria-label="Period type">
+            <div className="flex gap-2" role="group" aria-label="Period type">
               {(["day", "week", "month"] as const).map((k) => (
                 <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
-                  className={`px-3 py-2 text-[13px] font-medium ${kind === k ? "bg-accent/10 text-link" : "hover:bg-tint"}`}>
+                  className="chip">
                   {k === "day" ? "Daily" : k === "week" ? "Weekly" : "Monthly"}
                 </button>
               ))}

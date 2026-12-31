@@ -208,7 +208,7 @@ export function StockPageClient() {
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {FILTERS.map(([value, label]) => (
             <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(0); }}
-              className={`rounded-full border px-3 py-1.5 text-[13px] font-medium ${filter === value ? "border-accent bg-accent/10 text-link" : "border-line bg-surface hover:bg-tint"}`}>
+              className="chip">
               {label} ({rows.filter((r) => inFilter(r, value)).length})
             </button>
           ))}

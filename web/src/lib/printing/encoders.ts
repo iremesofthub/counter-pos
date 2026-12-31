@@ -23,10 +23,28 @@ function rgbaBase64(img: ImageOp): string {
 const ESC = 0x1b;
 const GS = 0x1d;
 const ALIGN = { left: 0, center: 1, right: 2 };
+/** Dots across one letter of the printer's normal font. */
+const DOTS_PER_COLUMN = 12;
+
+/**
+ * The picture with white at both sides, as wide as the line. Many printers print pictures from
+ * the left edge whatever the alignment says, so the centring is part of the picture.
+ */
+function centred(img: ImageOp, dots: number): ImageOp {
+  const w = Math.floor(dots / 8) * 8;
+  if (img.w >= w) return img;
+  const left = Math.floor((w - img.w) / 2);
+  const px = new Uint8Array(w * img.h);
+  for (let y = 0; y < img.h; y++) px.set(img.px.subarray(y * img.w, (y + 1) * img.w), y * w + left);
+  return { t: "image", w, h: img.h, px };
+}
 
 /** ESC/POS bytes: what most receipt printers (Epson, Star in ESC/POS mode, Xprinter, Sunmi…) understand. */
-export function escpos(ops: Op[]): Uint8Array {
-  const out: number[] = [ESC, 0x40]; // reset
+export function escpos(ops: Op[], columns?: number): Uint8Array {
+  const out: number[] = [ESC, 0x40, ESC, 0x47, 0x01]; // reset, then print each line twice over so it is darker
+  const width = columns ? columns * DOTS_PER_COLUMN : 0;
+  // Centre over the paper's own width: a wide printer holding narrow paper would otherwise centre off the page.
+  if (width) out.push(GS, 0x4c, 0x00, 0x00, GS, 0x57, width & 255, width >> 8);
   let align = 0;
   let small = false;
   for (const op of ops) {
@@ -39,9 +57,10 @@ export function escpos(ops: Op[]): Uint8Array {
       out.push(0x0a);
     } else if (op.t === "image") {
       if (align !== 1) out.push(ESC, 0x61, (align = 1));
-      const rb = op.w / 8;
-      out.push(GS, 0x76, 0x30, 0x00, rb & 255, rb >> 8, op.h & 255, op.h >> 8);
-      for (const b of packBits(op)) out.push(b);
+      const img = width ? centred(op, width) : op;
+      const rb = img.w / 8;
+      out.push(GS, 0x76, 0x30, 0x00, rb & 255, rb >> 8, img.h & 255, img.h >> 8);
+      for (const b of packBits(img)) out.push(b);
     } else if (op.t === "feed") out.push(ESC, 0x64, Math.min(op.n, 255));
     else if (op.t === "cut") out.push(GS, 0x56, 0x42, 0x03); // feed a little, then cut
     else out.push(ESC, 0x70, 0x00, 0x19, 0xfa); // open the cash drawer on pin 2

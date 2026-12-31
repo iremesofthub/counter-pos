@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { signOut } from "@/lib/account";
+import { PLATFORM, signOut } from "@/lib/account";
 import { useSuspended } from "@/lib/config";
 import { checkPin } from "@/lib/pin";
 import { isPlatformPath, useSuperadmin } from "@/lib/platform";
@@ -11,7 +11,7 @@ import { unlock, type Person } from "@/lib/staff";
 import { supabase } from "@/lib/supabase";
 import { Frame } from "./SignIn";
 import { SuspendedScreen } from "./SuspendedScreen";
-import { useCurrent } from "./useMe";
+import { useAccount, useCurrent } from "./useMe";
 
 const TRIES = 5;
 const WAIT_MS = 30_000;
@@ -75,8 +75,9 @@ export function RoleGate({ children }: { children: React.ReactNode }) {
   const superadmin = useSuperadmin();
   const suspended = useSuspended();
   const platform = isPlatformPath(path);
-  const blocked = !!supabase && !!me && !me.locked && (!canOpen(me.role, path) || (platform && superadmin === false));
-  const to = me && blocked ? home(me.role) : "";
+  const noBusiness = useAccount()?.business === PLATFORM;
+  const blocked = !!supabase && !!me && !me.locked && (!canOpen(me.role, path) || (platform && superadmin === false) || (noBusiness && !platform && path !== "/account/preferences"));
+  const to = me && blocked ? (noBusiness ? "/superadmin" : home(me.role)) : "";
 
   useEffect(() => {
     if (to) router.replace(to);

@@ -16,6 +16,9 @@ export const INVITE_KEY = "counter.invite";
 
 export const ACCOUNT_KEY = "counter.account";
 
+/** Stands in for the business of a superadmin who has none: only the Platform opens, and nothing syncs. */
+export const PLATFORM = "platform";
+
 export function readAccount(value: string | null): Account | null {
   try {
     const a = JSON.parse(value ?? "null");
@@ -62,6 +65,7 @@ export async function openBusiness(account: Account): Promise<boolean> {
     localStorage.setItem(DB_KEY, name);
     return true;
   }
+  if (account.business === PLATFORM) return false;
   await db.meta.put({ key: "business", value: account.business });
   await nameReceipts(account.business);
   return false;

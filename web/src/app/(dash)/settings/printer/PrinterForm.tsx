@@ -4,7 +4,7 @@ import { ChefHat, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePrintReceipt } from "@/components/Print";
 import { db } from "@/lib/db";
-import { pair, printTest } from "@/lib/printing";
+import { pair, printOrder, printTest, printWidthCheck } from "@/lib/printing";
 import { cleanAddress, defaultPrinter, ERROR_KEY, isDesktopApp, KIND_LABEL, loadPrinter, preselectPrinterName, savePrinter, type PrinterConfig, type PrinterKind, type Slot } from "@/lib/printing/config";
 import { listDesktopPrinters } from "@/lib/printing/desktop";
 import { supports } from "@/lib/printing/transports";
@@ -70,7 +70,7 @@ export function PrinterForm({ slot }: { slot: Slot }) {
           if (!alive) return;
           setWindowsPrinters(names);
           if (next.kind === "windows") {
-            next = { ...next, columns: 42, printerName: preselectPrinterName(names, next.printerName) };
+            next = { ...next, printerName: preselectPrinterName(names, next.printerName) };
           }
         } catch (e) {
           if (alive) setPrintersError(`Could not list installed printers: ${(e as Error).message || e}`);
@@ -105,7 +105,7 @@ export function PrinterForm({ slot }: { slot: Slot }) {
       const names = await listDesktopPrinters();
       setWindowsPrinters(names);
       setForm((f) => (f.kind === "windows" && !f.printerName.trim()
-        ? { ...f, columns: 42, printerName: preselectPrinterName(names, "") }
+        ? { ...f, printerName: preselectPrinterName(names, "") }
         : f));
     } catch (e) {
       setPrintersError(`Could not list installed printers: ${(e as Error).message || e}`);
@@ -119,7 +119,6 @@ export function PrinterForm({ slot }: { slot: Slot }) {
     const clean: PrinterConfig = {
       ...next,
       printerName: next.printerName.trim(),
-      columns: next.kind === "windows" ? 42 : next.columns,
       address: isNetwork(next.kind) ? cleanAddress(next.address)! : next.address,
     };
     await savePrinter(clean, slot);
@@ -167,7 +166,7 @@ export function PrinterForm({ slot }: { slot: Slot }) {
               setForm((f) => ({
                 ...f,
                 kind,
-                ...(kind === "windows" ? { columns: 42 as const, printerName: preselectPrinterName(windowsPrinters, f.printerName) } : {}),
+                ...(kind === "windows" ? { printerName: preselectPrinterName(windowsPrinters, f.printerName) } : {}),
               }));
               setMessage(undefined);
             }}
@@ -236,10 +235,11 @@ export function PrinterForm({ slot }: { slot: Slot }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1">
             <span className="font-medium">Paper width</span>
-            <select className="field" value={form.columns} disabled={form.kind === "windows"} onChange={(e) => set("columns", Number(e.target.value) as 42 | 32)}>
+            <select className="field" value={form.columns} onChange={(e) => set("columns", Number(e.target.value) as 42 | 32)}>
               <option value={42}>80 mm (wide)</option>
               <option value={32}>58 mm (narrow)</option>
             </select>
+            <span className="block text-sm text-muted">If the right side of the receipt is cut off, choose 58 mm.</span>
           </label>
           <div className="space-y-2 sm:pt-6">
             <label className="flex items-center gap-2"><input type="checkbox" checked={form.cut} onChange={(e) => set("cut", e.target.checked)} />Cut the paper after each {slot === "kitchen" ? "ticket" : "receipt"}</label>
@@ -258,11 +258,20 @@ export function PrinterForm({ slot }: { slot: Slot }) {
         {form.kind !== "browser" && (
           <button type="button" className="btn" disabled={busy || unsupported} onClick={() => run(async () => {
             const config = await save();
-            await printTest(config, (await loadSettings()).name);
+            const settings = await loadSettings();
+            // The receipt printer prints a made-up sale in the chosen design and width; the kitchen, a short page.
+            if (slot === "receipt") await printOrder({ ...config, drawer: false }, { ...TEST_ORDER, createdAt: Date.now() }, settings);
+            else await printTest(config, settings.name);
             await db.meta.delete(ERROR_KEY[slot]);
             setLastError("");
             return "Sent. A test page should be coming out of the printer.";
           })}>Print a test page</button>
+        )}
+        {slot === "receipt" && form.kind !== "browser" && (
+          <button type="button" className="btn" disabled={busy || unsupported} onClick={() => run(async () => {
+            await printWidthCheck(await save());
+            return "Sent. If the 80 mm line shows END on the same line, choose 80 mm. If not, choose 58 mm, then Save.";
+          })}>Check paper width</button>
         )}
         {slot === "receipt" && form.kind === "browser" && (
           <button type="button" className="btn" disabled={!ready || busy} onClick={() => run(async () => {
